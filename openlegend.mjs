@@ -17,7 +17,6 @@ import { previewAreaTemplate, registerAreaRegionQuery, registerOLConeControl, re
 import * as Companion from "./module/companion.mjs";
 import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld } from "./module/migration.mjs";
 import { OpenLegendPrerequisiteReview } from "./module/apps/prerequisite-review.mjs";
-
 Hooks.once('init', async function() {
   console.log("OpenLegend | Initializing Open Legend RPG System");
 
@@ -198,6 +197,21 @@ Hooks.once('init', async function() {
   game.settings.register(OPENLEGEND.SYSTEM_ID, "dialogTargeting", {
     name: "Adjust Targeting in the Roll Dialog",
     hint: "Show targeting controls in the action roll dialog (single / multiple / area and their sizes), recomputing the multi-targeting disadvantage — after Multi-Target Specialist feat reductions — as it changes. The rolled card uses the adjusted targeting.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true
+  });
+
+  // Miss options (the SRD "every roll matters" combat rule): when a player's
+  // attack misses, the chat card offers the GM and the PC one choice each — deal
+  // 3 damage, inflict a bane of power level 3 or less, or move 10' without
+  // provoking. Off → missed attacks show no choices (a miss is just a miss).
+  // An actor's own Miss Options selector overrides it; NPCs and bosses are off
+  // unless set on (see module/miss-options.mjs).
+  game.settings.register(OPENLEGEND.SYSTEM_ID, "missOptions", {
+    name: "Miss Options in Combat",
+    hint: "When a player's attack misses, offer the GM and the player one choice each on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10' without provoking opportunity attacks. Turn off for faster combat where a miss has no extra effect. Each actor sheet can override this with its own Miss Options selector (NPCs and bosses are off unless set to On).",
     scope: "world",
     config: true,
     type: Boolean,

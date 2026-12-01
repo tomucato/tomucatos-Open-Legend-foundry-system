@@ -3014,6 +3014,10 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   display: block;
 }
 
+.openlegend.sheet .field-miss-options select {
+  width: 100%;
+}
+
 .openlegend.sheet .feat-pre-join select {
   width: 64px;
   height: 22px;

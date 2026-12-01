@@ -4,6 +4,9 @@ All notable changes to this system are documented in this file.
 
 ## [1.1.6] - 2026-12-01
 
+### Added
+- New "Miss Options in Combat" system setting (GM only, on by default). Turn it off to stop missed attacks from offering the "deal 3 damage / inflict a bane of power level 3 or less / move 10'" choices on the chat card, for groups that prefer faster combat. Each character, NPC, boss and minion sheet also has a "Miss Options" selector (Default / On / Off) that overrides the system setting for that actor's attacks; NPCs and bosses stay off by default, as before, and can now be turned on (#10).
+
 ### Fixed
 - Alternate Form: a form's maximum attribute points (and, for Alternate Form II, feat points) now follow the character's XP, the same way the Main Character's do, instead of only changing when the character gains a level. A character with 5 XP now gets 55 attribute points and 8 feat points on an Alternate Form II form (previously 49 and 6), and 28 attribute points on an Alternate Form I form (previously 25) (#16).
 
