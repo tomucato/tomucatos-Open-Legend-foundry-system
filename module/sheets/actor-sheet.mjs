@@ -1504,7 +1504,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     };
 
     // Alternate forms cap attribute & feat points by tier, derived from the Main
-    // form's level budget (SRD). Override the displayed allowances (spent values are
+    // form's budget (by XP for characters, by level for NPCs — see Forms.formBudget).
+    // Override the displayed allowances (spent values are
     // already computed from the form's own attributes/feats).
     if ( shownTier > 0 ) {
       const budget = Forms.formBudget(this.actor, shown);

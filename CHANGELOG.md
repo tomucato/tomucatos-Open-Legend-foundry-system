@@ -2,6 +2,11 @@
 
 All notable changes to this system are documented in this file.
 
+## [1.1.6] - 2026-12-01
+
+### Fixed
+- Alternate Form: a form's maximum attribute points (and, for Alternate Form II, feat points) now follow the character's XP, the same way the Main Character's do, instead of only changing when the character gains a level. A character with 5 XP now gets 55 attribute points and 8 feat points on an Alternate Form II form (previously 49 and 6), and 28 attribute points on an Alternate Form I form (previously 25) (#16).
+
 ## [1.1.5] - 2026-11-27
 
 ### Added
