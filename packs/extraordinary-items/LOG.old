@@ -1,3 +1,6 @@
-2026/11/17-12:53:49.778683 179013000 Recovering log #85
-2026/11/17-12:53:49.779079 179013000 Delete type=3 #84
-2026/11/17-12:53:49.779125 179013000 Delete type=0 #85
+2026/12/02-11:36:53.636 c20 Log #89: 0 ops saved to Table #90 OK
+2026/12/02-11:36:53.638 c20 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\extraordinary-items/000089.log: OK
+2026/12/02-11:36:53.644 c20 Table #5: 33 entries OK
+2026/12/02-11:36:53.649 c20 Table #10: 33 entries OK
+2026/12/02-11:36:53.653 c20 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\extraordinary-items/MANIFEST-000088: OK
+2026/12/02-11:36:53.663 c20 **** Repaired leveldb C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\extraordinary-items; recovered 2 files; 28280 bytes. Some data may have been lost. ****

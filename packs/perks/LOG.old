@@ -1,3 +1,5 @@
-2026/11/17-12:53:49.761489 16fcfb000 Recovering log #316
-2026/11/17-12:53:49.761985 16fcfb000 Delete type=3 #315
-2026/11/17-12:53:49.762037 16fcfb000 Delete type=0 #316
+2026/12/02-11:36:53.031 126c Log #320: 0 ops saved to Table #321 OK
+2026/12/02-11:36:53.031 126c Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\perks/000320.log: OK
+2026/12/02-11:36:53.036 126c Table #126: 35 entries OK
+2026/12/02-11:36:53.040 126c Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\perks/MANIFEST-000319: OK
+2026/12/02-11:36:53.047 126c **** Repaired leveldb C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\perks; recovered 1 files; 15238 bytes. Some data may have been lost. ****

@@ -1,3 +1,5 @@
-2026/11/17-12:53:49.765143 179013000 Recovering log #316
-2026/11/17-12:53:49.765599 179013000 Delete type=3 #315
-2026/11/17-12:53:49.765649 179013000 Delete type=0 #316
+2026/12/02-11:36:53.084 c20 Log #320: 0 ops saved to Table #321 OK
+2026/12/02-11:36:53.085 c20 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\flaws/000320.log: OK
+2026/12/02-11:36:53.088 c20 Table #126: 31 entries OK
+2026/12/02-11:36:53.092 c20 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\flaws/MANIFEST-000319: OK
+2026/12/02-11:36:53.101 c20 **** Repaired leveldb C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\flaws; recovered 1 files; 10603 bytes. Some data may have been lost. ****

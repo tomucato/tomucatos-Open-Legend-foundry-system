@@ -9,6 +9,9 @@ All notable changes to this system are documented in this file.
 
 ### Fixed
 - Alternate Form: a form's maximum attribute points (and, for Alternate Form II, feat points) now follow the character's XP, the same way the Main Character's do, instead of only changing when the character gains a level. A character with 5 XP now gets 55 attribute points and 8 feat points on an Alternate Form II form (previously 49 and 6), and 28 attribute points on an Alternate Form I form (previously 25) (#16).
+- A character or companion created or imported with only an XP value or only a level now starts with the two in step (5 XP is level 2; level 3 is 6 XP), the same way they stay in step when either is edited on the sheet.
+- Minions: changing the Power Level on the sheet now resets current Hit Points to the new level's value. Before, the maximum changed but the current value stayed where it was.
+- Creating an item, or loading one from a compendium, no longer logs a "Failed data preparation" error in the console.
 
 ## [1.1.5] - 2026-11-27
 

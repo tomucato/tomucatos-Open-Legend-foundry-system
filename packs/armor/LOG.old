@@ -1,3 +1,5 @@
-2026/11/17-12:53:49.767285 16f4ef000 Recovering log #159
-2026/11/17-12:53:49.767681 16f4ef000 Delete type=3 #158
-2026/11/17-12:53:49.767883 16f4ef000 Delete type=0 #159
+2026/12/02-11:36:53.154 126c Log #163: 0 ops saved to Table #164 OK
+2026/12/02-11:36:53.155 126c Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\armor/000163.log: OK
+2026/12/02-11:36:53.170 126c Table #11: 13 entries OK
+2026/12/02-11:36:53.174 126c Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\armor/MANIFEST-000162: OK
+2026/12/02-11:36:53.184 126c **** Repaired leveldb C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\armor; recovered 1 files; 2319 bytes. Some data may have been lost. ****

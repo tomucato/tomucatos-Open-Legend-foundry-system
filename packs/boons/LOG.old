@@ -1,3 +1,6 @@
-2026/11/17-12:53:49.770588 16f4ef000 Recovering log #125
-2026/11/17-12:53:49.770913 16f4ef000 Delete type=0 #125
-2026/11/17-12:53:49.770944 16f4ef000 Delete type=3 #124
+2026/12/02-11:36:53.311 79f8 Log #129: 0 ops saved to Table #130 OK
+2026/12/02-11:36:53.311 79f8 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\boons/000129.log: OK
+2026/12/02-11:36:53.316 79f8 Table #5: 64 entries OK
+2026/12/02-11:36:53.327 79f8 Table #10: 64 entries OK
+2026/12/02-11:36:53.331 79f8 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\boons/MANIFEST-000128: OK
+2026/12/02-11:36:53.336 79f8 **** Repaired leveldb C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\boons; recovered 2 files; 99679 bytes. Some data may have been lost. ****

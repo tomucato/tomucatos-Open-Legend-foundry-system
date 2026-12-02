@@ -1,7 +1,9 @@
 export class OpenLegendItem extends Item {
   prepareData() {
     super.prepareData();
-    this.#deriveExtraordinary();
+    // Not a #private method: Foundry prepares data from inside the Document
+    // constructor, before a subclass's private members exist on the instance.
+    this._deriveExtraordinary();
   }
 
   /**
@@ -11,7 +13,7 @@ export class OpenLegendItem extends Item {
    * and clearing them all makes it mundane again. Every downstream consumer still
    * reads `system.extraordinary` as its gate; only the source of truth changed.
    */
-  #deriveExtraordinary() {
+  _deriveExtraordinary() {
     const sys = this.system ?? {};
     if ( !("extraordinary" in sys) ) return;   // types without the field (e.g. action)
     const has = (arr) => Array.isArray(arr) && arr.length > 0;

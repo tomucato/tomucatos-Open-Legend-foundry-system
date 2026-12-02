@@ -1,3 +1,5 @@
-2026/11/17-12:53:49.769047 178807000 Recovering log #170
-2026/11/17-12:53:49.769359 178807000 Delete type=0 #170
-2026/11/17-12:53:49.769391 178807000 Delete type=3 #169
+2026/12/02-11:36:53.238 c20 Log #174: 0 ops saved to Table #175 OK
+2026/12/02-11:36:53.240 c20 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\banes/000174.log: OK
+2026/12/02-11:36:53.252 c20 Table #84: 32 entries OK
+2026/12/02-11:36:53.256 c20 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\banes/MANIFEST-000173: OK
+2026/12/02-11:36:53.261 c20 **** Repaired leveldb C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\banes; recovered 1 files; 39136 bytes. Some data may have been lost. ****
