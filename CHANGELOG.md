@@ -2,6 +2,16 @@
 
 All notable changes to this system are documented in this file.
 
+## [Unreleased]
+
+### Added
+- "Generate NPC" button in the Actors sidebar: quickly create an NPC or Boss from a level and a type.
+  - Hit Points, defenses and attributes come from the NPC Simple Build table (or the Boss Build table, with its Boss Edge) for the chosen level.
+  - Ready-made fantasy types (Brute, Tank, Scoundrel, Sniper, Mage Fighter, Blaster Mage, Protection Mage, Crowd Control Mage, Healer, Summoner) and sci-fi / modern types (Soldier, Power Soldier, Sniper, Thief, Psychic).
+  - Checkboxes choose whether weapons and armor, feats and actions are prefilled. Each weapon also gets its Strike and one action per bane it lists; a bane or boon action is left out when the attribute is too low to invoke it.
+  - Blank types (All stats average / low / max) let you pick any number of Primary and Secondary attributes, with no weapons, feats or actions.
+  - The type, level and attribute pickers are searchable (type "br" for Brute, "ag" for Agility), and number keys pick the level.
+
 ## [1.1.6] - 2026-12-01
 
 ### Added

@@ -1,0 +1,194 @@
+/**
+ * Turn a <select> into a searchable picker: a text box showing the selected
+ * option which, when typed in, lists the options whose label contains the text
+ * (those starting with it first). The <select> stays in the DOM, hidden, as the
+ * source of truth — its value is set and a "change" event dispatched on a pick, so
+ * code reading or listening to the select is unaffected. <optgroup> labels are
+ * kept as headings in the list.
+ *
+ * The list is attached to <body> and positioned over the page beneath the box
+ * (above it when there is no room below), so it neither pushes the surrounding
+ * layout nor gets clipped by a window's scrolling content.
+ *
+ * Keys: ↑/↓ move the highlight, Enter or Tab picks it, Escape closes the list
+ * and restores the current selection.
+ * @param {HTMLSelectElement} select
+ * @param {object} [options]
+ * @param {string} [options.placeholder]     Placeholder of the search box.
+ * @param {boolean} [options.commitExact]    Select an option as soon as the typed
+ *                                           text equals its label (e.g. a number).
+ * @returns {HTMLInputElement|null}  The search box, or null if already enhanced.
+ */
+export function searchableSelect(select, { placeholder = "Type to search…", commitExact = false } = {}) {
+  if ( !select || select.dataset.olSearchable ) return null;
+  select.dataset.olSearchable = "1";
+  select.hidden = true;
+
+  const wrap = document.createElement("div");
+  wrap.className = "ol-search-select";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.placeholder = placeholder;
+  const list = document.createElement("ul");
+  list.className = "ol-search-select-list";
+  wrap.append(input);
+  select.after(wrap);
+  const isOpen = () => list.isConnected;
+
+  const labelOf = option => option?.textContent.trim() ?? "";
+  const showSelected = () => { input.value = select.value ? labelOf(select.selectedOptions[0]) : ""; };
+  let matches = [];     // the options listed, in order
+  let active = -1;      // index of the highlighted one
+  let typing = false;   // true while committing an exact match of the typed text
+
+  const highlight = index => {
+    active = matches.length ? Math.max(0, Math.min(matches.length - 1, index)) : -1;
+    list.querySelectorAll("li[data-index]").forEach(li => li.classList.toggle("active", Number(li.dataset.index) === active));
+  };
+  const scrollToActive = () => list.querySelector("li.active")?.scrollIntoView({ block: "nearest" });
+
+  /** Place the list under the box, or above it when there is more room there. */
+  const place = () => {
+    const rect = input.getBoundingClientRect();
+    const below = window.innerHeight - rect.bottom - 8;
+    const above = rect.top - 8;
+    const up = (below < 160) && (above > below);
+    Object.assign(list.style, {
+      left: `${rect.left}px`,
+      width: `${rect.width}px`,
+      top: up ? "auto" : `${rect.bottom + 2}px`,
+      bottom: up ? `${window.innerHeight - rect.top + 2}px` : "auto",
+      maxHeight: `${Math.max(80, Math.min(240, up ? above : below))}px`
+    });
+  };
+
+  // While open: a press outside, a resize, or scrolling anything but the list closes it.
+  const onOutside = event => {
+    if ( (event.type === "scroll") ? (event.target === list) : (wrap.contains(event.target) || list.contains(event.target)) ) return;
+    close();
+    showSelected();
+  };
+
+  /** List the options matching `query` (all of them when it is empty). */
+  const open = (query = "") => {
+    const q = query.trim().toLowerCase();
+    const found = [...select.options].filter(o => o.value && labelOf(o).toLowerCase().includes(q));
+    // Labels starting with the text come before those merely containing it. Options
+    // stay under their <optgroup> heading, so two groups offering the same label
+    // (a fantasy and a modern "Sniper") can be told apart while searching.
+    const starts = o => (labelOf(o).toLowerCase().startsWith(q) ? 0 : 1);
+    const groups = [...select.querySelectorAll("optgroup")];
+    const groupOf = o => groups.indexOf(o.parentElement);
+    matches = q ? found.sort((a, b) => (groupOf(a) - groupOf(b)) || (starts(a) - starts(b))) : found;
+    list.replaceChildren();
+    let group = null;
+    matches.forEach((option, index) => {
+      const parent = option.parentElement;
+      const heading = (parent?.tagName === "OPTGROUP") ? parent.label : null;
+      if ( heading && (heading !== group) ) {
+        const head = document.createElement("li");
+        head.className = "ol-search-select-group";
+        head.textContent = heading;
+        list.append(head);
+      }
+      group = heading;
+      const li = document.createElement("li");
+      li.dataset.index = index;
+      li.textContent = labelOf(option);
+      list.append(li);
+    });
+    if ( !matches.length ) {
+      const none = document.createElement("li");
+      none.className = "ol-search-select-none";
+      none.textContent = "No match";
+      list.append(none);
+    }
+    if ( !isOpen() ) {
+      document.body.append(list);
+      document.addEventListener("pointerdown", onOutside, true);
+      document.addEventListener("scroll", onOutside, true);
+      window.addEventListener("resize", onOutside);
+    }
+    place();
+    // Typing highlights the best match; just opening highlights the selection.
+    // Typed text prefers a label starting with it, in whichever group that is.
+    const best = matches.findIndex(o => labelOf(o).toLowerCase().startsWith(q));
+    highlight(q ? Math.max(0, best) : Math.max(0, matches.findIndex(o => o.value === select.value)));
+    scrollToActive();
+  };
+
+  const close = () => {
+    list.remove();
+    document.removeEventListener("pointerdown", onOutside, true);
+    document.removeEventListener("scroll", onOutside, true);
+    window.removeEventListener("resize", onOutside);
+    matches = [];
+    active = -1;
+  };
+
+  const setValue = option => {
+    if ( !option || (select.value === option.value) ) return;
+    select.value = option.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  const pick = option => {
+    close();
+    setValue(option);
+    showSelected();
+  };
+
+  input.addEventListener("focus", () => { input.select(); open(); });
+  input.addEventListener("click", () => { if ( !isOpen() ) open(); });
+  input.addEventListener("input", () => {
+    open(input.value);
+    if ( !commitExact ) return;
+    const typed = input.value.trim().toLowerCase();
+    const exact = matches.find(o => labelOf(o).toLowerCase() === typed);
+    if ( exact ) { typing = true; setValue(exact); typing = false; }
+  });
+  input.addEventListener("keydown", event => {
+    if ( event.key === "ArrowDown" || event.key === "ArrowUp" ) {
+      event.preventDefault();
+      if ( !isOpen() ) open();
+      else { highlight(active + (event.key === "ArrowDown" ? 1 : -1)); scrollToActive(); }
+    }
+    else if ( event.key === "Enter" ) {
+      if ( !isOpen() ) return;
+      // Pick the highlighted option instead of submitting the form.
+      event.preventDefault();
+      event.stopPropagation();
+      pick(matches[active]);
+    }
+    else if ( event.key === "Escape" ) {
+      if ( !isOpen() ) return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      showSelected();
+    }
+  });
+  // Leaving the box picks the highlighted match of what was typed, else restores.
+  input.addEventListener("blur", () => {
+    const typed = input.value.trim() && (input.value.trim() !== labelOf(select.selectedOptions[0]));
+    pick(typed ? matches[active] : null);
+  });
+  // mousedown, not click: it fires before the input's blur closes the list.
+  list.addEventListener("mousedown", event => {
+    event.preventDefault();
+    const li = event.target.closest("li[data-index]");
+    if ( li ) pick(matches[Number(li.dataset.index)]);
+  });
+  // The pointer moves the one highlight, rather than adding a second (hover) one.
+  list.addEventListener("mousemove", event => {
+    const li = event.target.closest("li[data-index]");
+    if ( li && (Number(li.dataset.index) !== active) ) highlight(Number(li.dataset.index));
+  });
+  // Reflect a value set from outside — but not our own while the user is typing.
+  select.addEventListener("change", () => { if ( !typing ) showSelected(); });
+
+  showSelected();
+  return input;
+}

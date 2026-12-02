@@ -17,6 +17,8 @@ import { previewAreaTemplate, registerAreaRegionQuery, registerOLConeControl, re
 import * as Companion from "./module/companion.mjs";
 import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld } from "./module/migration.mjs";
 import { OpenLegendPrerequisiteReview } from "./module/apps/prerequisite-review.mjs";
+import { generateNpc, npcGeneratorDialog, addNpcGeneratorButton } from "./module/apps/npc-generator.mjs";
+
 Hooks.once('init', async function() {
   console.log("OpenLegend | Initializing Open Legend RPG System");
 
@@ -348,6 +350,21 @@ Hooks.once('init', async function() {
     "systems/tomucatos-open-legend-rpg-system/templates/item/feat-sheet.html",
     "systems/tomucatos-open-legend-rpg-system/templates/apps/effects-panel.html"
   ]);
+});
+
+/* -------------------------------------------- */
+/*  NPC generator                               */
+/* -------------------------------------------- */
+
+/**
+ * "Generate NPC" button in the Actors sidebar header: pick a level and a type and
+ * an NPC is built from the Simple Build table (see module/apps/npc-generator.mjs).
+ * Also reachable as game.openlegend.npcGeneratorDialog() / generateNpc({...}).
+ */
+Hooks.on("renderActorDirectory", addNpcGeneratorButton);
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  Object.assign(game.openlegend, { generateNpc, npcGeneratorDialog });
 });
 
 /* -------------------------------------------- */

@@ -6045,3 +6045,97 @@ body.ol-dark-theme button.ol-undo-bane {
   border-color: rgba(227, 185, 79, 0.45);
   color: var(--ol-ink);
 }
+
+/* Quick NPC generator: the Actors sidebar button and its dialog. */
+.directory .header-actions .ol-generate-npc {
+  flex: 1 1 100%;
+}
+.ol-npc-generator .ol-npc-gen-summary {
+  margin: 0 0 8px;
+}
+.ol-npc-generator .ol-npc-gen-prefill .form-fields {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.ol-npc-generator .form-group {
+  margin-bottom: 8px;
+}
+/* A fixed label column, so plain inputs and search boxes line up exactly. */
+.ol-npc-generator .form-group > label {
+  flex: 0 0 110px;
+}
+.ol-npc-generator .ol-npc-gen-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.ol-npc-generator [hidden] {
+  display: none;
+}
+.ol-npc-generator .ol-npc-gen-attrs {
+  margin-bottom: 8px;
+}
+.ol-npc-generator .ol-npc-gen-attr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.ol-npc-generator .ol-npc-gen-attr select,
+.ol-npc-generator .ol-npc-gen-attr .ol-search-select {
+  flex: 1;
+  min-width: 0;
+}
+.ol-npc-generator .ol-npc-gen-attr {
+  align-items: flex-start;
+}
+.ol-npc-generator .ol-npc-gen-attr-remove {
+  flex: 0 0 32px;
+}
+
+/* Searchable select (module/helpers/searchable-select.mjs): a text box over a
+   hidden <select>. Its list of matches is attached to <body> and floats over the
+   page (positioned by the helper), so it never pushes the layout. */
+.ol-search-select {
+  flex: 1;
+  min-width: 0;
+}
+.form-group > .ol-search-select {
+  flex: 2;
+}
+.ol-search-select input[type="text"] {
+  width: 100%;
+}
+.ol-search-select-list {
+  position: fixed;
+  z-index: 10000;
+  box-sizing: border-box;
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-light-tertiary, #7a7971);
+  border-radius: 4px;
+  background: var(--color-cool-5, #0b0a13);
+  color: var(--color-text-light-highlight, #f0f0e0);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+.ol-search-select-list li {
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.ol-search-select-list li.active {
+  background: var(--color-warm-2, #c9593f);
+  color: #fff;
+}
+.ol-search-select-list li.ol-search-select-group,
+.ol-search-select-list li.ol-search-select-none {
+  cursor: default;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
