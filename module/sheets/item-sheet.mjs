@@ -1,5 +1,6 @@
 import { prepareActionRoll } from "../dice/action-roll.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
+import { isSummonAction, summonSlots, summonableMinions, summonFoldersFor } from "../summons.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -1631,6 +1632,8 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
         // targets the defense its other attack entries use.
         defense: ((match ?? attacks[0])?.defense ?? "guard").toLowerCase(),
         levels: levels.length ? levels : [pl],  // fall back to the minimum
+        // Every level the bane defines, for the picker label ("PL 2/4/6/9").
+        levelsLabel: (levels.length ? levels : [pl]).join("/"),
         weapon: fromWeapon,
         // Potent Bane feat: invoking this bane is always Potent — preselect it.
         potent: cfg.isPotentBane?.(actor, bane.name) ?? false
@@ -1673,6 +1676,8 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       : [];
     context.powerLevelOptions = Object.fromEntries(usable.map(pl => [pl, String(pl)]));
     context.baneChosen = !!chosen;
+    // The highest level the chosen bane can be invoked at, shown on the picker's label.
+    context.baneMaxPl = usable.length ? Math.max(...usable) : 0;
     // Potent Bane feat: the chosen bane is ALWAYS potent — force the checkbox on and
     // lock it (the player can't unset it). Keyed off the resolved bane's name. Sync
     // the stored flag once if it drifted (e.g. the feat was added after the action),
@@ -1721,7 +1726,9 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       )].sort((a, b) => a - b);
       options.push({
         uuid: boon.uuid, name: boon.name, powerLevel: pl,
-        levels: levels.length ? levels : [pl]   // fall back to the minimum
+        levels: levels.length ? levels : [pl],  // fall back to the minimum
+        // Every level the boon defines, for the picker label ("PL 4/6/8").
+        levelsLabel: (levels.length ? levels : [pl]).join("/")
       });
     }
     options.sort((a, b) => (a.powerLevel - b.powerLevel) || a.name.localeCompare(b.name));
@@ -1749,6 +1756,8 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       : reachable.length ? Math.max(...reachable)
       : (Number(chosen.powerLevel) || 0);
     context.boonChosen = !!chosen;
+    // The highest level the chosen boon can be invoked at, shown on the picker's label.
+    context.boonMaxPl = effectivePl;
     // When the selected boon comes from an extraordinary item (or the Boon Access
     // feat), the attribute is irrelevant: disable the attribute select and show
     // the source's name in its place.
@@ -1766,6 +1775,56 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     // bane OR boon the aura radiates — same attribute, capped at half the aura's PL.
     await this._prepareAuraOptions(context, sys, { attrKey, attrLabel, auraPl: effectivePl });
     await this._prepareBarrierOptions(context, sys, { attrLabel, barrierPl: effectivePl });
+    this._prepareSummonOptions(context, sys, { summonPl: effectivePl });
+  }
+
+  /**
+   * Build the Summon Creature slot pickers. A Summon action has one slot per
+   * creature it calls (its creature count, or one); each slot is assigned a minion
+   * from the user's summoned-monsters folder (see module/summons.mjs). Only
+   * minions whose power level the invocation can reach are offered, and the level
+   * filter narrows the lists to a single power level. Decorates `context` with
+   * showSummonSlots + the filter + the slots.
+   * @param {object} context
+   * @param {object} sys
+   * @param {{summonPl: number}} args  The invocation's effective power level.
+   * @private
+   */
+  _prepareSummonOptions(context, sys, { summonPl }) {
+    context.showSummonSlots = isSummonAction(sys);
+    if ( !context.showSummonSlots ) return;
+    const actor = this.item.actor;
+    const pl = Math.max(0, Math.floor(Number(summonPl) || 0));
+    const folders = summonFoldersFor(actor);
+    const minions = summonableMinions(actor).filter(m => !pl || (m.powerLevel <= pl));
+    const label = m => `${m.name} (PL ${m.powerLevel})${(folders.length > 1) ? ` — ${m.folder}` : ""}`;
+
+    // Level filter: "all the action can reach", or one power level at or below it.
+    const lowest = Math.min(...Object.keys(CONFIG.OPENLEGEND?.minionBuild ?? { 4: 1 }).map(Number));
+    const stored = Math.floor(Number(sys.summonLevelFilter) || 0);
+    const filter = ((stored >= lowest) && (stored <= pl)) ? stored : 0;
+    const levelOptions = { 0: pl ? `All (power level ${pl} or lower)` : "All" };
+    for ( let level = lowest; level <= pl; level++ ) levelOptions[level] = `Power level ${level}`;
+    const shown = minions.filter(m => !filter || (m.powerLevel === filter));
+
+    context.summonPl = pl;
+    context.summonLevelOptions = levelOptions;
+    context.summonLevelFilter = filter;
+    context.summonNoFolder = !folders.length;
+    context.summonNoMinions = !!folders.length && !minions.length;
+    context.summonSlots = summonSlots(sys).map((uuid, index) => {
+      const options = shown.map(m => ({ uuid: m.uuid, label: label(m), selected: m.uuid === uuid }));
+      // An assigned minion stays listed even when the filter (or a change of
+      // folder or level) no longer offers it, so the slot never silently empties.
+      if ( uuid && !options.some(o => o.selected) ) {
+        const doc = foundry.utils.fromUuidSync(uuid, { strict: false });
+        const level = Math.floor(Number(doc?.system?.powerLevel) || 0);
+        const text = !doc ? "Missing creature"
+          : `${doc.name} (PL ${level})${(pl && (level > pl)) ? " — above this action's power level" : ""}`;
+        options.unshift({ uuid, label: text, selected: true });
+      }
+      return { index, number: index + 1, options };
+    });
   }
 
   /**
@@ -1816,7 +1875,8 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
         if ( bpl > pl ) continue;
         const levels = [...new Set((bane.system?.powerEffects ?? [])
           .map(pe => Number(pe.powerLevel)).filter(n => Number.isFinite(n) && (n > 0)))].sort((a, b) => a - b);
-        options.push({ uuid: bane.uuid, name: bane.name, powerLevel: bpl, levels: levels.length ? levels : [bpl] });
+        options.push({ uuid: bane.uuid, name: bane.name, powerLevel: bpl, levels: levels.length ? levels : [bpl],
+          levelsLabel: (levels.length ? levels : [bpl]).join("/") });
       }
       options.sort((a, b) => (a.powerLevel - b.powerLevel) || a.name.localeCompare(b.name));
       context.barrierBaneOptions = options;
@@ -1915,7 +1975,10 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     }
     options.sort((a, b) => (a.kind.localeCompare(b.kind)) || (a.powerLevel - b.powerLevel) || a.name.localeCompare(b.name));
     // The option value encodes "kind|uuid" so the pick handler knows both.
-    for ( const o of options ) o.value = `${o.kind}|${o.uuid}`;
+    for ( const o of options ) {
+      o.value = `${o.kind}|${o.uuid}`;
+      o.levelsLabel = o.levels.join("/");   // every defined level, for the picker label
+    }
     return options;
   }
 
@@ -2139,6 +2202,11 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       }
       const barrierBane = this.element.querySelector(".action-barrier-bane");
       if ( barrierBane ) barrierBane.addEventListener("change", this.#onBarrierBanePick.bind(this));
+      // Summon: each slot's minion picker. The slots are stored together as one
+      // array, so a change writes them all (a named field per slot can't).
+      for ( const sel of this.element.querySelectorAll(".action-summon-slot") ) {
+        sel.addEventListener("change", this.#onSummonSlotPick.bind(this));
+      }
       // Picking a weapon with the Area Extraordinary property forces the action
       // into that area (an area item "always makes multi-target area attacks").
       const weaponPick = this.element.querySelector("select[name='system.weaponId']");
@@ -2367,6 +2435,20 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       === String(CONFIG.OPENLEGEND?.RESISTANCE_BOON_NAME ?? "resistance").toLowerCase());
     if ( !isResistance ) update["system.auraRadiateResistanceType"] = "";
     await this.item.update(update);
+  }
+
+  /**
+   * Store the minion assigned to each Summon slot: `system.summonActors`, one
+   * actor uuid per slot in order ("" = unassigned).
+   * @param {Event} event
+   * @private
+   */
+  async #onSummonSlotPick(event) {
+    event.stopPropagation();   // not a named field: keep it out of the form's own submit
+    const slots = [...this.element.querySelectorAll(".action-summon-slot")]
+      .sort((a, b) => Number(a.dataset.slot) - Number(b.dataset.slot))
+      .map(sel => sel.value);
+    await this.item.update({ "system.summonActors": slots });
   }
 
   /**

@@ -1,0 +1,188 @@
+{
+  "_id": "rm16jT2DrN7zuQu0",
+  "name": "Griffin",
+  "type": "mount",
+  "img": "icons/svg/wing.svg",
+  "system": {
+    "attributes": {
+      "agility": {
+        "value": 0,
+        "label": "Agility"
+      },
+      "fortitude": {
+        "value": 0,
+        "label": "Fortitude"
+      },
+      "might": {
+        "value": 5,
+        "label": "Might"
+      },
+      "deception": {
+        "value": 0,
+        "label": "Deception"
+      },
+      "persuasion": {
+        "value": 0,
+        "label": "Persuasion"
+      },
+      "presence": {
+        "value": 0,
+        "label": "Presence"
+      },
+      "learning": {
+        "value": 0,
+        "label": "Learning"
+      },
+      "logic": {
+        "value": 0,
+        "label": "Logic"
+      },
+      "perception": {
+        "value": 0,
+        "label": "Perception"
+      },
+      "will": {
+        "value": 0,
+        "label": "Will"
+      },
+      "alteration": {
+        "value": 0,
+        "label": "Alteration"
+      },
+      "creation": {
+        "value": 0,
+        "label": "Creation"
+      },
+      "energy": {
+        "value": 0,
+        "label": "Energy"
+      },
+      "entropy": {
+        "value": 0,
+        "label": "Entropy"
+      },
+      "influence": {
+        "value": 0,
+        "label": "Influence"
+      },
+      "movement": {
+        "value": 0,
+        "label": "Movement"
+      },
+      "prescience": {
+        "value": 0,
+        "label": "Prescience"
+      },
+      "protection": {
+        "value": 0,
+        "label": "Protection"
+      }
+    },
+    "health": {
+      "value": 34,
+      "max": 34,
+      "lethal": 0
+    },
+    "defenses": {
+      "guard": {
+        "value": 19
+      },
+      "toughness": {
+        "value": 16
+      },
+      "resolve": {
+        "value": 13
+      }
+    },
+    "speed": {
+      "value": 50
+    },
+    "initiative": {
+      "value": 0
+    },
+    "description": "<p>Example mount / vehicle from the Open Legend core rules.</p><p><strong>Wealth Level:</strong> 4<br><strong>Speed:</strong> 50' flying<br><strong>Properties:</strong> Independent 1<br><strong>Attributes:</strong> Might 5<br><strong>Feats:</strong> Bane Focus I (Immobile)<br><strong>HP:</strong> 34 &nbsp; <strong>Damage Threshold:</strong> 1<br><strong>Defenses:</strong> Guard 19, Toughness 16, Resolve 13</p>",
+    "wealthLevel": 4,
+    "speedMode": "flying",
+    "damage": {
+      "level": 0,
+      "threshold": 1
+    },
+    "defenseImmune": {
+      "guard": false,
+      "toughness": false,
+      "resolve": false
+    },
+    "properties": {
+      "fasterThanLight": false,
+      "guidedWeapons": false,
+      "targetedWeapons": false,
+      "independent": 1,
+      "multiPilot": 1
+    },
+    "pilots": []
+  },
+  "prototypeToken": {
+    "name": "Griffin",
+    "actorLink": false,
+    "texture": {
+      "src": "icons/svg/wing.svg"
+    }
+  },
+  "items": [
+    {
+      "_id": "ECJXve5FfX6iBrJs",
+      "name": "Bane Focus — Immobile",
+      "type": "feat",
+      "img": "icons/svg/upgrade.svg",
+      "system": {
+        "description": "<p>You are specialized in the use of a particular bane that is iconic to your character. Perhaps you are a martial artist known for your stunning strikes, a sniper who knows how to slow a target's escape, or a fire mage who sets enemies ablaze with persistent burning damage.</p>",
+        "effect": "Choose a bane that you can invoke. When your roll on a damaging attack exceeds the target's defense by 5 or more (as opposed to the usual 10), you can inflict this bane for free. Each attack is still only capable of inflicting a single bane. Furthermore, when making a bane attack to inflict your chosen bane, you gain advantage 2 on the bane attack roll.",
+        "special": "You may take this feat multiple times. Each time you do, choose a different bane.",
+        "tags": [
+          "Might",
+          "Passive",
+          "Combat",
+          "Bane"
+        ],
+        "cost": [
+          3
+        ],
+        "maxTier": 1,
+        "tiers": [
+          {
+            "tier": 1,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [],
+              "feats": [],
+              "other": [
+                "Ability to invoke the chosen bane"
+              ],
+              "hasNone": false
+            }
+          }
+        ],
+        "purchasedTier": 1,
+        "choice": {
+          "type": "bane",
+          "label": "Bane",
+          "count": 1,
+          "value": "Immobile"
+        },
+        "multi": true,
+        "baseName": "Bane Focus"
+      },
+      "effects": [],
+      "flags": {},
+      "_stats": {
+        "systemId": "tomucatos-open-legend-rpg-system",
+        "compendiumSource": "Compendium.tomucatos-open-legend-rpg-system.feats.Item.EliYfLDyoBVBm84W"
+      }
+    }
+  ],
+  "effects": [],
+  "flags": {},
+  "_stats": {
+    "systemId": "tomucatos-open-legend-rpg-system"
+  }
+}

@@ -1,0 +1,227 @@
+{
+  "_id": "jVrAAet5CWqD86rv",
+  "name": "Galleon",
+  "type": "mount",
+  "img": "icons/svg/anchor.svg",
+  "system": {
+    "attributes": {
+      "agility": {
+        "value": 6,
+        "label": "Agility"
+      },
+      "fortitude": {
+        "value": 0,
+        "label": "Fortitude"
+      },
+      "might": {
+        "value": 0,
+        "label": "Might"
+      },
+      "deception": {
+        "value": 0,
+        "label": "Deception"
+      },
+      "persuasion": {
+        "value": 0,
+        "label": "Persuasion"
+      },
+      "presence": {
+        "value": 0,
+        "label": "Presence"
+      },
+      "learning": {
+        "value": 0,
+        "label": "Learning"
+      },
+      "logic": {
+        "value": 0,
+        "label": "Logic"
+      },
+      "perception": {
+        "value": 0,
+        "label": "Perception"
+      },
+      "will": {
+        "value": 0,
+        "label": "Will"
+      },
+      "alteration": {
+        "value": 0,
+        "label": "Alteration"
+      },
+      "creation": {
+        "value": 0,
+        "label": "Creation"
+      },
+      "energy": {
+        "value": 0,
+        "label": "Energy"
+      },
+      "entropy": {
+        "value": 0,
+        "label": "Entropy"
+      },
+      "influence": {
+        "value": 0,
+        "label": "Influence"
+      },
+      "movement": {
+        "value": 0,
+        "label": "Movement"
+      },
+      "prescience": {
+        "value": 0,
+        "label": "Prescience"
+      },
+      "protection": {
+        "value": 0,
+        "label": "Protection"
+      }
+    },
+    "health": {
+      "value": 30,
+      "max": 30,
+      "lethal": 0
+    },
+    "defenses": {
+      "guard": {
+        "value": 19
+      },
+      "toughness": {
+        "value": 15
+      },
+      "resolve": {
+        "value": 10
+      }
+    },
+    "speed": {
+      "value": 70
+    },
+    "initiative": {
+      "value": 0
+    },
+    "description": "<p>Example mount / vehicle from the Open Legend core rules.</p><p><strong>Wealth Level:</strong> 6<br><strong>Speed:</strong> 70' swimming<br><strong>Properties:</strong> Targeted Weapons, Multi-Pilot 10<br><strong>Attributes:</strong> Agility 6<br><strong>Feats:</strong> Multi-Target Attack Specialist III (Area)<br><strong>HP:</strong> 30 &nbsp; <strong>Damage Threshold:</strong> 5<br><strong>Defenses:</strong> Guard 19, Toughness 15, Resolve Immune</p>",
+    "wealthLevel": 6,
+    "speedMode": "swimming",
+    "damage": {
+      "level": 0,
+      "threshold": 5
+    },
+    "defenseImmune": {
+      "guard": false,
+      "toughness": false,
+      "resolve": true
+    },
+    "properties": {
+      "fasterThanLight": false,
+      "guidedWeapons": false,
+      "targetedWeapons": true,
+      "independent": 0,
+      "multiPilot": 10
+    },
+    "pilots": []
+  },
+  "prototypeToken": {
+    "name": "Galleon",
+    "actorLink": false,
+    "texture": {
+      "src": "icons/svg/anchor.svg"
+    }
+  },
+  "items": [
+    {
+      "_id": "8MDO5RtIPlX7lwyv",
+      "name": "Multi-Target Attack Specialist (I - V) — Area",
+      "type": "feat",
+      "img": "icons/svg/upgrade.svg",
+      "system": {
+        "description": "<p>You are a master of wreaking havoc on many foes at once, whether it be with a whirlwind of your twin blades, a hail of gun fire, a massive wave of psionic energy, or a devastating ball of flame.</p>",
+        "effect": "When you choose this feat, you must decide to focus in area, ranged, or melee attacks. For each tier, you reduce the disadvantage penalty associated with multi-targeting for your chosen attack type by 1.",
+        "special": "In addition to purchasing multiple tiers of this feat, you may take this feat multiple times and select a new multi-target mode (area, ranged, or melee) each time. Track your feat tier separately for each targeting mode that you select for this feat.",
+        "tags": [
+          "Any Attribute"
+        ],
+        "cost": [
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "maxTier": 5,
+        "tiers": [
+          {
+            "tier": 1,
+            "cost": 2,
+            "prerequisites": {
+              "attribute": [],
+              "feats": [],
+              "other": [],
+              "hasNone": true
+            }
+          },
+          {
+            "tier": 2,
+            "cost": 2,
+            "prerequisites": {
+              "attribute": [],
+              "feats": [],
+              "other": [],
+              "hasNone": true
+            }
+          },
+          {
+            "tier": 3,
+            "cost": 2,
+            "prerequisites": {
+              "attribute": [],
+              "feats": [],
+              "other": [],
+              "hasNone": true
+            }
+          },
+          {
+            "tier": 4,
+            "cost": 2,
+            "prerequisites": {
+              "attribute": [],
+              "feats": [],
+              "other": [],
+              "hasNone": true
+            }
+          },
+          {
+            "tier": 5,
+            "cost": 2,
+            "prerequisites": {
+              "attribute": [],
+              "feats": [],
+              "other": [],
+              "hasNone": true
+            }
+          }
+        ],
+        "purchasedTier": 3,
+        "choice": {
+          "type": "mode",
+          "label": "Multi-target mode",
+          "count": 1,
+          "value": "Area"
+        },
+        "multi": true,
+        "baseName": "Multi-Target Attack Specialist (I - V)"
+      },
+      "effects": [],
+      "flags": {},
+      "_stats": {
+        "systemId": "tomucatos-open-legend-rpg-system",
+        "compendiumSource": "Compendium.tomucatos-open-legend-rpg-system.feats.Item.e6WHvuoneVZCKrRM"
+      }
+    }
+  ],
+  "effects": [],
+  "flags": {},
+  "_stats": {
+    "systemId": "tomucatos-open-legend-rpg-system"
+  }
+}

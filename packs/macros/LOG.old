@@ -1,8 +1,5 @@
-2026/12/02-11:36:53.826 c20 Log #122: 0 ops saved to Table #123 OK
-2026/12/02-11:36:53.826 c20 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\macros/000122.log: OK
-2026/12/02-11:36:53.829 c20 Table #41: 2 entries OK
-2026/12/02-11:36:53.833 c20 Table #101: 3 entries OK
-2026/12/02-11:36:53.834 c20 Table #104: 5 entries OK
-2026/12/02-11:36:53.837 c20 Table #107: 5 entries OK
-2026/12/02-11:36:53.841 c20 Archiving C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\macros/MANIFEST-000121: OK
-2026/12/02-11:36:53.846 c20 **** Repaired leveldb C:\Users\thomas.katsikadakos\AppData\Local\FoundryVTT\Data\systems\tomucatos-open-legend-rpg-system\packs\macros; recovered 4 files; 53334 bytes. Some data may have been lost. ****
+2026/12/03-15:15:45.043218 17361b000 Recovering log #161
+2026/12/03-15:15:45.043947 17361b000 Level-0 table #164: started
+2026/12/03-15:15:45.044312 17361b000 Level-0 table #164: 24547 bytes OK
+2026/12/03-15:15:45.044750 17361b000 Delete type=3 #159
+2026/12/03-15:15:45.044796 17361b000 Delete type=0 #161

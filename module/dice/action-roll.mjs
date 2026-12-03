@@ -1,4 +1,5 @@
 import { openRollDialog, actorRollModifiers, buildFormula } from "./roll-dialog.mjs";
+import { renderSummonHandles } from "../summons.mjs";
 import { promptNullifyRemoval, promptRestorationDispel } from "../dialogs/bane-dialogs.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { missOptionsEnabled } from "../miss-options.mjs";
@@ -1069,6 +1070,9 @@ function targetSnapshot(sys) {
     baneUuid: sys.baneUuid ?? "", baneName: sys.baneName ?? "",
     potent: !!sys.potent,
     boonUuid: sys.boonUuid ?? "", boonName: sys.boonName ?? "",
+    // Summon Creature: the creature count and the minions assigned to its slots,
+    // so the card's summon chips survive re-targeting.
+    summonCount: Number(sys.summonCount ?? 1), summonActors: [...(sys.summonActors ?? [])],
     // Aura radiated bane/boon — carried so the Grant button can flag the granted
     // Aura effect for the live-aura engine (and survive re-targeting).
     auraRadiateKind: sys.auraRadiateKind ?? "", auraRadiateUuid: sys.auraRadiateUuid ?? "",
@@ -1229,6 +1233,9 @@ async function buildActionTargetSection({ snapshot, action = null }) {
       && /heal/i.test(String(sys.boonName ?? ""))
       && (cfg.hasExtraordinaryHealing?.(rollerActor) ?? false);
     html += renderBoonHandle(sys, attrScore, total, { invokeRoll, instantaneous, healTargets, autoSuccess, extraordinary, achievedPl: boonAchievedPl });
+    // Summon Creature: the creatures assigned to the action's slots, to drag onto
+    // the scene — shown on a failed invocation too (see module/summons.mjs).
+    html += renderSummonHandles(sys);
   }
 
   return { html, results };

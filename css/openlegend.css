@@ -6139,3 +6139,59 @@ body.ol-dark-theme button.ol-undo-bane {
   font-size: 0.85em;
   opacity: 0.7;
 }
+
+/* Summon Creature chat card: one draggable chip per assigned minion, dropped on
+   the scene as a token (module/summons.mjs). */
+.ol-summon-handles {
+  margin-top: 8px;
+}
+.ol-summon-title {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+.chat-message .ol-summon-handle,
+.message-content .ol-summon-handle,
+.ol-summon-handle {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 7px 10px;
+  cursor: grab;
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+  color: #fff !important;
+  background: linear-gradient(180deg, #4a3a7a, #2a1f4d) !important;
+  border: 1px solid #c2922b !important;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  user-select: none;
+}
+.chat-message .ol-summon-handle:hover,
+.ol-summon-handle:hover {
+  background: linear-gradient(180deg, #5b4894, #33265e) !important;
+  border-color: #e3b94f !important;
+}
+.ol-summon-handle:active {
+  cursor: grabbing;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.chat-message .ol-summon-handle i,
+.ol-summon-handle i {
+  color: #e3b94f !important;
+}
+.ol-summon-none {
+  margin-top: 8px;
+  font-size: 12px;
+  font-style: italic;
+  opacity: 0.8;
+}
+/* Summoned Monsters Folder settings menu. */
+.ol-summon-folder-config .ol-summon-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

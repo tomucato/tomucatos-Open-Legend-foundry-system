@@ -1,0 +1,137 @@
+{
+  "_id": "FmG9t2hYkElZUn5C",
+  "name": "All-Terrain Vehicle",
+  "type": "mount",
+  "img": "icons/svg/clockwork.svg",
+  "system": {
+    "attributes": {
+      "agility": {
+        "value": 4,
+        "label": "Agility"
+      },
+      "fortitude": {
+        "value": 0,
+        "label": "Fortitude"
+      },
+      "might": {
+        "value": 0,
+        "label": "Might"
+      },
+      "deception": {
+        "value": 0,
+        "label": "Deception"
+      },
+      "persuasion": {
+        "value": 0,
+        "label": "Persuasion"
+      },
+      "presence": {
+        "value": 0,
+        "label": "Presence"
+      },
+      "learning": {
+        "value": 0,
+        "label": "Learning"
+      },
+      "logic": {
+        "value": 0,
+        "label": "Logic"
+      },
+      "perception": {
+        "value": 0,
+        "label": "Perception"
+      },
+      "will": {
+        "value": 0,
+        "label": "Will"
+      },
+      "alteration": {
+        "value": 0,
+        "label": "Alteration"
+      },
+      "creation": {
+        "value": 0,
+        "label": "Creation"
+      },
+      "energy": {
+        "value": 0,
+        "label": "Energy"
+      },
+      "entropy": {
+        "value": 0,
+        "label": "Entropy"
+      },
+      "influence": {
+        "value": 0,
+        "label": "Influence"
+      },
+      "movement": {
+        "value": 0,
+        "label": "Movement"
+      },
+      "prescience": {
+        "value": 0,
+        "label": "Prescience"
+      },
+      "protection": {
+        "value": 0,
+        "label": "Protection"
+      }
+    },
+    "health": {
+      "value": 20,
+      "max": 20,
+      "lethal": 0
+    },
+    "defenses": {
+      "guard": {
+        "value": 14
+      },
+      "toughness": {
+        "value": 14
+      },
+      "resolve": {
+        "value": 10
+      }
+    },
+    "speed": {
+      "value": 80
+    },
+    "initiative": {
+      "value": 0
+    },
+    "description": "<p>Example mount / vehicle from the Open Legend core rules.</p><p><strong>Wealth Level:</strong> 2<br><strong>Speed:</strong> 80'<br><strong>Attributes:</strong> Agility 4<br><strong>HP:</strong> 20 &nbsp; <strong>Damage Threshold:</strong> 2<br><strong>Defenses:</strong> Guard 14, Toughness 14, Resolve Immune</p>",
+    "wealthLevel": 2,
+    "speedMode": "ground",
+    "damage": {
+      "level": 0,
+      "threshold": 2
+    },
+    "defenseImmune": {
+      "guard": false,
+      "toughness": false,
+      "resolve": true
+    },
+    "properties": {
+      "fasterThanLight": false,
+      "guidedWeapons": false,
+      "targetedWeapons": false,
+      "independent": 0,
+      "multiPilot": 1
+    },
+    "pilots": []
+  },
+  "prototypeToken": {
+    "name": "All-Terrain Vehicle",
+    "actorLink": false,
+    "texture": {
+      "src": "icons/svg/clockwork.svg"
+    }
+  },
+  "items": [],
+  "effects": [],
+  "flags": {},
+  "_stats": {
+    "systemId": "tomucatos-open-legend-rpg-system"
+  }
+}

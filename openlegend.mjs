@@ -18,6 +18,8 @@ import * as Companion from "./module/companion.mjs";
 import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld } from "./module/migration.mjs";
 import { OpenLegendPrerequisiteReview } from "./module/apps/prerequisite-review.mjs";
 import { generateNpc, npcGeneratorDialog, addNpcGeneratorButton } from "./module/apps/npc-generator.mjs";
+import { registerSummonSettings, ensureSummonFolders, fileNewMinion, wireSummonHandles, userSummonFolder, OpenLegendSummonFolderConfig } from "./module/summons.mjs";
+import { registerMacroSyncSetting, syncSystemMacros } from "./module/macro-sync.mjs";
 
 Hooks.once('init', async function() {
   console.log("OpenLegend | Initializing Open Legend RPG System");
@@ -267,6 +269,20 @@ Hooks.once('init', async function() {
     restricted: true
   });
 
+  // Summoned monsters: each user's folder of minions for the Summon Creature
+  // boon (see module/summons.mjs). Open to players — everyone picks their own.
+  registerSummonSettings();
+  // World copies of the system's macros follow the compendium (see module/macro-sync.mjs).
+  registerMacroSyncSetting();
+  game.settings.registerMenu(OPENLEGEND.SYSTEM_ID, "summonFolderMenu", {
+    name: "Summoned Monsters Folder",
+    label: "Choose Summoned Monsters Folder",
+    hint: "Pick the Actors folder holding the minions you can assign to a Summon Creature action. Each user has their own.",
+    icon: "fas fa-ghost",
+    type: OpenLegendSummonFolderConfig,
+    restricted: false
+  });
+
   // Register the ApplicationV2 sheet classes via the modern DocumentSheetConfig
   // API (the V1 Actors/Items collection globals are deprecated since v13). In
   // v14 core registers no default sheet for Actor/Item, so there is nothing to
@@ -366,6 +382,37 @@ Hooks.once("ready", () => {
   game.openlegend ??= {};
   Object.assign(game.openlegend, { generateNpc, npcGeneratorDialog });
 });
+
+/* -------------------------------------------- */
+/*  Summoned monsters                           */
+/* -------------------------------------------- */
+
+/**
+ * Each user's summoned-monsters folder is made once by the GM's client (at first
+ * launch, and when a user is added later); a new minion without a folder is filed
+ * in its creator's; the minion chips of a Summon chat card are draggable by
+ * anyone. See module/summons.mjs.
+ */
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  game.openlegend.userSummonFolder = userSummonFolder;
+  ensureSummonFolders();
+});
+Hooks.on("createUser", () => ensureSummonFolders());
+
+/**
+ * A macro imported from the system's Macros compendium (or dragged onto a
+ * hotbar) is a world copy that never sees later changes to the compendium
+ * macro. Bring those copies up to date when the world loads. See
+ * module/macro-sync.mjs.
+ */
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  game.openlegend.syncSystemMacros = syncSystemMacros;
+  syncSystemMacros().catch(err => console.error("Open Legend | system macro update failed", err));
+});
+Hooks.on("preCreateActor", actor => { fileNewMinion(actor); });
+Hooks.on("renderChatMessageHTML", wireSummonHandles);
 
 /* -------------------------------------------- */
 /*  Effects Panel lifecycle                     */
