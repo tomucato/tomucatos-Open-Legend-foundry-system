@@ -20,6 +20,9 @@
           {{selectOptions minionPowerLevels selected=system.powerLevel}}
         </select>
       </div>
+      <div class="field field-miss-options" title="When this minion's attack misses, offer the miss choices on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10'. 'Default' follows the system setting.">
+        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs"}}
+      </div>
     </div>
   </div>
 </header>

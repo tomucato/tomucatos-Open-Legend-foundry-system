@@ -17,6 +17,9 @@ import { previewAreaTemplate, registerAreaRegionQuery, registerOLConeControl, re
 import * as Companion from "./module/companion.mjs";
 import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld } from "./module/migration.mjs";
 import { OpenLegendPrerequisiteReview } from "./module/apps/prerequisite-review.mjs";
+import { generateNpc, npcGeneratorDialog, addNpcGeneratorButton } from "./module/apps/npc-generator.mjs";
+import { registerSummonSettings, ensureSummonFolders, fileNewMinion, wireSummonHandles, userSummonFolder, OpenLegendSummonFolderConfig } from "./module/summons.mjs";
+import { registerMacroSyncSetting, syncSystemMacros } from "./module/macro-sync.mjs";
 
 Hooks.once('init', async function() {
   console.log("OpenLegend | Initializing Open Legend RPG System");
@@ -204,6 +207,21 @@ Hooks.once('init', async function() {
     default: true
   });
 
+  // Miss options (the SRD "every roll matters" combat rule): when a player's
+  // attack misses, the chat card offers the GM and the PC one choice each — deal
+  // 3 damage, inflict a bane of power level 3 or less, or move 10' without
+  // provoking. Off → missed attacks show no choices (a miss is just a miss).
+  // An actor's own Miss Options selector overrides it; NPCs and bosses are off
+  // unless set on (see module/miss-options.mjs).
+  game.settings.register(OPENLEGEND.SYSTEM_ID, "missOptions", {
+    name: "Miss Options in Combat",
+    hint: "When a player's attack misses, offer the GM and the player one choice each on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10' without provoking opportunity attacks. Turn off for faster combat where a miss has no extra effect. Each actor sheet can override this with its own Miss Options selector (NPCs and bosses are off unless set to On).",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true
+  });
+
   // Item privacy: world items (feats, boons, banes, perks, flaws, weapons, armor,
   // gear) carry a "Private" checkbox that hides them from the system's selection
   // lists (feat/perk/flaw pickers, action boon/bane pickers, extraordinary item
@@ -249,6 +267,20 @@ Hooks.once('init', async function() {
     icon: "fas fa-list-check",
     type: OpenLegendPrerequisiteReview,
     restricted: true
+  });
+
+  // Summoned monsters: each user's folder of minions for the Summon Creature
+  // boon (see module/summons.mjs). Open to players — everyone picks their own.
+  registerSummonSettings();
+  // World copies of the system's macros follow the compendium (see module/macro-sync.mjs).
+  registerMacroSyncSetting();
+  game.settings.registerMenu(OPENLEGEND.SYSTEM_ID, "summonFolderMenu", {
+    name: "Summoned Monsters Folder",
+    label: "Choose Summoned Monsters Folder",
+    hint: "Pick the Actors folder holding the minions you can assign to a Summon Creature action. Each user has their own.",
+    icon: "fas fa-ghost",
+    type: OpenLegendSummonFolderConfig,
+    restricted: false
   });
 
   // Register the ApplicationV2 sheet classes via the modern DocumentSheetConfig
@@ -335,6 +367,52 @@ Hooks.once('init', async function() {
     "systems/tomucatos-open-legend-rpg-system/templates/apps/effects-panel.html"
   ]);
 });
+
+/* -------------------------------------------- */
+/*  NPC generator                               */
+/* -------------------------------------------- */
+
+/**
+ * "Generate NPC" button in the Actors sidebar header: pick a level and a type and
+ * an NPC is built from the Simple Build table (see module/apps/npc-generator.mjs).
+ * Also reachable as game.openlegend.npcGeneratorDialog() / generateNpc({...}).
+ */
+Hooks.on("renderActorDirectory", addNpcGeneratorButton);
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  Object.assign(game.openlegend, { generateNpc, npcGeneratorDialog });
+});
+
+/* -------------------------------------------- */
+/*  Summoned monsters                           */
+/* -------------------------------------------- */
+
+/**
+ * Each user's summoned-monsters folder is made once by the GM's client (at first
+ * launch, and when a user is added later); a new minion without a folder is filed
+ * in its creator's; the minion chips of a Summon chat card are draggable by
+ * anyone. See module/summons.mjs.
+ */
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  game.openlegend.userSummonFolder = userSummonFolder;
+  ensureSummonFolders();
+});
+Hooks.on("createUser", () => ensureSummonFolders());
+
+/**
+ * A macro imported from the system's Macros compendium (or dragged onto a
+ * hotbar) is a world copy that never sees later changes to the compendium
+ * macro. Bring those copies up to date when the world loads. See
+ * module/macro-sync.mjs.
+ */
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  game.openlegend.syncSystemMacros = syncSystemMacros;
+  syncSystemMacros().catch(err => console.error("Open Legend | system macro update failed", err));
+});
+Hooks.on("preCreateActor", actor => { fileNewMinion(actor); });
+Hooks.on("renderChatMessageHTML", wireSummonHandles);
 
 /* -------------------------------------------- */
 /*  Effects Panel lifecycle                     */

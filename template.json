@@ -343,6 +343,8 @@
             "targets": "single",
             "targetCount": 2,
             "summonCount": 2,
+            "summonActors": [],
+            "summonLevelFilter": 0,
             "area": {
                 "shape": "cone",
                 "length": 10,

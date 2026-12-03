@@ -3014,6 +3014,10 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   display: block;
 }
 
+.openlegend.sheet .field-miss-options select {
+  width: 100%;
+}
+
 .openlegend.sheet .feat-pre-join select {
   width: 64px;
   height: 22px;
@@ -6040,4 +6044,154 @@ body.ol-dark-theme button.ol-undo-bane {
   background: linear-gradient(180deg, #3a3547, #2a2637);
   border-color: rgba(227, 185, 79, 0.45);
   color: var(--ol-ink);
+}
+
+/* Quick NPC generator: the Actors sidebar button and its dialog. */
+.directory .header-actions .ol-generate-npc {
+  flex: 1 1 100%;
+}
+.ol-npc-generator .ol-npc-gen-summary {
+  margin: 0 0 8px;
+}
+.ol-npc-generator .ol-npc-gen-prefill .form-fields {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.ol-npc-generator .form-group {
+  margin-bottom: 8px;
+}
+/* A fixed label column, so plain inputs and search boxes line up exactly. */
+.ol-npc-generator .form-group > label {
+  flex: 0 0 110px;
+}
+.ol-npc-generator .ol-npc-gen-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.ol-npc-generator [hidden] {
+  display: none;
+}
+.ol-npc-generator .ol-npc-gen-attrs {
+  margin-bottom: 8px;
+}
+.ol-npc-generator .ol-npc-gen-attr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.ol-npc-generator .ol-npc-gen-attr select,
+.ol-npc-generator .ol-npc-gen-attr .ol-search-select {
+  flex: 1;
+  min-width: 0;
+}
+.ol-npc-generator .ol-npc-gen-attr {
+  align-items: flex-start;
+}
+.ol-npc-generator .ol-npc-gen-attr-remove {
+  flex: 0 0 32px;
+}
+
+/* Searchable select (module/helpers/searchable-select.mjs): a text box over a
+   hidden <select>. Its list of matches is attached to <body> and floats over the
+   page (positioned by the helper), so it never pushes the layout. */
+.ol-search-select {
+  flex: 1;
+  min-width: 0;
+}
+.form-group > .ol-search-select {
+  flex: 2;
+}
+.ol-search-select input[type="text"] {
+  width: 100%;
+}
+.ol-search-select-list {
+  position: fixed;
+  z-index: 10000;
+  box-sizing: border-box;
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-light-tertiary, #7a7971);
+  border-radius: 4px;
+  background: var(--color-cool-5, #0b0a13);
+  color: var(--color-text-light-highlight, #f0f0e0);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+.ol-search-select-list li {
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.ol-search-select-list li.active {
+  background: var(--color-warm-2, #c9593f);
+  color: #fff;
+}
+.ol-search-select-list li.ol-search-select-group,
+.ol-search-select-list li.ol-search-select-none {
+  cursor: default;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+/* Summon Creature chat card: one draggable chip per assigned minion, dropped on
+   the scene as a token (module/summons.mjs). */
+.ol-summon-handles {
+  margin-top: 8px;
+}
+.ol-summon-title {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+.chat-message .ol-summon-handle,
+.message-content .ol-summon-handle,
+.ol-summon-handle {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 7px 10px;
+  cursor: grab;
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+  color: #fff !important;
+  background: linear-gradient(180deg, #4a3a7a, #2a1f4d) !important;
+  border: 1px solid #c2922b !important;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  user-select: none;
+}
+.chat-message .ol-summon-handle:hover,
+.ol-summon-handle:hover {
+  background: linear-gradient(180deg, #5b4894, #33265e) !important;
+  border-color: #e3b94f !important;
+}
+.ol-summon-handle:active {
+  cursor: grabbing;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.chat-message .ol-summon-handle i,
+.ol-summon-handle i {
+  color: #e3b94f !important;
+}
+.ol-summon-none {
+  margin-top: 8px;
+  font-size: 12px;
+  font-style: italic;
+  opacity: 0.8;
+}
+/* Summoned Monsters Folder settings menu. */
+.ol-summon-folder-config .ol-summon-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }

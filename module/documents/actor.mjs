@@ -28,6 +28,20 @@ export class OpenLegendActor extends Actor {
     if ( (this.type === "character") && (data?.prototypeToken?.actorLink === undefined) ) {
       this.updateSource({ "prototypeToken.actorLink": true });
     }
+    // XP ↔ Level are linked (see _preUpdate), so an actor must not be BORN with the
+    // two out of step (created or imported with only one of them given, e.g.
+    // { xp: 5 } would otherwise stay at level 1). XP is the finer value, so it
+    // decides when it was given; a level given on its own sets its minimum XP.
+    if ( this.system?.xp !== undefined ) {
+      const xp = Math.max(0, Math.floor(Number(this._source.system.xp) || 0));
+      const level = Math.max(1, Math.floor(Number(this._source.system.level) || 1));
+      const xpGiven = foundry.utils.getProperty(data ?? {}, "system.xp") !== undefined;
+      const levelGiven = foundry.utils.getProperty(data ?? {}, "system.level") !== undefined;
+      if ( (Math.floor(xp / 3) + 1) !== level ) {
+        if ( levelGiven && !xpGiven ) this.updateSource({ "system.xp": (level - 1) * 3 });
+        else this.updateSource({ "system.level": Math.floor(xp / 3) + 1 });
+      }
+    }
     return allowed;
   }
 
@@ -79,16 +93,21 @@ export class OpenLegendActor extends Actor {
 
     // Minion power-level change: HP & defenses are fixed by the new PL, so set current
     // HP to the new max and clear lethal (a fresh statline). Only when the caller isn't
-    // already setting health explicitly.
+    // also changing health itself. As with XP/level above, the sheet re-submits the
+    // whole form on every edit, so a field merely being PRESENT in `changes` says
+    // nothing: compare against the stored values to see what actually changed.
     const nextPL = foundry.utils.getProperty(changes, "system.powerLevel");
     if ( (this.type === "minion") && (nextPL !== undefined)
-      && (foundry.utils.getProperty(changes, "system.health.value") === undefined) ) {
+      && (Number(nextPL) !== Number(this._source.system?.powerLevel)) ) {
+      const src = this._source.system?.health ?? {};
+      const rawValue = foundry.utils.getProperty(changes, "system.health.value");
+      const rawLethal = foundry.utils.getProperty(changes, "system.health.lethal");
+      const valueChanged = (rawValue !== undefined) && (Number(rawValue) !== Number(src.value));
+      const lethalChanged = (rawLethal !== undefined) && (Number(rawLethal) !== Number(src.lethal ?? 0));
       const b = CONFIG.OPENLEGEND?.minionBuildForPowerLevel?.(nextPL);
-      if ( b ) {
+      if ( b && !valueChanged ) {
         foundry.utils.setProperty(changes, "system.health.value", b.hp);
-        if ( foundry.utils.getProperty(changes, "system.health.lethal") === undefined ) {
-          foundry.utils.setProperty(changes, "system.health.lethal", 0);
-        }
+        if ( !lethalChanged ) foundry.utils.setProperty(changes, "system.health.lethal", 0);
       }
     }
 

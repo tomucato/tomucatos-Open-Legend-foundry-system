@@ -1,6 +1,8 @@
 import { openRollDialog, actorRollModifiers, buildFormula } from "./roll-dialog.mjs";
+import { renderSummonHandles } from "../summons.mjs";
 import { promptNullifyRemoval, promptRestorationDispel } from "../dialogs/bane-dialogs.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
+import { missOptionsEnabled } from "../miss-options.mjs";
 
 /**
  * The advantage an attack gains from a weapon's Deadly Extraordinary property:
@@ -1068,6 +1070,9 @@ function targetSnapshot(sys) {
     baneUuid: sys.baneUuid ?? "", baneName: sys.baneName ?? "",
     potent: !!sys.potent,
     boonUuid: sys.boonUuid ?? "", boonName: sys.boonName ?? "",
+    // Summon Creature: the creature count and the minions assigned to its slots,
+    // so the card's summon chips survive re-targeting.
+    summonCount: Number(sys.summonCount ?? 1), summonActors: [...(sys.summonActors ?? [])],
     // Aura radiated bane/boon — carried so the Grant button can flag the granted
     // Aura effect for the live-aura engine (and survive re-targeting).
     auraRadiateKind: sys.auraRadiateKind ?? "", auraRadiateUuid: sys.auraRadiateUuid ?? "",
@@ -1193,12 +1198,12 @@ async function buildActionTargetSection({ snapshot, action = null }) {
   }
   // Attack-miss options (SRD "on a miss" rule): a per-actor bar (attacker + each
   // missed target) of deal-3 / inflict-bane / move-10 icon buttons. Only for
-  // attacks, only when some target was missed, and NOT for NPC/boss attackers (the
-  // miss choice is a player-facing option — the GM doesn't need it for their own
-  // creatures). renderMissOptions returns "" when there's nothing to show.
+  // attacks, only when some target was missed, and only when the attacker has the
+  // miss options on (by default NOT NPC/boss attackers: the miss choice is a
+  // player-facing option — unless the GM turned it on for that actor).
+  // renderMissOptions returns "" when there's nothing to show.
   const attackerActor = rollerActor?.actor ?? rollerActor;
-  const attackerIsNpc = (attackerActor?.type === "npc") || (attackerActor?.type === "boss");
-  if ( isAttack && !attackerIsNpc ) html += renderMissOptions({ rollerName, actorUuid, results });
+  if ( isAttack ) html += renderMissOptions({ rollerName, actorUuid, results, attacker: attackerActor });
 
   // Area actions: a full-width draggable handle placing a Region area shape.
   const template = cfg.areaTemplateData ? cfg.areaTemplateData(sys) : null;
@@ -1228,6 +1233,9 @@ async function buildActionTargetSection({ snapshot, action = null }) {
       && /heal/i.test(String(sys.boonName ?? ""))
       && (cfg.hasExtraordinaryHealing?.(rollerActor) ?? false);
     html += renderBoonHandle(sys, attrScore, total, { invokeRoll, instantaneous, healTargets, autoSuccess, extraordinary, achievedPl: boonAchievedPl });
+    // Summon Creature: the creatures assigned to the action's slots, to drag onto
+    // the scene — shown on a failed invocation too (see module/summons.mjs).
+    html += renderSummonHandles(sys);
   }
 
   return { html, results };
@@ -2195,7 +2203,12 @@ const MISS_MOVE_FEET = 10;
  * @param {Array}  args.results     Resolved target rows (missed ones get a bar).
  * @returns {string} HTML, or "" when there is nothing to miss against.
  */
-function renderMissOptions({ rollerName, actorUuid, results }) {
+function renderMissOptions({ rollerName, actorUuid, results, attacker = null }) {
+  // Optional rule: the attacker's own override decides (its sheet's Miss Options
+  // selector); without one, NPCs
+  // and bosses never offer the choices and everyone else follows the world
+  // setting "Miss Options in Combat". See module/miss-options.mjs.
+  if ( !missOptionsEnabled(attacker) ) return "";
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
   const missed = (results ?? []).filter(r => !r.hit && !r.resistImmune && r.tokenUuid);
   // Only relevant when the attack actually MISSED a target — never on a clean hit.
@@ -4227,17 +4240,15 @@ export async function auraBaneAttack({ attackerActorUuid, attackAttr, targetToke
   const speaker = attacker ? ChatMessage.getSpeaker({ actor: attacker }) : ChatMessage.getSpeaker();
   let flavor = `<div class="ol-aura-attack"><p><i class="fas fa-circle-notch"></i> <strong>${esc(auraName)}</strong> radiates <strong>${esc(baneName)}</strong> at <strong>${esc(target.name)}</strong> — <span class="${hit ? "ol-aura-hit" : "ol-aura-miss"}">${hit ? "Hit" : "Miss"}</span> (vs ${esc(defLabel)} ${defValue}).${focusTag}${potentTag}</p></div>`;
   // SRD "on a miss": this bane attack missing offers the same deal-3 / bane
-  // (PL ≤ 3) / move-10 choices as any other attack. Same NPC gate as the action
-  // card (a player-facing option; the GM doesn't need it for their creatures).
+  // (PL ≤ 3) / move-10 choices as any other attack, under the same rule as the
+  // action card (the attacker's miss options — off by default for NPCs/bosses).
   if ( !hit ) {
-    const attackerIsNpc = (attacker?.type === "npc") || (attacker?.type === "boss");
-    if ( !attackerIsNpc ) {
-      flavor += renderMissOptions({
-        rollerName: attacker?.name ?? auraName,
-        actorUuid: attackerActorUuid ?? "",
-        results: [{ hit: false, resistImmune: false, tokenUuid: targetTokenUuid, name: target.name }]
-      });
-    }
+    flavor += renderMissOptions({
+      rollerName: attacker?.name ?? auraName,
+      actorUuid: attackerActorUuid ?? "",
+      attacker,
+      results: [{ hit: false, resistImmune: false, tokenUuid: targetTokenUuid, name: target.name }]
+    });
   }
   await roll.toMessage({ speaker, flavor });
 

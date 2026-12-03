@@ -2,6 +2,7 @@ import { openRollDialog, actorRollModifiers } from "../dice/roll-dialog.mjs";
 import { rollAction, prepareActionRoll } from "../dice/action-roll.mjs";
 import * as Forms from "../forms.mjs";
 import * as Companion from "../companion.mjs";
+import { missOptionsOverride, missOptionsDefault } from "../miss-options.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -341,7 +342,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/actions.html",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/feats.html",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/effects.html",
-        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/item-attributes.hbs"
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/item-attributes.hbs",
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs"
       ],
       // The whole sheet scrolls as one document (.window-content). Listing the
       // root as scrollable makes the mixin save & restore its scroll position
@@ -573,6 +575,15 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     context.wealthLevels = Object.fromEntries(
       Array.from({ length: 10 }, (_, i) => [i + 1, String(i + 1)])
     );
+
+    // Miss options (deal 3 / bane / move 10' on a missed attack): per-character
+    // override. "" = follow the default (the world setting; off for NPCs/bosses —
+    // see module/miss-options.mjs). Read from the real document: the flag is
+    // shared by every form.
+    context.missOptionOverride = missOptionsOverride(this.document);
+    context.missOptionChoices = {
+      "": `Default (${missOptionsDefault(this.document) ? "On" : "Off"})`, on: "On", off: "Off"
+    };
 
     // Character-creation budget tracking (spent vs. available for the actor's level).
     // Companions get one too (overridden to their tier-derived allowance below).
@@ -1504,7 +1515,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     };
 
     // Alternate forms cap attribute & feat points by tier, derived from the Main
-    // form's level budget (SRD). Override the displayed allowances (spent values are
+    // form's budget (by XP for characters, by level for NPCs — see Forms.formBudget).
+    // Override the displayed allowances (spent values are
     // already computed from the form's own attributes/feats).
     if ( shownTier > 0 ) {
       const budget = Forms.formBudget(this.actor, shown);

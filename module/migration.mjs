@@ -5,14 +5,14 @@
  * sidebar, into an alternate form's stored snapshot) keep their OWN copy of
  * `system.tiers[].prerequisites`, so fixing the compendium never reaches them.
  * The steps here bring those copies up to date, once per world, when a GM logs
- * in. Progress is tracked in the world setting `dataVersion`.
+ * in. Progress is tracked in the world setting `dataVersion`. Every step is
+ * tied to the release that needed it and runs only in a world coming from
+ * before that release (see STEPS): never again afterwards, and not when a later
+ * release adds a step of its own.
  *
  * This module deliberately imports nothing, so the pure helpers can be run
  * outside Foundry.
  */
-
-/** Bump when a new migration step is added below. */
-export const DATA_VERSION = 2;
 
 const SETTING = "dataVersion";
 
@@ -134,9 +134,9 @@ async function migrateActor(actor) {
 }
 
 /**
- * Run every migration step over the world: sidebar items, actors (owned feats
- * and alternate forms) and unlinked tokens on every scene. Safe to run again:
- * data that is already current is not touched.
+ * The 1.1.5 feat-prerequisite update, over the whole world: sidebar items,
+ * actors (owned feats and alternate forms) and unlinked tokens on every scene.
+ * Safe to run again: data that is already current is not touched.
  * @returns {Promise<number>} How many feats were updated.
  */
 export async function migrateWorld() {
@@ -346,9 +346,67 @@ export function registerMigrationSetting(systemId) {
   });
 }
 
+/* -------------------------------------------- */
+/*  Steps                                        */
+/* -------------------------------------------- */
+
 /**
- * Migrate the world if it is behind DATA_VERSION. Only the active GM runs it,
- * so two connected GMs never migrate at once.
+ * The migration steps, oldest first. Each belongs to the release that needed
+ * it and runs ONLY in a world whose data is older than that release (its
+ * stored `dataVersion` is below the step's `version`): once, on the first GM
+ * login after updating across that release. A world already past a step never
+ * runs it again, so adding a step does not re-run the earlier ones.
+ *
+ *   version  The data version the world is at once the step has run.
+ *   release  The system release that introduced the step.
+ *   run      Changes the world's data. Its result is handed to `report`.
+ *   report   Optional. Tells the GM about it, after the step is recorded, so a
+ *            failure here cannot make the step run again.
+ *
+ * To add a step, append it with the next `version`. A release that only
+ * changes how something is worked out or displayed (nothing stored, e.g. the
+ * alternate-form point allowances in 1.1.6) needs none.
+ */
+const STEPS = [
+  {
+    // Worlds last opened in 1.1.4 or earlier: the owned copies of feats whose
+    // prerequisites were corrected in the compendium.
+    version: 2,
+    release: "1.1.5",
+    run: migrateWorld,
+    async report(count, { onReview } = {}) {
+      if ( count ) {
+        ui.notifications?.info(`Open Legend: updated the prerequisites of ${count} feat${count === 1 ? "" : "s"} to the current rules.`);
+      }
+      console.log(`OpenLegend | ${count} feat${count === 1 ? "" : "s"} updated.`);
+      // Prerequisites are read top to bottom with explicit groups since 1.1.5.
+      // What a feat saved before that was meant to say cannot be known, so
+      // nothing is converted: the feats it affects are shown to the GM instead.
+      const review = await findFeatsToReview();
+      if ( review.length ) onReview?.(review);
+    }
+  }
+];
+
+/** The data version of a fully migrated world: the newest step's. */
+export const DATA_VERSION = STEPS.reduce((v, s) => Math.max(v, s.version), 0);
+
+/**
+ * The steps a world at data version `from` still has to run, oldest first:
+ * those introduced after it, and no others.
+ * @param {number} from     The world's stored data version (0 = never migrated).
+ * @param {Array}  [steps]  The steps to choose from.
+ * @returns {Array}
+ */
+export function pendingSteps(from, steps = STEPS) {
+  const current = Number(from) || 0;
+  return steps.filter(s => s.version > current).sort((a, b) => a.version - b.version);
+}
+
+/**
+ * Run the migration steps this world has not been through yet (see STEPS), and
+ * record each one as it completes. Only the active GM runs them, so two
+ * connected GMs never migrate at once.
  * @param {string}   systemId
  * @param {object}   [options]
  * @param {Function} [options.onReview]  Called with the feats whose
@@ -357,19 +415,10 @@ export function registerMigrationSetting(systemId) {
 export async function migrateWorldIfNeeded(systemId, { onReview } = {}) {
   if ( !game.users?.activeGM?.isSelf ) return;
   const current = Number(game.settings.get(systemId, SETTING)) || 0;
-  if ( current >= DATA_VERSION ) return;
-  const count = await migrateWorld();
-  await game.settings.set(systemId, SETTING, DATA_VERSION);
-  if ( count ) {
-    ui.notifications?.info(`Open Legend: updated the prerequisites of ${count} feat${count === 1 ? "" : "s"} to the current rules.`);
-  }
-  console.log(`OpenLegend | World migrated to data version ${DATA_VERSION} (${count} feats updated).`);
-
-  // Version 2: prerequisites are read top to bottom with explicit groups. What
-  // a feat saved before that was meant to say cannot be known, so nothing is
-  // converted: the feats it affects are shown to the GM instead.
-  if ( current < 2 ) {
-    const review = await findFeatsToReview();
-    if ( review.length ) onReview?.(review);
+  for ( const step of pendingSteps(current) ) {
+    const result = await step.run();
+    await game.settings.set(systemId, SETTING, step.version);
+    console.log(`OpenLegend | World data migrated to version ${step.version} (system ${step.release}).`);
+    await step.report?.(result, { onReview });
   }
 }

@@ -1,0 +1,418 @@
+{
+  "_id": "1YlIORnfi941WU4O",
+  "name": "T-Rex",
+  "type": "mount",
+  "img": "icons/svg/pawprint.svg",
+  "system": {
+    "attributes": {
+      "agility": {
+        "value": 0,
+        "label": "Agility"
+      },
+      "fortitude": {
+        "value": 0,
+        "label": "Fortitude"
+      },
+      "might": {
+        "value": 6,
+        "label": "Might"
+      },
+      "deception": {
+        "value": 0,
+        "label": "Deception"
+      },
+      "persuasion": {
+        "value": 0,
+        "label": "Persuasion"
+      },
+      "presence": {
+        "value": 0,
+        "label": "Presence"
+      },
+      "learning": {
+        "value": 0,
+        "label": "Learning"
+      },
+      "logic": {
+        "value": 0,
+        "label": "Logic"
+      },
+      "perception": {
+        "value": 0,
+        "label": "Perception"
+      },
+      "will": {
+        "value": 0,
+        "label": "Will"
+      },
+      "alteration": {
+        "value": 0,
+        "label": "Alteration"
+      },
+      "creation": {
+        "value": 0,
+        "label": "Creation"
+      },
+      "energy": {
+        "value": 0,
+        "label": "Energy"
+      },
+      "entropy": {
+        "value": 0,
+        "label": "Entropy"
+      },
+      "influence": {
+        "value": 0,
+        "label": "Influence"
+      },
+      "movement": {
+        "value": 0,
+        "label": "Movement"
+      },
+      "prescience": {
+        "value": 0,
+        "label": "Prescience"
+      },
+      "protection": {
+        "value": 0,
+        "label": "Protection"
+      }
+    },
+    "health": {
+      "value": 38,
+      "max": 38,
+      "lethal": 0
+    },
+    "defenses": {
+      "guard": {
+        "value": 20
+      },
+      "toughness": {
+        "value": 15
+      },
+      "resolve": {
+        "value": 15
+      }
+    },
+    "speed": {
+      "value": 50
+    },
+    "initiative": {
+      "value": 0
+    },
+    "description": "<p>Example mount / vehicle from the Open Legend core rules.</p><p><strong>Wealth Level:</strong> 5<br><strong>Speed:</strong> 50'<br><strong>Properties:</strong> Independent 1<br><strong>Attributes:</strong> Might 6<br><strong>Feats:</strong> Attack Specialization II (Bite)<br><strong>HP:</strong> 38 &nbsp; <strong>Damage Threshold:</strong> 1<br><strong>Defenses:</strong> Guard 20, Toughness 15, Resolve 15</p>",
+    "wealthLevel": 5,
+    "speedMode": "ground",
+    "damage": {
+      "level": 0,
+      "threshold": 1
+    },
+    "defenseImmune": {
+      "guard": false,
+      "toughness": false,
+      "resolve": false
+    },
+    "properties": {
+      "fasterThanLight": false,
+      "guidedWeapons": false,
+      "targetedWeapons": false,
+      "independent": 1,
+      "multiPilot": 1
+    },
+    "pilots": []
+  },
+  "prototypeToken": {
+    "name": "T-Rex",
+    "actorLink": false,
+    "texture": {
+      "src": "icons/svg/pawprint.svg"
+    }
+  },
+  "items": [
+    {
+      "_id": "pBpSjkfR9d1VWTCj",
+      "name": "Attack Specialization (I - IX) — Bite",
+      "type": "feat",
+      "img": "icons/svg/upgrade.svg",
+      "system": {
+        "description": "<p>Like a samurai who masters the art of the katana or an elementalist who specializes in summoning flame, you are so well trained with a particular form of attack that you can devastate foes with much more skill than the average combatant.</p>",
+        "effect": "When you take this feat, select one weapon or attack type. You gain advantage 1 per tier of this feat for any <em>damaging</em> attack made with your chosen attack type. This bonus does not apply to bane attacks or boon invocations.\nExamples of attack types you can choose to specialize in include fire, cold, lightning, acid, poison, entropy, and force - though this list is not exhaustive.",
+        "special": "In addition to purchasing multiple tiers of this feat, you may take this feat multiple times and select a new weapon or attack type each time. Your total advantage to an attack is equal to your tier for that particular weapon or attack type. For example, a character might have Attack Specialization II (Fire) for fire attacks and Attack Specialization IV (Longsword) for longsword attacks.",
+        "tags": [
+          "Passive",
+          "Weapon",
+          "Extraordinary",
+          "Combat"
+        ],
+        "cost": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "maxTier": 9,
+        "tiers": [
+          {
+            "tier": 1,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [
+                {
+                  "key": "agility",
+                  "label": "Agility",
+                  "min": 3
+                },
+                {
+                  "key": "might",
+                  "label": "Might",
+                  "min": 3
+                },
+                {
+                  "key": "any extraordinary",
+                  "label": "Any Extraordinary",
+                  "min": 3
+                }
+              ],
+              "feats": [],
+              "other": [],
+              "hasNone": false
+            }
+          },
+          {
+            "tier": 2,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [
+                {
+                  "key": "agility",
+                  "label": "Agility",
+                  "min": 3
+                },
+                {
+                  "key": "might",
+                  "label": "Might",
+                  "min": 3
+                },
+                {
+                  "key": "any extraordinary",
+                  "label": "Any Extraordinary",
+                  "min": 3
+                }
+              ],
+              "feats": [],
+              "other": [],
+              "hasNone": false
+            }
+          },
+          {
+            "tier": 3,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [
+                {
+                  "key": "agility",
+                  "label": "Agility",
+                  "min": 3
+                },
+                {
+                  "key": "might",
+                  "label": "Might",
+                  "min": 3
+                },
+                {
+                  "key": "any extraordinary",
+                  "label": "Any Extraordinary",
+                  "min": 3
+                }
+              ],
+              "feats": [],
+              "other": [],
+              "hasNone": false
+            }
+          },
+          {
+            "tier": 4,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [
+                {
+                  "key": "agility",
+                  "label": "Agility",
+                  "min": 5
+                },
+                {
+                  "key": "might",
+                  "label": "Might",
+                  "min": 5
+                },
+                {
+                  "key": "any extraordinary",
+                  "label": "Any Extraordinary",
+                  "min": 5
+                }
+              ],
+              "feats": [],
+              "other": [],
+              "hasNone": false
+            }
+          },
+          {
+            "tier": 5,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [
+                {
+                  "key": "agility",
+                  "label": "Agility",
+                  "min": 5
+                },
+                {
+                  "key": "might",
+                  "label": "Might",
+                  "min": 5
+                },
+                {
+                  "key": "any extraordinary",
+                  "label": "Any Extraordinary",
+                  "min": 5
+                }
+              ],
+              "feats": [],
+              "other": [],
+              "hasNone": false
+            }
+          },
+          {
+            "tier": 6,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [
+                {
+                  "key": "agility",
+                  "label": "Agility",
+                  "min": 5
+                },
+                {
+                  "key": "might",
+                  "label": "Might",
+                  "min": 5
+                },
+                {
+                  "key": "any extraordinary",
+                  "label": "Any Extraordinary",
+                  "min": 5
+                }
+              ],
+              "feats": [],
+              "other": [],
+              "hasNone": false
+            }
+          },
+          {
+            "tier": 7,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [
+                {
+                  "key": "agility",
+                  "label": "Agility",
+                  "min": 7
+                },
+                {
+                  "key": "might",
+                  "label": "Might",
+                  "min": 7
+                },
+                {
+                  "key": "any extraordinary",
+                  "label": "Any Extraordinary",
+                  "min": 7
+                }
+              ],
+              "feats": [],
+              "other": [],
+              "hasNone": false
+            }
+          },
+          {
+            "tier": 8,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [
+                {
+                  "key": "agility",
+                  "label": "Agility",
+                  "min": 7
+                },
+                {
+                  "key": "might",
+                  "label": "Might",
+                  "min": 7
+                },
+                {
+                  "key": "any extraordinary",
+                  "label": "Any Extraordinary",
+                  "min": 7
+                }
+              ],
+              "feats": [],
+              "other": [],
+              "hasNone": false
+            }
+          },
+          {
+            "tier": 9,
+            "cost": 3,
+            "prerequisites": {
+              "attribute": [
+                {
+                  "key": "agility",
+                  "label": "Agility",
+                  "min": 7
+                },
+                {
+                  "key": "might",
+                  "label": "Might",
+                  "min": 7
+                },
+                {
+                  "key": "any extraordinary",
+                  "label": "Any Extraordinary",
+                  "min": 7
+                }
+              ],
+              "feats": [],
+              "other": [],
+              "hasNone": false
+            }
+          }
+        ],
+        "purchasedTier": 2,
+        "choice": {
+          "type": "weapon",
+          "label": "Weapon or attack type",
+          "count": 1,
+          "value": "Bite"
+        },
+        "multi": true,
+        "baseName": "Attack Specialization (I - IX)"
+      },
+      "effects": [],
+      "flags": {},
+      "_stats": {
+        "systemId": "tomucatos-open-legend-rpg-system",
+        "compendiumSource": "Compendium.tomucatos-open-legend-rpg-system.feats.Item.2bs5EsS4Mnq4VaOR"
+      }
+    }
+  ],
+  "effects": [],
+  "flags": {},
+  "_stats": {
+    "systemId": "tomucatos-open-legend-rpg-system"
+  }
+}

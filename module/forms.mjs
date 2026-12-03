@@ -652,8 +652,10 @@ export function previewActorForForm(actor, form) {
  * MAIN form's level budget and the form's tier (SRD: Alternate Form):
  *   Tier 1 — ⌈main attribute points ÷ 2⌉, and 3 feat points.
  *   Tier 2 — same attribute points as main, and (main feat points − 3).
- * Main's allowances come from budgetForLevel(actor level). Returns null for the Main
- * form (it uses its own level budget, not a derived one).
+ * Main's allowances mirror what the Main sheet itself shows: characters budget by XP
+ * (budgetForXp — points for EVERY XP, not only at level breakpoints), while actors
+ * without XP (NPCs) budget by level (budgetForLevel). Returns null for the Main form
+ * (it uses its own budget, not a derived one).
  * @param {Actor} actor
  * @param {object} form   A form entry from {@link getForms}.
  * @returns {{attributePoints:number, featPoints:number, tier:number}|null}
@@ -662,8 +664,12 @@ export function formBudget(actor, form) {
   const tier = formTier(form);
   if ( !tier ) return null;                       // Main — no derived budget
   const cfg = CONFIG.OPENLEGEND ?? {};
-  const mainLevel = Number(actor.system?.level ?? 1);
-  const main = cfg.budgetForLevel ? cfg.budgetForLevel(mainLevel) : { attributePoints: 0, featPoints: 0 };
+  const byXp = (actor.type === "character") && cfg.budgetForXp && (actor.system?.xp !== undefined);
+  const main = byXp
+    ? cfg.budgetForXp(actor.system.xp)
+    : (cfg.budgetForLevel
+        ? cfg.budgetForLevel(Number(actor.system?.level ?? 1))
+        : { attributePoints: 0, featPoints: 0 });
   if ( tier >= 2 ) {
     return { tier, attributePoints: main.attributePoints, featPoints: Math.max(0, main.featPoints - 3) };
   }

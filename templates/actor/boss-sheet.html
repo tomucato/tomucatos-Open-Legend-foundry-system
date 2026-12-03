@@ -27,6 +27,9 @@
         </label>
         <input type="number" min="0" max="10" step="1" name="system.bossEdge" value="{{system.bossEdge}}" data-dtype="Number" data-tooltip="Advantage added to all of the boss's attack rolls."/>
       </div>
+      <div class="field field-miss-options" title="When this boss's attack misses, offer the miss choices on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10'. Off by default for bosses.">
+        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs"}}
+      </div>
     </div>
   </div>
 </header>

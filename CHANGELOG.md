@@ -2,6 +2,48 @@
 
 All notable changes to this system are documented in this file.
 
+## [1.2.0] - 2026-12-03
+
+### Added
+- "Generate NPC" button in the Actors sidebar: quickly create an NPC or Boss from a level and a type.
+  - Hit Points, defenses and attributes come from the NPC Simple Build table (or the Boss Build table, with its Boss Edge) for the chosen level.
+  - Ready-made fantasy types (Brute, Tank, Scoundrel, Sniper, Mage Fighter, Blaster Mage, Protection Mage, Crowd Control Mage, Healer, Summoner) and sci-fi / modern types (Soldier, Power Soldier, Sniper, Thief, Psychic).
+  - Checkboxes choose whether weapons and armor, feats and actions are prefilled. Each weapon also gets its Strike and one action per bane it lists; a bane or boon action is left out when the attribute is too low to invoke it.
+  - Blank types (All stats average / low / max) let you pick any number of Primary and Secondary attributes, with no weapons, feats or actions.
+  - The type, level and attribute pickers are searchable (type "br" for Brute, "ag" for Agility), and number keys pick the level.
+- Summoned monsters for the Summon Creature boon:
+  - Each user gets a summoned monsters folder in the Actors sidebar ("Summoned Monsters", with one sub-folder per user). It is created once; a folder you delete or replace is not created again. A new minion made without a folder is filed in its creator's folder.
+  - New "Summoned Monsters Folder" menu in the system settings: every user picks their own folder (a GM can set it for each user).
+  - A Summon Creature action has one slot per creature it summons. Each slot is assigned a minion from your folder, limited to the action's power level or lower, with a filter to show a single power level.
+  - Using the action puts each assigned creature on the chat card, to drag onto the scene as a token, whether the invocation succeeds or not. A player who cannot place tokens leaves the drag to the GM.
+- New "Mounts & Vehicles" compendium with the example mounts and vehicles from the core rules (Horse, Griffin, Galleon, Fighter Ship, Battle Cruiser and more), each with its stats, properties and feat filled in.
+- "Apply Bane / Boon" macro: new fields for Aura, Resistance, Barrier and Summon Creature.
+  - Picking Barrier lets you choose its properties (as many as its power level allows), the Baneful bane and its power level, and the barrier's area (shape and size). Applying posts a chat card with the chosen properties and an area template to drag onto the scene.
+  - Picking Summon Creature lets you set how many creatures it summons and fill one slot per creature from the summoned monsters folder, limited to the boon's power level or lower. Applying posts a chat card with each creature, to drag onto the scene as a token.
+  - Barrier and Summon Creature can be applied with no token targeted or selected: the chat card is posted either way.
+  - Picking Aura lets you choose the bane or boon it radiates and that invocation's power level, limited to half the aura's power level, the same as on the action sheet.
+  - Picking Resistance, or an Aura that radiates Resistance, lets you choose the damage type in the dialog instead of being asked once per token.
+- "Asset Browser" macro: new Mounts tab listing the Mounts & Vehicles compendium, filtered by wealth level and movement (ground, flying, swimming). Drag a mount onto the scene to place it as a token, or into the Actors sidebar.
+- Macros you imported from the system's Macros compendium, or dragged from it onto your hotbar, now update themselves when the system's version changes. The update runs when the world loads (while a GM is logged in) and replaces only the macro's script; its name, image and hotbar slot stay as they are.
+  - New "Keep System Macros Up To Date" system setting (GM only, on by default). Turn it off if you edit those macros yourself, because an edited copy is overwritten.
+
+### Changed
+- Action sheet: the bane and boon pickers now list every power level a bane or boon has, such as "Aura (PL 4/6/8)", instead of only its lowest. Once one is picked, the picker's label shows the highest level it can be invoked at, such as "Boon (Energy 8) — Aura: max PL 8". The Aura "Radiates" and Barrier "Baneful" pickers list all levels the same way.
+
+### Fixed
+- The "Apply Bane / Boon" macro in the macros compendium no longer warns "No banes or boons found in the compendiums."
+
+## [1.1.6] - 2026-12-01
+
+### Added
+- New "Miss Options in Combat" system setting (GM only, on by default). Turn it off to stop missed attacks from offering the "deal 3 damage / inflict a bane of power level 3 or less / move 10'" choices on the chat card, for groups that prefer faster combat. Each character, NPC, boss and minion sheet also has a "Miss Options" selector (Default / On / Off) that overrides the system setting for that actor's attacks; NPCs and bosses stay off by default, as before, and can now be turned on (#10).
+
+### Fixed
+- Alternate Form: a form's maximum attribute points (and, for Alternate Form II, feat points) now follow the character's XP, the same way the Main Character's do, instead of only changing when the character gains a level. A character with 5 XP now gets 55 attribute points and 8 feat points on an Alternate Form II form (previously 49 and 6), and 28 attribute points on an Alternate Form I form (previously 25) (#16).
+- A character or companion created or imported with only an XP value or only a level now starts with the two in step (5 XP is level 2; level 3 is 6 XP), the same way they stay in step when either is edited on the sheet.
+- Minions: changing the Power Level on the sheet now resets current Hit Points to the new level's value. Before, the maximum changed but the current value stayed where it was.
+- Creating an item, or loading one from a compendium, no longer logs a "Failed data preparation" error in the console.
+
 ## [1.1.5] - 2026-11-27
 
 ### Added

@@ -141,6 +141,37 @@
   <p class="form-hint">One creature: no penalty. Each additional creature adds disadvantage 2 (a multi-targeting penalty — Multi-Target Boon Specialist offsets it as normal). Summoned creatures are permanently dead at 0 HP and cannot invoke this boon.</p>
   {{/if}}
 
+  {{#if showSummonSlots}}
+  <h3 class="form-section-title">Summoned Creatures</h3>
+  {{#if summonNoFolder}}
+  <p class="form-hint form-warn">No summoned monsters folder is set. Choose one in the system settings (Summoned Monsters Folder).</p>
+  {{else}}
+  {{#if summonNoMinions}}
+  <p class="form-hint form-warn">Your summoned monsters folder has no minion{{#if summonPl}} of power level {{summonPl}} or lower{{/if}}. Create a minion actor in it to assign one here.</p>
+  {{/if}}
+  <div class="form-grid">
+    <div class="form-field">
+      <label>Show Minions of</label>
+      <select name="system.summonLevelFilter" data-dtype="Number">
+        {{selectOptions summonLevelOptions selected=summonLevelFilter}}
+      </select>
+    </div>
+    {{#each summonSlots as |slot|}}
+    <div class="form-field">
+      <label>Creature {{slot.number}}</label>
+      <select class="action-summon-slot" data-slot="{{slot.index}}">
+        <option value="">— None —</option>
+        {{#each slot.options as |o|}}
+        <option value="{{o.uuid}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>
+        {{/each}}
+      </select>
+    </div>
+    {{/each}}
+  </div>
+  <p class="form-hint">One slot per creature this action summons. Using the action puts each assigned creature on its chat card, to drag onto the scene — whether the invocation succeeds or not. A player who can't place tokens leaves the drag to the GM.</p>
+  {{/if}}
+  {{/if}}
+
   {{#if (eq system.targets "area")}}
   <h3 class="form-section-title">Area</h3>
   <div class="form-grid">
@@ -176,14 +207,14 @@
   <h3 class="form-section-title">Bane</h3>
   <div class="form-grid">
     <div class="form-field form-field-wide">
-      <label>Bane ({{baneAttributeLabel}}{{#unless (eq baneActorScore null)}} {{baneActorScore}}{{/unless}})</label>
+      <label>Bane ({{baneAttributeLabel}}{{#unless (eq baneActorScore null)}} {{baneActorScore}}{{/unless}}){{#if baneMaxPl}} — {{system.baneName}}: max PL {{baneMaxPl}}{{/if}}</label>
       {{!-- No name= : the composite item value would corrupt baneUuid on
             auto-submit; #onBanePick parses it and writes the proper fields. --}}
       <select class="action-bane-pick" {{#if multiBaneOn}}disabled title="Multi-Bane Specialist is on — this attack applies the feat's chosen pair instead."{{/if}}>
         <option value="">— None —</option>
         {{#each baneOptions as |bane|}}
         <option value="{{bane.value}}" data-name="{{bane.name}}" data-power-level="{{bane.powerLevel}}" data-defense="{{bane.defense}}" data-potent="{{#if bane.potent}}1{{else}}0{{/if}}" {{#if (eq bane.value ../baneSelectedValue)}}selected{{/if}}>
-          {{#if bane.fromItem}}&#10024; {{bane.name}} — {{bane.itemName}} ({{bane.itemScore}}){{else}}{{#if bane.weapon}}&#9876; {{/if}}{{bane.name}} (PL {{bane.powerLevel}}){{/if}}
+          {{#if bane.fromItem}}&#10024; {{bane.name}} — {{bane.itemName}} ({{bane.itemScore}}){{else}}{{#if bane.weapon}}&#9876; {{/if}}{{bane.name}} (PL {{bane.levelsLabel}}){{/if}}
         </option>
         {{/each}}
       </select>
@@ -235,13 +266,13 @@
   <h3 class="form-section-title">Boon</h3>
   <div class="form-grid">
     <div class="form-field form-field-wide">
-      <label>Boon ({{boonAttributeLabel}}{{#unless (eq boonActorScore null)}} {{boonActorScore}}{{/unless}})</label>
+      <label>Boon ({{boonAttributeLabel}}{{#unless (eq boonActorScore null)}} {{boonActorScore}}{{/unless}}){{#if boonMaxPl}} — {{system.boonName}}: max PL {{boonMaxPl}}{{/if}}</label>
       {{!-- No name= (see bane pick): #onBoonPick parses the value and writes. --}}
       <select class="action-boon-pick">
         <option value="">— None —</option>
         {{#each boonOptions as |boon|}}
         <option value="{{boon.value}}" data-name="{{boon.name}}" data-power-level="{{boon.powerLevel}}" data-levels="{{boon.levels}}" data-attribute="{{boon.attribute}}" {{#if (eq boon.value ../boonSelectedValue)}}selected{{/if}}>
-          {{#if boon.boonAccess}}&#9733; {{boon.name}} — Boon Access ({{boon.itemScore}}){{else}}{{#if boon.fromItem}}&#10024; {{boon.name}} — {{boon.itemName}} ({{boon.itemScore}}){{else}}{{boon.name}} (PL {{boon.powerLevel}}){{/if}}{{/if}}
+          {{#if boon.boonAccess}}&#9733; {{boon.name}} — Boon Access ({{boon.itemScore}}){{else}}{{#if boon.fromItem}}&#10024; {{boon.name}} — {{boon.itemName}} ({{boon.itemScore}}){{else}}{{boon.name}} (PL {{boon.levelsLabel}}){{/if}}{{/if}}
         </option>
         {{/each}}
       </select>
@@ -273,7 +304,7 @@
         <option value="">— None —</option>
         {{#each auraOptions as |opt|}}
         <option value="{{opt.value}}" data-name="{{opt.name}}" data-power-level="{{opt.powerLevel}}" {{#if (eq opt.value ../auraSelectedValue)}}selected{{/if}}>
-          {{#if (eq opt.kind "bane")}}&#128128; {{else}}&#129309; {{/if}}{{opt.name}} (PL {{opt.powerLevel}})
+          {{#if (eq opt.kind "bane")}}&#128128; {{else}}&#129309; {{/if}}{{opt.name}} (PL {{opt.levelsLabel}})
         </option>
         {{/each}}
       </select>
@@ -328,7 +359,7 @@
       <select class="action-barrier-bane">
         <option value="">— None —</option>
         {{#each barrierBaneOptions as |bane|}}
-        <option value="{{bane.uuid}}" data-name="{{bane.name}}" data-power-level="{{bane.powerLevel}}" {{#if (eq bane.uuid ../barrierBaneSelectedValue)}}selected{{/if}}>&#128128; {{bane.name}} (PL {{bane.powerLevel}})</option>
+        <option value="{{bane.uuid}}" data-name="{{bane.name}}" data-power-level="{{bane.powerLevel}}" {{#if (eq bane.uuid ../barrierBaneSelectedValue)}}selected{{/if}}>&#128128; {{bane.name}} (PL {{bane.levelsLabel}})</option>
         {{/each}}
       </select>
     </div>

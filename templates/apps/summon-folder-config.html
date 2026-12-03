@@ -1,0 +1,22 @@
+{{!-- Summoned Monsters Folder menu: which Actors folder holds the minions a user
+      can assign to a Summon Creature action. A GM sees one row per user. --}}
+<div class="ol-summon-folder">
+  <p class="hint">Minions in this folder (and its sub-folders) are the creatures you can assign to a Summon Creature action. A new minion created without a folder is filed here.{{#if isGM}} Players only see a folder that holds an actor they have permission to see, so give each player ownership of the minions in their own folder.{{/if}}</p>
+  {{#each rows as |row|}}
+  <div class="form-group">
+    <label>{{#if ../isGM}}{{row.name}}{{else}}Your folder{{/if}}</label>
+    <div class="form-fields">
+      <select name="folder.{{row.id}}">
+        <option value="">— None —</option>
+        {{#each row.choices as |c|}}
+        <option value="{{c.id}}" {{#if c.selected}}selected{{/if}}>{{c.label}}</option>
+        {{/each}}
+      </select>
+    </div>
+    <p class="hint">{{#if row.hasFolder}}{{row.minions}} minion(s) in the current folder.{{else}}No folder set.{{/if}}</p>
+  </div>
+  {{/each}}
+  <footer class="form-footer">
+    <button type="submit"><i class="fas fa-save"></i> Save</button>
+  </footer>
+</div>
