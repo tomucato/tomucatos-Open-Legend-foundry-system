@@ -147,6 +147,7 @@ Invoke through a boon action. On success, **Grant** buttons/chips apply the boon
   ![Concealment visibility prompt](docs/images/concealment-visibility.png)
 - **Resistance** — prompts for a damage type; raises the bearer's defenses vs. that type (+3/+6/+9 by PL, immune at PL 9).
 - **Restoration** — instantaneous cure. Pick a **ceiling PL** on the action; after rolling, choose the level to apply from the card. All banes of PL ≤ your chosen level are cured **outright** (you don't need to have aimed high enough for the tougher banes to still clear these). The roll card lists **every** bane above your ceiling with its dispel CR (20 + 2 × PL) — the ones your roll met are marked ✓ (offered for dispel when granting, no extra roll), the ones it fell short of are shown ✗ so you can see the CR you'd have needed. **Fatigued special rules:** only one level is removed per Restoration (all levels if PL ≥ 7), and the target then can't benefit from Restoration-vs-Fatigued again for 24 hours (a marker effect the GM removes manually when time has passed).
+- **Bolster** — prompts for the attribute it bolsters; the advantage on that attribute's rolls then follows the boon's power level (1 / 2 / 3 at PL 3 / 6 / 8) without asking again.
 - **Aura** — becomes a *live aura* that runs itself; see the dedicated section below.
 - **Barrier** — choose its properties at grant; a Damaging barrier gets its own damage roll button.
 - **Boon Focus** — single-target invocations of your focused boon *auto-succeed* with no roll; multi-target gets advantage by tier.
@@ -155,6 +156,15 @@ Invoke through a boon action. On success, **Grant** buttons/chips apply the boon
 
 ![Leveled boon effect — Haste on the Effects tab and its Active Effect editor](docs/images/boon-effect-levels.png)
 *A granted boon (or bane) carries **leveled** mechanical rows — the sheet's Effects tab highlights the rows unlocked at its current power level (here Haste PL 6: Speed +20, Guard +2), and the Active Effect editor shows how each row is gated by Level.*
+
+### Effects that ask what they affect
+
+Any row of an Active Effect can leave its subject to whoever puts the effect on a character — this is how Bolster asks for its attribute, and you can build your own on a bane, a boon, an Effect item, or an item whose effect transfers to its owner.
+
+- **Setting it up.** On the effect's **Changes** tab, pick **Ask the user…** as the row's Subject. A line appears under the row, *Offer a choice of*: add what may be picked from the searchable list — whole groups (*Any Attribute*, *Physical / Mental / Social / Extraordinary Attributes*, *Any Defense*, *Hit Points or Speed*, *Any Roll Scope*) and / or single subjects (*Guard*, *Speed*, *Might* …). Each shows as a chip you can remove.
+- **When it is applied.** Dropping the bane / boon / effect on a token, granting it from a chat card, or gaining the item opens a dialog with one searchable box per choice. Cancelling applies nothing.
+- **Raising the power level.** Rows that offer the **same** choice share one answer at every level, so the higher rows simply take over (Bolster). A row that offers a **different** choice asks again once the effect reaches its Level. *Example — Fortify, starting at PL 2: a PL 2 row offering Any Defense and a PL 4 row offering Any Attribute. Applying it asks for a defense; raising it to PL 4 asks for an attribute.*
+- **Changing a pick.** The hand icon on the effect (sheet's Effects tab, or the Effects Panel card) asks again, with the current picks preselected. A row whose choice is still open is listed as *Choice of …* and does nothing until it is answered.
 
 ### Live Auras
 
@@ -233,7 +243,7 @@ Both group macros open with an **"Apply to: targeted / selected"** choice showin
 
 - **Companion feat** → a **View Companion** button appears; it creates and links a separate Companion actor with tier-derived attribute/feat budgets shown on its sheet.
 - **Minions** are quick-build foes: set Power Level, get fixed HP/defenses.
-- **Alternate Form feat** (e.g. werewolf): the sheet grows a **form tab bar** (on **characters and NPCs**). Each form is its own linked actor; switching **transforms the token in place** and carries current damage over. Budget advisories are derived from your tier.
+- **Alternate Form feat** (e.g. werewolf): the sheet grows a **form tab bar** (on **characters and NPCs**). Each form is its own linked actor; switching **transforms the token in place** and carries current damage over. Clicking a form's tab only shows that form so you can build it; the **Transform** button is what changes form. Each form has its own attributes, feats, actions, perks and flaws; inventory is shared. An NPC's max HP and defenses are typed in, so each of its forms has its own: the fields set them for the form shown. Budget advisories are derived from your tier.
 
 ## 13. Automated feats reference
 

@@ -48,16 +48,7 @@
         {{#if derived.healthMaxBase}}<span class="sep">/</span><span class="lethal-max">{{derived.healthMaxBase}}</span>{{/if}}
       </div>
     </div>
-    <div class="vital vital-speed" title="Base speed; armor/effect modifiers apply to the effective value.">
-      <label>Speed</label>
-      <div class="vital-speed-content">
-        <input type="text" name="system.speed.value" value="{{system.speed.value}}" data-dtype="Number"/>
-        {{#unless (eq derived.speed system.speed.value)}}
-        <span class="sep">&rarr;</span>
-        <span class="derived">{{derived.speed}}</span>
-        {{/unless}}
-      </div>
-    </div>
+    {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs" hint="Speed, with armor and active-effect modifiers applied. The gear shows how it is worked out and sets the base speed."}}
     <div class="vital vital-initiative" title="Roll initiative (1d20 + Agility dice). The minion acts on your initiative count.">
       <label>Initiative</label>
       <a class="initiative-roll" data-action="initiativeRoll" role="button">

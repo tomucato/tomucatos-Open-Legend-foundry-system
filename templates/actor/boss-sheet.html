@@ -59,31 +59,7 @@
         {{#if derived.healthMaxBase}}<span class="sep">/</span><span class="lethal-max">{{derived.healthMaxBase}}</span>{{/if}}
       </div>
     </div>
-    <div class="vital vital-speed" title="Base speed; armor speed penalties and active-effect modifiers are applied to the effective value shown.">
-      <label>Speed</label>
-      <div class="vital-speed-content">
-        <input type="text" name="system.speed.value" value="{{system.speed.value}}" data-dtype="Number"/>
-        {{#unless (eq derived.speed system.speed.value)}}
-        <span class="sep">&rarr;</span>
-        <span class="derived" data-tooltip="Effective speed (base with penalties and active effects applied)">{{derived.speed}}</span>
-        {{/unless}}
-      </div>
-      {{#if derived.climbSpeed}}
-      <div class="vital-climb" title="Climb speed (Climbing feat): equal to your speed.">
-        <i class="fas fa-person-hiking"></i> Climb {{derived.climbSpeed}}
-      </div>
-      {{/if}}
-      {{#if derived.flySpeed}}
-      <div class="vital-climb" title="Fly speed (Flying feat): equal to your speed.">
-        <i class="fas fa-feather"></i> Fly {{derived.flySpeed}}
-      </div>
-      {{/if}}
-      {{#if derived.swimSpeed}}
-      <div class="vital-climb" title="Swim speed (Swimming feat): equal to your speed.">
-        <i class="fas fa-swimmer"></i> Swim {{derived.swimSpeed}}
-      </div>
-      {{/if}}
-    </div>
+    {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs" hint="Speed, with armor speed penalties and active effects applied. The gear shows how it is worked out and sets the base speed."}}
     <div class="vital vital-initiative" title="Roll initiative for combat (1d20 + Agility dice)">
       <label>Initiative</label>
       <a class="initiative-roll" data-action="initiativeRoll" role="button">

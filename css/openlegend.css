@@ -333,10 +333,6 @@
   border: 1px solid rgba(227, 185, 79, 0.45);
   border-radius: 4px;
 }
-/* Speed can reach 4 digits on mounts/vehicles (e.g. 1000'): give it room. */
-.openlegend.sheet .vital-speed input[type="text"] {
-  width: 64px;
-}
 /* Where supported (Foundry's Chromium), every vital input sizes to its content
    instead — 46px floor, capped so a wild value can't blow up the tile. */
 @supports (field-sizing: content) {
@@ -753,34 +749,24 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 .openlegend.sheet .ol-form-tab.is-active .ol-form-active-dot { color: #9be89b; }
 
-/* Banner shown while previewing a non-active form. */
-.openlegend.sheet .ol-form-preview-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -4px 0 0 0;
-  padding: 5px 10px;
-  border: 1px solid var(--ol-gold);
-  border-top: none;
-  background: repeating-linear-gradient(45deg, rgba(194, 146, 43, 0.16), rgba(194, 146, 43, 0.16) 8px, rgba(194, 146, 43, 0.06) 8px, rgba(194, 146, 43, 0.06) 16px);
-  font-size: 12px;
-  color: var(--ol-heading);
-}
-.openlegend.sheet .ol-form-preview-banner a {
+/* Transform button at the end of the tab row, shown while a form other than
+   the active one is being viewed. */
+.openlegend.sheet .ol-form-tabs .ol-form-transform {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border: 1px solid var(--ol-gold);
   border-radius: 6px;
   background: linear-gradient(135deg, var(--ol-purple) 0%, var(--ol-purple-light) 100%);
   color: var(--ol-gold-light);
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
-.openlegend.sheet .ol-form-preview-banner a:hover { filter: brightness(1.15); text-shadow: none; }
+.openlegend.sheet .ol-form-tabs .ol-form-transform:hover { filter: brightness(1.15); text-shadow: none; }
 
 /* While previewing, everything stays usable EXCEPT the Battle Trance toggle —
    trance is a combat state of the ACTIVE form (its handler also guards). */
@@ -1419,6 +1405,100 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 .application.ol-effect-config .tab.changes .ol-effect-pl input {
   width: 5rem;
 }
+/* Every dropdown of a change row is a searchable box (searchable-select.mjs):
+   it fills its grid cell, and mutes like the native select did when disabled. */
+.application.ol-effect-config .tab.changes ol .ol-search-select {
+  width: 100%;
+}
+.application.ol-effect-config .tab.changes .ol-search-select input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.application.ol-effect-config .tab.changes .ol-effect-prompt-hint {
+  margin: 0;
+}
+/* A user-picked row ("Ask the user…"): the set it offers sits on a line of its
+   own under the row, spanning every column — the label, the chips of what is
+   offered, and the searchable box that adds to them. Space below it separates
+   it from the next row. */
+.application.ol-effect-config .tab.changes .ol-prompt-set {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 2px 0 10px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--color-warm-2, #c9593f);
+  border-radius: 0 4px 4px 0;
+  background: rgba(127, 127, 127, 0.12);
+}
+.application.ol-effect-config .tab.changes .ol-prompt-set[hidden] {
+  display: none;
+}
+.application.ol-effect-config .ol-prompt-set-label {
+  font-size: var(--font-size-12, 12px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.application.ol-effect-config .ol-prompt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.application.ol-effect-config .ol-prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 8px;
+  border: 1px solid rgba(127, 127, 127, 0.55);
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.18);
+  font-size: var(--font-size-12, 12px);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.application.ol-effect-config .ol-prompt-chip a {
+  cursor: pointer;
+  opacity: 0.65;
+}
+.application.ol-effect-config .ol-prompt-chip a:hover {
+  opacity: 1;
+}
+.application.ol-effect-config .ol-prompt-empty {
+  font-size: var(--font-size-12, 12px);
+  opacity: 0.7;
+}
+.application.ol-effect-config .ol-prompt-set .ol-search-select {
+  flex: 1 1 12rem;
+  min-width: 11rem;
+  width: auto;
+}
+.application.ol-effect-config .ol-prompt-choice {
+  flex-basis: 100%;
+  font-size: var(--font-size-12, 12px);
+}
+.application.ol-effect-config .ol-prompt-choice[hidden] {
+  display: none;
+}
+.application.ol-effect-config .ol-prompt-choice a {
+  margin-left: 8px;
+  cursor: pointer;
+}
+
+/* ---- "Choose what the effect affects" dialog (dialogs/effect-prompts.mjs) -- */
+/* One searchable box per choice; the fields keep their distance from the intro
+   line, from each other and from the buttons. */
+.ol-effect-prompt .ol-effect-prompt-intro {
+  margin: 0 0 4px;
+}
+.ol-effect-prompt .ol-effect-prompt-field {
+  margin: 0 0 6px;
+}
+.ol-effect-prompt .ol-effect-prompt-field .hint {
+  margin: 4px 0 0;
+}
 
 
 /* ---- Roll dialog (advantage / disadvantage) ----------------------------- */
@@ -1704,6 +1784,35 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 .ol-defense-breakdown {
   min-width: 280px;
+}
+/* The Speed dialog (the Speed tile's gear): the breakdown, then the base speed
+   it starts from. The field keeps clear of the breakdown above it and of the
+   buttons below, and follows the parchment / dark palette of the dialog. */
+.application.ol-speed-config .ol-speed-base {
+  margin: 14px 0 4px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(127, 127, 127, 0.35);
+}
+.application.ol-speed-config .ol-speed-base > label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-speed-config .ol-speed-base > .form-fields {
+  flex: 0 0 6rem;
+}
+.application.ol-speed-config .ol-speed-base input[type="number"] {
+  text-align: center;
+  font-weight: 700;
+  color: var(--ol-ink);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--ol-gold);
+}
+.application.ol-speed-config .ol-speed-base .hint {
+  margin: 6px 0 0;
+  color: var(--ol-ink);
+  opacity: 0.75;
 }
 .ol-defense-breakdown .ol-defense-list {
   list-style: none;
@@ -2031,17 +2140,6 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 
 /* ---- Armor: derived modifiers & inventory row --------------------------- */
-/* Speed shown as base input -> effective value when armor penalizes it. */
-.openlegend.sheet .vital-speed-content {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 18px;
-  font-weight: 700;
-}
-.openlegend.sheet .vital-speed-content .sep {
-  color: var(--ol-gold-light);
-}
 /* Climb speed (Climbing feat), shown under the speed value. */
 .openlegend.sheet .vital-climb {
   margin-top: 2px;
@@ -4913,7 +5011,12 @@ button.ol-defend-punish.is-applied { opacity: 0.6; cursor: default; }
   opacity: 0.85;
 }
 /* Push the suspend button to the right of "From an item". */
-#openlegend-effects-panel .ol-ep-fromitem + .ol-ep-suspend { margin-left: auto; }
+#openlegend-effects-panel .ol-ep-fromitem + .ol-ep-ctl { margin-left: auto; }
+/* An unlocked change still waiting for the user to choose its subject. */
+#openlegend-effects-panel .ol-ep-changes li.is-pending {
+  font-style: italic;
+  opacity: 0.7;
+}
 /* Potent toggle (bane effects): lit green when on. */
 #openlegend-effects-panel .ol-ep-potent.is-on {
   background: #1d7a3a;

@@ -3,6 +3,7 @@ import { renderSummonHandles } from "../summons.mjs";
 import { promptNullifyRemoval, promptRestorationDispel } from "../dialogs/bane-dialogs.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { missOptionsEnabled } from "../miss-options.mjs";
+import { resolveEffectDataPrompts } from "../dialogs/effect-prompts.mjs";
 
 /**
  * The advantage an attack gains from a weapon's Deadly Extraordinary property:
@@ -3721,45 +3722,6 @@ async function promptInvocationPowerLevel(item) {
 }
 
 /**
- * Placeholder subject key on a change whose attribute is chosen at drop time
- * (e.g. Bolster). Kept in sync with the same constant in build-boons.mjs.
- * @type {string}
- */
-const PROMPT_ATTR_KEY = "attr.__prompt__";
-
-/**
- * Prompt the user to pick a single attribute (for a promptSubject="attribute"
- * effect such as Bolster). Lists all 18 attributes. Resolves to the chosen
- * attribute KEY (e.g. "agility"), or null if dismissed.
- * @param {string} itemName  For the dialog title.
- * @returns {Promise<string|null>}
- */
-async function promptAttributeSubject(itemName) {
-  const labels = CONFIG.OPENLEGEND?.attributeLabels ?? {};
-  const escape = foundry.utils.escapeHTML ?? (s => s);
-  const options = Object.entries(labels)
-    .map(([key, label]) => `<option value="${key}">${escape(label)}</option>`)
-    .join("");
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
-    window: { title: `${itemName} — Choose Attribute` },
-    content: `
-      <p>Which attribute does <strong>${escape(itemName)}</strong> bolster?</p>
-      <div class="form-group">
-        <label>Attribute</label>
-        <select name="attribute" style="flex:1;">${options}</select>
-      </div>`,
-    buttons: [
-      { action: "pick", label: "Choose", icon: "fas fa-check", default: true,
-        callback: (event, button) => button.form.elements.attribute.value },
-      { action: "cancel", label: "Cancel", icon: "fas fa-times" }
-    ],
-    rejectClose: false
-  });
-  return (typeof result === "string") && result ? result : null;
-}
-
-/**
  * Prompt the user to pick a single damage type (for the Resistance boon, whose
  * invoker chooses one attack type the bearer resists). Lists every damage type
  * (built-in AND user-defined — Resistance covers physical types too, unlike the
@@ -3912,24 +3874,6 @@ function renderBarrierNote(barrier) {
 }
 
 /**
- * Rewrite any PROMPT_ATTR_KEY placeholder in an effect-data list's change rows to
- * the chosen attribute subject (attr.<key>), in place. Returns the count
- * rewritten so callers can confirm the prompt was actually needed.
- * @param {object[]} effectDataList
- * @param {string} attrKey  e.g. "agility"
- * @returns {number}
- */
-function applyChosenAttribute(effectDataList, attrKey) {
-  let n = 0;
-  for ( const data of effectDataList ) {
-    for ( const change of data.system?.changes ?? [] ) {
-      if ( change.key === PROMPT_ATTR_KEY ) { change.key = `attr.${attrKey}`; n++; }
-    }
-  }
-  return n;
-}
-
-/**
  * Apply a bane to an actor: embed the bane item (keeping its full data) and add
  * a derived Active Effect at the given power level directly on the actor (so it
  * shows in the Effects tab regardless of compendium effect-storage quirks).
@@ -4055,8 +3999,14 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
     if ( provoker === false ) return; // dismissed
   }
 
-  const [baneItem] = await actor.createEmbeddedDocuments("Item", [bane.toObject()]);
+  // A bane whose effect leaves a subject to the user ("Ask the user…" rows) asks
+  // for it now, for the rows the invoked level unlocks — BEFORE anything is
+  // written, so a cancelled prompt applies nothing (see dialogs/effect-prompts.mjs).
   const effectDataList = baneActiveEffectData(bane, powerLevel);
+  const chosenSubjects = await resolveEffectDataPrompts(effectDataList, { name: bane.name, actor });
+  if ( chosenSubjects === null ) return; // dismissed
+
+  const [baneItem] = await actor.createEmbeddedDocuments("Item", [bane.toObject()]);
   // Mark the applied effect(s) Potent (target resists at disadvantage 1). The
   // flag is toggleable later on the condition row / effects panel.
   if ( potent ) {
@@ -4087,7 +4037,9 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
   }
   const createdEffects = await actor.createEmbeddedDocuments("ActiveEffect", effectDataList);
 
-  const plText = powerLevel ? ` (PL ${powerLevel})` : "";
+  const plText = (chosenSubjects.length
+    ? ` on ${chosenSubjects.map(label => `<strong>${escape(label)}</strong>`).join(", ")}`
+    : "") + (powerLevel ? ` (PL ${powerLevel})` : "");
   const potentText = potent ? ` <span class="ol-potent-tag"><i class="fas fa-biohazard"></i> Potent</span>` : "";
   const provokerText = provoker
     ? ` Provoked by <strong>${escape(provoker.name)}</strong> — attacks not targeting them suffer disadvantage ${Math.max(1, (Number(powerLevel) || 4) - 3)}.`
@@ -4727,17 +4679,13 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
     first.flags.openlegend = { ...(first.flags.openlegend ?? {}), visibilityAllow: allow };
   }
 
-  // A boon whose subject is chosen at drop time (e.g. Bolster) prompts for an
-  // attribute, then its placeholder change keys are rewritten to attr.<chosen>.
+  // A boon whose effect leaves a subject to the user ("Ask the user…" rows, e.g.
+  // Bolster's attribute) asks for it now, for the rows the granted level unlocks;
+  // the pick is stored on the effect, and a row offering a different choice asks
+  // again when the level is later raised to it (see dialogs/effect-prompts.mjs).
   // Done BEFORE anything is written, so a cancelled prompt applies nothing.
-  const needsAttr = effectDataList.some(d => d.flags?.openlegend?.promptSubject === "attribute");
-  let chosenAttrLabel = "";
-  if ( needsAttr ) {
-    const attrKey = await promptAttributeSubject(boon.name);
-    if ( !attrKey ) return; // dismissed
-    applyChosenAttribute(effectDataList, attrKey);
-    chosenAttrLabel = CONFIG.OPENLEGEND?.attributeLabels?.[attrKey] ?? attrKey;
-  }
+  const chosenSubjects = await resolveEffectDataPrompts(effectDataList, { name: boon.name, actor });
+  if ( chosenSubjects === null ) return; // dismissed
 
   // Resistance boon: the invoker chooses one damage type the bearer resists. The
   // choice (+ the granted power level) is stamped onto the applied effect so a
@@ -4837,7 +4785,9 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
   await actor.createEmbeddedDocuments("ActiveEffect", effectDataList);
 
   const plText = powerLevel ? ` (PL ${powerLevel})` : "";
-  const attrText = chosenAttrLabel ? ` on <strong>${escape(chosenAttrLabel)}</strong>` : "";
+  const attrText = chosenSubjects.length
+    ? ` on ${chosenSubjects.map(label => `<strong>${escape(label)}</strong>`).join(", ")}`
+    : "";
   const resistText = resistanceChoice ? ` against <strong>${escape(resistanceChoice.label)}</strong>` : "";
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
@@ -4890,7 +4840,8 @@ export async function applyBoonToTokenAt(boonUuid, x, y, powerLevel = null) {
 /**
  * Apply a standalone "effect" item to an actor: clone every ENABLED embedded
  * Active Effect onto the actor, as-is (no power-level prompt — an effect item
- * carries plain effects, unlike leveled bane/boon conditions). Each clone keeps
+ * carries plain effects, unlike leveled bane/boon conditions; a subject the
+ * effect leaves to the user IS asked for). Each clone keeps
  * its authored name/changes, never re-transfers, always shows its token icon,
  * and is flagged with its source item's name (flags.openlegend.fromEffectItem)
  * so it reads as a condition-like marker rather than an item copy.
@@ -4921,8 +4872,13 @@ export async function applyEffectItemToActor(actor, itemUuid) {
     d.flags.openlegend = { ...(d.flags.openlegend ?? {}), fromEffectItem: item.name };
     return d;
   });
+  // Subjects the effect leaves to the user ("Ask the user…" rows) are asked for
+  // now, for the rows its starting level unlocks; cancelling applies nothing.
+  const chosenSubjects = await resolveEffectDataPrompts(data, { name: item.name, actor });
+  if ( chosenSubjects === null ) return; // dismissed
   await actor.createEmbeddedDocuments("ActiveEffect", data);
-  ui.notifications?.info(`${item.name} applied to ${actor.name}.`);
+  const chosenText = chosenSubjects.length ? ` (${chosenSubjects.join(", ")})` : "";
+  ui.notifications?.info(`${item.name}${chosenText} applied to ${actor.name}.`);
 }
 
 /**

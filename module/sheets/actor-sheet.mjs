@@ -4,6 +4,7 @@ import * as Forms from "../forms.mjs";
 import * as Companion from "../companion.mjs";
 import { missOptionsOverride, missOptionsDefault } from "../miss-options.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
+import { resolveEffectPrompts, hasReachedPrompts, effectActsOnActor } from "../dialogs/effect-prompts.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -40,6 +41,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       initiativeRoll: OpenLegendActorSheet.#onInitiativeRoll,
       imagePopout: OpenLegendActorSheet.#onImagePopout,
       statReport: OpenLegendActorSheet.#onStatReport,
+      speedConfig: OpenLegendActorSheet.#onSpeedConfig,
       itemCreate: OpenLegendActorSheet.#onItemCreate,
       itemBrowse: OpenLegendActorSheet.#onItemBrowse,
       featureCreate: OpenLegendActorSheet.#onFeatureCreate,
@@ -55,6 +57,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       effectToggle: OpenLegendActorSheet.#onEffectToggle,
       effectDelete: OpenLegendActorSheet.#onEffectDelete,
       effectLevelStep: OpenLegendActorSheet.#onEffectLevelStep,
+      effectChooseSubjects: OpenLegendActorSheet.#onEffectChooseSubjects,
       conditionExpand: OpenLegendActorSheet.#onConditionExpand,
       conditionDelete: OpenLegendActorSheet.#onConditionDelete,
       conditionTogglePotent: OpenLegendActorSheet.#onConditionTogglePotent,
@@ -105,10 +108,11 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
    *   - form-OWNED fields (attributes, archetype, speed) route into the stored
    *     snapshot via _processSubmitData; other (shared) fields forward to the
    *     live actor, with HP applied as a DELTA (HP scale is form-relative);
-   *   - feat & action CRUD routes to the Forms add/update/removeItemFromForm
-   *     helpers (their item sheets open as patched in-memory documents);
-   *   - SHARED items (inventory, perks/flaws) and actor effects keep the same
-   *     ids on the live actor, so their handlers mutate this.document directly;
+   *   - feat, action, perk & flaw CRUD routes to the Forms add/update/
+   *     removeItemFromForm helpers (their item sheets open as patched in-memory
+   *     documents);
+   *   - SHARED items (inventory) and actor effects keep the same ids on the
+   *     live actor, so their handlers mutate this.document directly;
    *   - attribute/action rolls run off the clone (the dice the sheet displays);
    *     resist/rest/initiative/reckless act on the live actor.
    * While previewing, the `actor` getter serves the clone so every context-prep
@@ -156,7 +160,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
   /**
    * @override — while previewing, split the submit:
-   *   - form-OWNED fields (attributes, archetype, base speed) go into the
+   *   - form-OWNED fields (attributes, archetype, base speed and, on an NPC,
+   *     max HP and the defenses — which the GM sets per form) go into the
    *     previewed form's stored snapshot;
    *   - every other field that actually CHANGED (vs the clone's source — the
    *     values the inputs were rendered from) forwards to the LIVE actor, since
@@ -172,11 +177,23 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const patch = {};
     const live = {};
     const HP_DELTA_FIELDS = ["system.health.value", "system.health.lethal"];
+    const ownStats = Forms.storesFormStats(this.document);
     for ( const [k, v] of Object.entries(flat) ) {
       const attr = k.match(/^system\.attributes\.([^.]+)\.value$/);
       if ( attr ) { patch[`attributes.${attr[1]}.value`] = Number(v) || 0; continue; }
       if ( k === "system.archetype" ) { patch["profile.archetype"] = String(v ?? ""); continue; }
       if ( k === "system.speed.value" ) { patch["profile.speed"] = Number(v) || 0; continue; }
+      // An NPC's max HP and defenses belong to the form: they must never reach
+      // the live actor, whose stored values are the ACTIVE form's. (Anything that
+      // is not a number is dropped, leaving the form's value as it was.)
+      const defense = ownStats ? k.match(/^system\.defenses\.([^.]+)\.value$/) : null;
+      if ( ownStats && ((k === "system.health.max") || (defense && Forms.FORM_DEFENSES.includes(defense[1]))) ) {
+        const n = Number(v);
+        if ( (v === null) || (v === "") || !Number.isFinite(n) ) continue;
+        if ( defense ) patch[`profile.defenses.${defense[1]}`] = n;
+        else patch["profile.hpMax"] = Math.max(0, Math.floor(n));
+        continue;
+      }
       // Shared field: forward only when genuinely edited this submit (different
       // from what the input was rendered with — the clone's source value).
       const rendered = foundry.utils.getProperty(this.actor._source, k);
@@ -292,7 +309,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
    * form's snapshot. The document is a parentless in-memory Item whose update()
    * is patched to write into the stored snapshot (there is no database record
    * to update — the item only materializes on the live actor when its form is
-   * transformed into). The viewer gets ownership so the sheet renders editable.
+   * transformed into), as is its sheet's form submit, which core refuses for a
+   * document that is in no collection. The viewer gets ownership so the sheet
+   * renders editable.
    * @param {string} itemId
    */
   async #openStoredFormItemSheet(itemId) {
@@ -313,6 +332,15 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       sheet?.render(false);
       return doc;
     };
+    // The sheet's own form submit must go through that update too: core only
+    // calls document.update() for a document found in its collection, and
+    // refuses to save any other ("Document creation ... is not supported").
+    if ( sheet ) {
+      sheet._processSubmitData = async (event, form, submitData, options) => {
+        await doc.update(submitData, options);
+        return { updated: doc };
+      };
+    }
     await OpenLegendActorSheet.#openDocumentSheet(doc);
   }
 
@@ -343,7 +371,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/feats.html",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/effects.html",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/item-attributes.hbs",
-        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs"
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs",
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs"
       ],
       // The whole sheet scrolls as one document (.window-content). Listing the
       // root as scrollable makes the mixin save & restore its scroll position
@@ -470,8 +499,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
     // `context.system` is SOURCE data (toObject) — base values, before derived
     // armor modifiers. Expose the live DERIVED values for read-only displays so
-    // Guard shows the armor bonus and Speed shows the penalized total, while the
-    // editable speed input stays bound to the base via context.system.speed.value.
+    // Guard shows the armor bonus and Speed shows the penalized total. (The base
+    // speed is not an input on the sheet: it is edited in the Speed dialog.)
     //
     // For characters the derived Guard already includes the equipped-armor bonus
     // (added during prepareDerivedData). For NPCs and bosses the stored Guard is
@@ -917,6 +946,10 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       return { pl, defined, stacking: false, canRaise: defined.some(l => l > pl), canLower: defined.some(l => l < pl) };
     };
 
+    // Whether the effect has a subject the user picks ("Ask the user…" rows its
+    // level has reached), so the row offers to choose it — or to choose again.
+    const canChoose = effect => effectActsOnActor(effect) && hasReachedPrompts(effect);
+
     const conditions = [];
     const rows = [];
     for ( const effect of this.actor.effects ) {
@@ -936,7 +969,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           stacking,
           powerLevel: pl,
           canRaise,
-          canLower
+          canLower,
+          canChoose: canChoose(effect)
         });
         continue;
       }
@@ -993,6 +1027,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         levelLabel: stacking ? "Level" : "PL",
         canRaise,
         canLower,
+        canChoose: canChoose(effect),
         changes,
         description,
         powerEffects
@@ -1017,7 +1052,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           hasLevels: false,
           powerLevel: pl,
           canRaise: false,
-          canLower: false
+          canLower: false,
+          canChoose: canChoose(effect)
         });
       }
     }
@@ -1499,6 +1535,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       activeName: activeForm.name,
       shownId: shown.id,
       preview: isPreview ? { id: shown.id, name: shown.name } : null,
+      // NPCs: every form has its own (GM-set) max HP and defenses — the sheet's
+      // fields edit the DISPLAYED form's.
+      ownStats: Forms.storesFormStats(this.document),
       activeTier: shownTier,
       isAlternate: shownTier > 0,
       activeImg: (shown.id === Forms.MAIN_FORM_ID) ? this.document.img : (shown.img || this.document.img),
@@ -1785,8 +1824,13 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       ui.notifications?.warn("Selected entry could not be found.");
       return;
     }
-    // Perks/flaws are SHARED across forms — always created on the live actor
-    // (this.document; this.actor is the clone while previewing a form).
+    // Perks/flaws belong to a form: while previewing one, the new item goes into
+    // that form's stored snapshot; otherwise onto the live actor (this.document;
+    // this.actor is the clone while previewing).
+    if ( this.isFormPreview ) {
+      await Forms.addItemToForm(this.document, this.#previewFormId, doc.toObject());
+      return;
+    }
     await this.document.createEmbeddedDocuments("Item", [doc.toObject()]);
   }
 
@@ -1808,12 +1852,19 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       ui.notifications?.warn(`Characters normally have at most ${max} ${type}s — adding anyway (check with your GM).`);
     }
 
-    // Perks/flaws are SHARED across forms — always created on the live actor.
-    const [created] = await this.document.createEmbeddedDocuments("Item", [{
+    const data = {
       name: `New ${type.capitalize()}`,
       type,
       img: type === "flaw" ? "icons/svg/unconscious.svg" : "icons/svg/angel.svg"
-    }]);
+    };
+    // Perks/flaws belong to a form: while previewing one, the new item goes into
+    // that form's stored snapshot and opens as a patched sheet.
+    if ( this.isFormPreview ) {
+      const newId = await Forms.addItemToForm(this.document, this.#previewFormId, data);
+      if ( newId ) await this.#openStoredFormItemSheet(newId);
+      return;
+    }
+    const [created] = await this.document.createEmbeddedDocuments("Item", [data]);
     await OpenLegendActorSheet.#openDocumentSheet(created);
   }
 
@@ -2749,12 +2800,13 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     if ( item?.type === "effect" ) {
       return game.openlegend?.applyEffectItemToActor(this.document, item.uuid);
     }
-    // While previewing: a dropped ACTION belongs to the previewed form's stored
-    // snapshot; other item types are shared and land on the live actor. Re-sorts
-    // within the same actor are skipped (super would sort the clone's items).
+    // While previewing: a dropped action, perk or flaw belongs to the previewed
+    // form's stored snapshot (feats went through #addFeat above); other item types
+    // are shared and land on the live actor. Re-sorts within the same actor are
+    // skipped (super would sort the clone's items).
     if ( this.isFormPreview ) {
       if ( !fromElsewhere ) return null;
-      if ( item?.type === "action" ) {
+      if ( Forms.SWAP_ITEM_TYPES.includes(item?.type) ) {
         return Forms.addItemToForm(this.document, this.#previewFormId, item.toObject());
       }
       return this.document.createEmbeddedDocuments("Item", [item.toObject()]);
@@ -3116,6 +3168,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     event.preventDefault();
     const id = target.dataset.formId;
     if ( !id ) return;
+    // A form saved while perks and flaws were shared by every form gets its own
+    // copy before it is shown, so what is edited here is the form's.
+    await Forms.ensureFormPerksFlaws(this.document);
     this.#previewFormId = (id === Forms.activeFormId(this.document)) ? null : id;
     this.render(false);
   }
@@ -3508,20 +3563,14 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   }
 
   /**
-   * Open a dialog detailing how a stat was calculated: each contribution row
-   * from {@link #statReportData}, then any flat Active Effect modifiers not
-   * already itemized — reconstructed as (final value − sum of the captured
-   * rows) so a final-phase effect on a defense/speed shows up — and the total.
-   * @this {OpenLegendActorSheet}
-   * @param {PointerEvent} event
-   * @param {HTMLElement} target  Carries data-stat and (for defense/attribute) data-key.
+   * A stat's breakdown as HTML: each contribution row from {@link
+   * #statReportData}, then any flat Active Effect modifiers not already
+   * itemized — reconstructed as (final value − sum of the captured rows) so a
+   * final-phase effect on a defense/speed shows up — and the total.
+   * @param {{label: string, rows: Array<{label, value}>, total: number}} data
+   * @returns {string}
    */
-  static #onStatReport(event, target) {
-    event.preventDefault();
-    event.stopPropagation();
-    const data = this.#statReportData(target.dataset.stat, target.dataset.key);
-    if ( !data ) return;
-
+  static #breakdownHtml(data) {
     const rows = data.rows.map(r => ({ ...r, value: Number(r.value) || 0 }));
     const subtotal = rows.reduce((s, r) => s + r.value, 0);
     // Whatever the captured rows don't account for is the net of flat Active
@@ -3536,22 +3585,96 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const body = rows.map(r =>
       `<li class="ol-defense-row"><span class="ol-defense-label">${esc(r.label)}</span><span class="ol-defense-val">${sign(r.value)}</span></li>`
     ).join("");
+    return `
+      <div class="ol-defense-breakdown">
+        <ul class="ol-defense-list">${body}</ul>
+        <div class="ol-defense-total">
+          <span class="ol-defense-label">${esc(data.label)}</span>
+          <span class="ol-defense-val">${data.total}</span>
+        </div>
+      </div>`;
+  }
+
+  /**
+   * Open a dialog detailing how a stat was calculated (see {@link #breakdownHtml}).
+   * @this {OpenLegendActorSheet}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target  Carries data-stat and (for defense/attribute) data-key.
+   */
+  static #onStatReport(event, target) {
+    event.preventDefault();
+    event.stopPropagation();
+    const data = this.#statReportData(target.dataset.stat, target.dataset.key);
+    if ( !data ) return;
 
     const { DialogV2 } = foundry.applications.api;
     DialogV2.wait({
       window: { title: `${data.label} — Breakdown` },
       classes: ["openlegend", "ol-defense-report"],
-      content: `
-        <div class="ol-defense-breakdown">
-          <ul class="ol-defense-list">${body}</ul>
-          <div class="ol-defense-total">
-            <span class="ol-defense-label">${esc(data.label)}</span>
-            <span class="ol-defense-val">${data.total}</span>
-          </div>
-        </div>`,
+      content: OpenLegendActorSheet.#breakdownHtml(data),
       buttons: [{ action: "close", label: "Close", icon: "fas fa-check", default: true }],
       rejectClose: false
     });
+  }
+
+  /**
+   * The Speed tile's gear: a dialog showing how the speed on the sheet is worked
+   * out and, on a sheet the user may edit, the BASE speed the calculation starts
+   * from. The sheet itself only ever shows the resulting number, so this is the
+   * one place the base is changed.
+   *
+   * The new base goes through the sheet's own submit path, so while an alternate
+   * form is previewed it lands in that form's stored snapshot (base speed is
+   * form-owned), exactly as the old input on the sheet did.
+   * @this {OpenLegendActorSheet}
+   * @param {PointerEvent} event
+   */
+  static async #onSpeedConfig(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    const data = this.#statReportData("speed");
+    if ( !data ) return;
+    // The stored base: the previewed form's while previewing (this.actor is its clone).
+    const base = Number(this.actor._source?.system?.speed?.value ?? 0) || 0;
+    // Creatures move 30' unless something says otherwise; a mount or vehicle has
+    // no standard speed to fall back to.
+    const standard = (this.actor.type === "mount") ? null : 30;
+    const editable = this.isEditable;
+    const hint = (standard === null)
+      ? "The speed the calculation above starts from."
+      : `The speed the calculation above starts from. The standard is ${standard}'; empty the box to go back to it.`;
+    const field = editable ? `
+      <div class="form-group ol-speed-base">
+        <label for="ol-speed-base-input">Base speed override</label>
+        <div class="form-fields">
+          <input id="ol-speed-base-input" type="number" name="baseSpeed" value="${base}" min="0" step="1"${standard === null ? "" : ` placeholder="${standard}"`}/>
+        </div>
+        <p class="hint">${hint}</p>
+      </div>` : "";
+
+    const { DialogV2 } = foundry.applications.api;
+    const result = await DialogV2.wait({
+      window: { title: "Speed" },
+      classes: ["openlegend", "ol-defense-report", "ol-speed-config"],
+      // A set width, so the hint under the field wraps instead of stretching the dialog.
+      position: { width: 380 },
+      content: `${OpenLegendActorSheet.#breakdownHtml(data)}${field}`,
+      buttons: editable
+        ? [
+          // An object, so the answer can never be mistaken for a button's name.
+          { action: "save", label: "Save", icon: "fas fa-floppy-disk", default: true,
+            callback: (ev, button) => ({ base: button.form.elements.baseSpeed.value }) },
+          { action: "close", label: "Close", icon: "fas fa-xmark" }
+        ]
+        : [{ action: "close", label: "Close", icon: "fas fa-check", default: true }],
+      rejectClose: false
+    });
+    if ( !result || (typeof result !== "object") ) return;
+
+    const typed = String(result.base ?? "").trim();
+    const next = (typed === "") ? standard : Math.max(0, Math.round(Number(typed)));
+    if ( (next === null) || !Number.isFinite(next) || (next === base) ) return;
+    await this._processSubmitData(event, this.form, { system: { speed: { value: next } } }, {});
   }
 
   /**
@@ -3582,8 +3705,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       const cat = category ?? "damaging";
       itemData.img = cfg.actionCategoryIcons?.[cat] ?? cfg.defaultActionIcon ?? itemData.img;
     }
-    // Previewing a form: a new feat/action belongs to the previewed form's stored
-    // snapshot; shared item types (inventory) are created on the live actor.
+    // Previewing a form: a new feat, action, perk or flaw belongs to the previewed
+    // form's stored snapshot; shared item types (inventory) are created on the
+    // live actor.
     if ( this.isFormPreview && Forms.SWAP_ITEM_TYPES.includes(type) ) {
       const newId = await Forms.addItemToForm(this.document, this.#previewFormId, itemData);
       if ( (type === "action") && newId ) await this.#openStoredFormItemSheet(newId);
@@ -3804,7 +3928,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const id = target.closest("[data-item-id]")?.dataset.itemId;
     if ( !id ) return;
     // Previewing a form: shared items (same ids) open their LIVE sheet; the
-    // form's own feats/actions open a patched sheet editing the stored snapshot.
+    // form's own feats, actions, perks and flaws open a patched sheet editing the
+    // stored snapshot.
     if ( this.isFormPreview ) {
       const live = this.document.items.get(id);
       if ( live ) return OpenLegendActorSheet.#openDocumentSheet(live);
@@ -4068,7 +4193,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const id = target.closest("[data-item-id]")?.dataset.itemId;
     if ( !id ) return;
     // Previewing a form: shared items delete from the live actor; the form's own
-    // feats/actions delete from the stored snapshot (AF/Companion feats refused).
+    // feats, actions, perks and flaws delete from the stored snapshot (the
+    // Alternate Form / Companion feats with their linked-resource cleanup).
     if ( this.isFormPreview ) {
       if ( this.document.items.get(id) ) return this.document.deleteEmbeddedDocuments("Item", [id]);
       return this.#deleteStoredFormItem(id);
@@ -4293,6 +4419,20 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const next = up ? defined.find(l => l > pl) : [...defined].reverse().find(l => l < pl);
     if ( next === undefined ) return;
     await effect.update({ "flags.openlegend.powerLevel": next });
+  }
+
+  /**
+   * Choose — or choose again — the subjects an effect leaves to the user (its
+   * "Ask the user…" rows the current level has reached). Works for effects on
+   * the actor and for those transferred from an owned item.
+   * @this {OpenLegendActorSheet}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static async #onEffectChooseSubjects(event, target) {
+    event.preventDefault();
+    const effect = this.#effectFromTarget(target);
+    if ( effect ) await resolveEffectPrompts(effect, { rechoose: true });
   }
 
   /**

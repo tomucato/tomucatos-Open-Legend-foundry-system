@@ -14,6 +14,9 @@
  * sync by re-rendering on token control changes and effect/actor updates (wired
  * in openlegend.mjs).
  */
+import { resolveEffectPrompts, hasReachedPrompts, effectActsOnActor } from "../dialogs/effect-prompts.mjs";
+import { effectLevel } from "../helpers/effect-prompts.mjs";
+
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -33,7 +36,8 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
       edit: OpenLegendEffectsPanel.#onEdit,
       remove: OpenLegendEffectsPanel.#onRemove,
       toggleSuspend: OpenLegendEffectsPanel.#onToggleSuspend,
-      togglePotent: OpenLegendEffectsPanel.#onTogglePotent
+      togglePotent: OpenLegendEffectsPanel.#onTogglePotent,
+      chooseSubjects: OpenLegendEffectsPanel.#onChooseSubjects
     }
   };
 
@@ -120,10 +124,17 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
       const kind = fl.fromBane ? "bane" : (fl.fromBoon ? "boon" : null);
       const ld = OpenLegendEffectsPanel.#levelData(effect);
 
-      // Mechanical change lines, only the rows the current level unlocks.
-      const changes = (effect.system?.changes ?? [])
-        .filter(c => effect.isChangeActive?.(c) ?? true)
-        .map(c => { const d = describe(c); return { label: d.subject, value: d.detail }; });
+      // Mechanical change lines, only the rows the current level unlocks — plus
+      // the unlocked rows still waiting for the user to pick their subject.
+      const level = effectLevel(effect);
+      const changes = [];
+      for ( const c of (effect.system?.changes ?? []) ) {
+        const d = describe(c);
+        if ( effect.isChangeActive?.(c) ?? true ) changes.push({ label: d.subject, value: d.detail });
+        else if ( c.prompt && !c.prompt.choice && ((c.level ?? 0) <= level) ) {
+          changes.push({ label: d.subject, value: d.detail, pending: true });
+        }
+      }
 
       const description = effect.description
         ? await TextEditor.enrichHTML(effect.description, { relativeTo: actor, secrets: actor.isOwner })
@@ -149,6 +160,8 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
         hasLevels: ld.hasLevels,
         canRaise: ld.canRaise,
         canLower: ld.canLower,
+        // Has a subject the user picks: offer to choose it (or choose again).
+        canChoose: effectActsOnActor(effect) && hasReachedPrompts(effect),
         changes,
         description
       });
@@ -332,6 +345,14 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
     const effect = this.#anyEffectFromTarget(target);
     if ( !effect ) return;
     await effect.update({ disabled: !effect.disabled });
+  }
+
+  /** Choose — or choose again — the subjects the effect leaves to the user (its
+   *  "Ask the user…" rows the current level has reached). */
+  static async #onChooseSubjects(event, target) {
+    event.preventDefault();
+    const effect = this.#anyEffectFromTarget(target);
+    if ( effect ) await resolveEffectPrompts(effect, { rechoose: true });
   }
 
   /** Toggle a bane effect's Potent flag (target resists at disadvantage 1). */

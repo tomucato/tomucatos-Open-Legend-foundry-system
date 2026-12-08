@@ -1,12 +1,18 @@
 {{!-- One Active Effect change row, authored as Subject + Action + Modifier.
       - Subject (key): a dropdown of system change targets (off-catalog keys
-        preserved as their own option).
+        preserved as their own option). Its first entry, "Ask the user…", leaves
+        the subject to whoever puts the effect on a character; the row then shows
+        the "Offer a choice of" line below it, where the set to pick from is built
+        out of groups (Any Defense) and single subjects (Speed). The set is posted
+        to flags.openlegend.changePrompts[i] (comma-separated), a pick already made
+        to flags.openlegend.changeChoices[i].
       - Action: Bonus (+) / Penalty (−) / Override (=). Not stored — derived
         from the native value's sign + type. The select posts nothing; the
         config's _onChangeForm re-signs the native value field when it changes.
       - Modifier: Flat / Adv-Dis, posted to flags.openlegend.changeModes[i].
       - Value: the native (signed) change value — what core persists.
-      The native type field is a hidden input driven by the Action select. --}}
+      The native type field is a hidden input driven by the Action select.
+      Every select is turned into a searchable box by the config's _onRender. --}}
 <li data-index="{{index}}">
     <div class="key">
         <select name="{{change.keyPath}}">
@@ -14,6 +20,9 @@
             {{#if unknownKey}}
             <option value="{{unknownKey}}" selected>{{unknownKey}}</option>
             {{/if}}
+            <optgroup label="Chosen when applied">
+                <option value="{{promptKey}}"{{#if change.isPrompt}} selected{{/if}}>Ask the user…</option>
+            </optgroup>
             {{#each keyGroups as |g|}}
             <optgroup label="{{g.group}}">
                 {{#each g.keys as |label key|}}
@@ -50,5 +59,28 @@
     <input type="hidden" name="{{change.priorityPath}}" value="{{change.priority}}">
     <div class="controls">
         <button type="button" class="inline-control icon fa-solid fa-trash" data-action="deleteChange"></button>
+    </div>
+    {{!-- The set the user picks from. Always rendered, shown only while the
+          Subject is "Ask the user…" (toggled live by _onChangeForm). The chips are
+          drawn from the hidden input by the config sheet. --}}
+    <div class="ol-prompt-set"{{#unless change.isPrompt}} hidden{{/unless}}>
+        <span class="ol-prompt-set-label" title="Whoever puts this effect on a character picks one of these. Rows offering the same choice share one answer; a row offering a different one asks again when the effect reaches its Level.">Offer a choice of</span>
+        <span class="ol-prompt-chips" data-prompt-chips></span>
+        <select data-prompt-add aria-label="Add a group or a subject to the choice">
+            <option value="" selected></option>
+            {{#each promptOptions as |g|}}
+            <optgroup label="{{g.group}}">
+                {{#each g.options as |label token|}}
+                <option value="{{token}}">{{label}}</option>
+                {{/each}}
+            </optgroup>
+            {{/each}}
+        </select>
+        <input type="hidden" name="{{change.promptPath}}" value="{{change.promptTokens}}" data-prompt-tokens>
+        <input type="hidden" name="{{change.choicePath}}" value="{{change.choice}}" data-prompt-choice>
+        <span class="ol-prompt-choice" data-prompt-choice-note{{#unless change.choice}} hidden{{/unless}}>
+            Chosen: <strong>{{change.choiceLabel}}</strong>
+            <a data-action="clearPromptChoice" data-tooltip="Forget this pick: the user is asked again when the effect is saved."><i class="fa-solid fa-rotate-left"></i> ask again</a>
+        </span>
     </div>
 </li>

@@ -136,7 +136,8 @@ function deriveGameEffects(powerEffects, headlineEffect = "") {
  * effect-config sheet authors them:
  *   { key: <subject id>, action: bonus|penalty|override|half|double,
  *     value?: number (omit for half/double), modifier?: flat|advdis (default flat),
- *     level: power level the row unlocks at }
+ *     level: power level the row unlocks at,
+ *     prompt?: the set the user picks the subject from (key PROMPT_SUBJECT_KEY) }
  * These MERGE with the auto-derived "advantage N" rows. For a LEVELED stat
  * (Haste's growing speed/Guard), give one row per tier on the SAME subject —
  * the apply-time engine keeps only the strongest unlocked row per subject, so
@@ -144,20 +145,14 @@ function deriveGameEffects(powerEffects, headlineEffect = "") {
  * @type {Record<string, Array<object>>}
  */
 /**
- * Placeholder subject key for a change whose attribute is chosen at drop time.
- * applyBoonToActor (see action-roll.mjs) replaces it with attr.<chosen>. Kept in
- * sync with the same constant there.
+ * Subject key of a change row whose subject the user picks when the boon is
+ * granted ("Ask the user…" on the effect config sheet). The row's `prompt` lists
+ * the set to pick from — group tokens ("group:attributes") and / or single
+ * subject ids — stored in flags.openlegend.changePrompts; the pick itself goes to
+ * flags.openlegend.changeChoices on the applied effect. Kept in sync with
+ * EFFECTS.PROMPT_SUBJECT_KEY (module/config/effects.mjs).
  */
-const PROMPT_ATTR_KEY = "attr.__prompt__";
-
-/**
- * Boons whose applied effect prompts the user for a SUBJECT at drop time. Value
- * is the prompt kind read by applyBoonToActor. Currently only "attribute".
- * @type {Record<string, string>}
- */
-const PROMPT_SUBJECT = {
-  Bolster: "attribute"
-};
+const PROMPT_SUBJECT_KEY = "__prompt__";
 
 const MANUAL_EFFECTS = {
   // Haste: speed climbs and (from PL4) Guard climbs, per the SRD table.
@@ -170,13 +165,14 @@ const MANUAL_EFFECTS = {
     { key: "speed", action: "bonus", value: 30, level: 8 },
     { key: "guard", action: "bonus", value: 3, level: 8 }
   ],
-  // Bolster: the user CHOOSES an attribute at drop time (see PROMPT_SUBJECT). The
-  // subject is the placeholder PROMPT_ATTR_KEY here; applyBoonToActor rewrites it
-  // to attr.<chosen>. Advantage on that attribute's rolls scales with PL.
+  // Bolster: the user CHOOSES an attribute when the boon is granted. Every row
+  // offers the same set (any attribute), so they share the one answer: advantage
+  // on the chosen attribute's rolls, scaling with PL, with no new question when
+  // the level is raised.
   Bolster: [
-    { key: PROMPT_ATTR_KEY, action: "bonus", value: 1, modifier: "advdis", level: 3 },
-    { key: PROMPT_ATTR_KEY, action: "bonus", value: 2, modifier: "advdis", level: 6 },
-    { key: PROMPT_ATTR_KEY, action: "bonus", value: 3, modifier: "advdis", level: 8 }
+    { key: PROMPT_SUBJECT_KEY, prompt: ["group:attributes"], action: "bonus", value: 1, modifier: "advdis", level: 3 },
+    { key: PROMPT_SUBJECT_KEY, prompt: ["group:attributes"], action: "bonus", value: 2, modifier: "advdis", level: 6 },
+    { key: PROMPT_SUBJECT_KEY, prompt: ["group:attributes"], action: "bonus", value: 3, modifier: "advdis", level: 8 }
   ]
 };
 
@@ -188,7 +184,7 @@ const FACTOR = { half: 0.5, double: 2 };
  * +|v|; penalty → add −|v|; override → override v; half/double → multiply by the
  * factor (no value/modifier). adv/dis modifier rows keep the sign as authored.
  * @param {object} row
- * @returns {{change: object, mode: string, level: number}}
+ * @returns {{change: object, mode: string, level: number, prompt: string[]}}
  */
 function manualRow(row, defaultLevel) {
   const advdis = (row.modifier === "advdis");
@@ -204,7 +200,14 @@ function manualRow(row, defaultLevel) {
     const mag = Math.abs(Number(row.value) || 0);
     change = { key: row.key, type: "add", value: String(row.action === "penalty" ? -mag : mag), phase: "final", priority: 20 };
   }
-  return { change, mode: advdis ? "advdis" : "flat", level: Math.max(0, Math.floor(Number(row.level ?? defaultLevel) || 0)) };
+  // A user-picked subject gets its phase from the pick, when the effect is prepared.
+  const prompt = (row.key === PROMPT_SUBJECT_KEY) ? [...(row.prompt ?? [])] : [];
+  if ( prompt.length ) change.phase = "initial";
+  return {
+    change, prompt,
+    mode: advdis ? "advdis" : "flat",
+    level: Math.max(0, Math.floor(Number(row.level ?? defaultLevel) || 0))
+  };
 }
 
 /**
@@ -231,6 +234,7 @@ function buildActiveEffects(name, gameEffects, img, minPower) {
   const changes = [];
   const changeLevels = [];
   const changeModes = [];
+  const changePrompts = [];
   for ( const g of actionable ) {
     changes.push({
       key: g.scope === "attack-rolls" ? "allAttacks" : "allRolls",
@@ -241,18 +245,23 @@ function buildActiveEffects(name, gameEffects, img, minPower) {
     });
     changeLevels.push(g.powerLevel);
     changeModes.push("advdis");
+    changePrompts.push([]);
   }
   // Hand-authored rows merged on top.
   for ( const row of MANUAL_EFFECTS[name] ?? [] ) {
-    const { change, mode, level } = manualRow(row, minPower);
+    const { change, mode, level, prompt } = manualRow(row, minPower);
     changes.push(change);
     changeLevels.push(level);
     changeModes.push(mode);
+    changePrompts.push(prompt);
   }
   const flags = { openlegend: { fromBoon: name, powerLevel: 0, changeLevels, changeModes } };
-  // Boons that pick their subject at drop time carry the prompt kind; the apply
-  // path replaces the PROMPT_ATTR_KEY placeholder with the chosen attr.<key>.
-  if ( PROMPT_SUBJECT[name] ) flags.openlegend.promptSubject = PROMPT_SUBJECT[name];
+  // Boons with a user-picked subject carry each row's set, and an empty pick per
+  // row for the granted effect to fill in.
+  if ( changePrompts.some(p => p.length) ) {
+    flags.openlegend.changePrompts = changePrompts;
+    flags.openlegend.changeChoices = changes.map(() => "");
+  }
 
   return [{
     _id: stableId(`boon-ae:${name}`),

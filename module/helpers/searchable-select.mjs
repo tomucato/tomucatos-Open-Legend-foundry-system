@@ -12,6 +12,10 @@
  *
  * Keys: ↑/↓ move the highlight, Enter or Tab picks it, Escape closes the list
  * and restores the current selection.
+ *
+ * The box follows the select from then on: it is disabled while the select is,
+ * and shows a value set on the select from code once a "change" event is
+ * dispatched on it.
  * @param {HTMLSelectElement} select
  * @param {object} [options]
  * @param {string} [options.placeholder]     Placeholder of the search box.
@@ -188,6 +192,13 @@ export function searchableSelect(select, { placeholder = "Type to search…", co
   });
   // Reflect a value set from outside — but not our own while the user is typing.
   select.addEventListener("change", () => { if ( !typing ) showSelected(); });
+  // Follow the select being disabled or enabled from outside.
+  const followDisabled = () => {
+    input.disabled = select.disabled;
+    if ( select.disabled && isOpen() ) close();
+  };
+  new MutationObserver(followDisabled).observe(select, { attributes: true, attributeFilter: ["disabled"] });
+  followDisabled();
 
   showSelected();
   return input;

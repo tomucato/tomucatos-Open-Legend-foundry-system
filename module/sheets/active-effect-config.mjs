@@ -1,3 +1,6 @@
+import { promptTokensAt } from "../helpers/effect-prompts.mjs";
+import { searchableSelect } from "../helpers/searchable-select.mjs";
+
 const { ActiveEffectConfig } = foundry.applications.sheets;
 
 /**
@@ -27,6 +30,17 @@ const { ActiveEffectConfig } = foundry.applications.sheets;
  *      strongest unlocked row applies. Level 0 rows are an always-active
  *      baseline.
  *
+ *   5. A row's subject can be left for the user to pick when the effect is put
+ *      on a character: the Subject list's first entry is "Ask the user…", and
+ *      the row then shows the set to pick from — groups ("Any Defense") and
+ *      single subjects, added from a searchable list and shown as removable
+ *      chips. The set is stored in flags.openlegend.changePrompts, a pick already
+ *      made in flags.openlegend.changeChoices, both parallel to system.changes
+ *      (see EFFECTS.PROMPT_SUBJECT_KEY). Rows offering the same set share one
+ *      answer; a row with another set is asked about when its Level is reached.
+ *
+ * Every dropdown on the tab is a searchable box (helpers/searchable-select.mjs).
+ *
  * The application phase is still assigned automatically from the subject: flat
  * changes to values recomputed in prepareDerivedData (defenses, max HP) get the
  * "final" phase so derivation doesn't overwrite them.
@@ -40,7 +54,9 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     position: { width: 620 },
     actions: {
       addChange: OpenLegendActiveEffectConfig.#onAddChange,
-      deleteChange: OpenLegendActiveEffectConfig.#onDeleteChange
+      deleteChange: OpenLegendActiveEffectConfig.#onDeleteChange,
+      removePromptToken: OpenLegendActiveEffectConfig.#onRemovePromptToken,
+      clearPromptChoice: OpenLegendActiveEffectConfig.#onClearPromptChoice
     }
   };
 
@@ -84,11 +100,30 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
         return paths;
       }, {}));
 
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const fl = this.document.flags?.openlegend ?? {};
+
+    // A subject the user picks ("Ask the user…"): the set it offers, and the
+    // pick already made on an effect that is on a character. A row saved with
+    // the pre-1.2.1 placeholder shows (and is then saved) as the current one.
+    const isPrompt = !!cfg.isPromptKey?.(change.key);
+    const tokens = isPrompt ? promptTokensAt(fl, change.key, index) : [];
+    if ( isPrompt ) change.key = cfg.PROMPT_SUBJECT_KEY;
+    const picked = String(fl.changeChoices?.[index] ?? "");
+    change.isPrompt = isPrompt;
+    change.promptTokens = tokens.join(",");
+    change.promptPath = `flags.openlegend.changePrompts.${index}`;
+    change.choicePath = `flags.openlegend.changeChoices.${index}`;
+    change.choice = (isPrompt && cfg.expandPromptTokens(tokens).includes(picked)) ? picked : "";
+    change.choiceLabel = cfg.effectSubjects?.[change.choice]?.label ?? "";
+    context.promptKey = cfg.PROMPT_SUBJECT_KEY;
+    context.promptOptions = OpenLegendActiveEffectConfig.#promptOptions();
+
     const groups = CONFIG.OPENLEGEND?.effectChangeKeys ?? [];
     context.keyGroups = groups;
     // Preserve an off-catalog key (hand-written, or from a module) as its own
     // selectable option rather than silently rebinding the change.
-    const known = groups.some(g => change.key in g.keys);
+    const known = isPrompt || groups.some(g => change.key in g.keys);
     context.unknownKey = (!known && change.key) ? change.key : "";
 
     context.actions = CONFIG.OPENLEGEND?.effectActions ?? {};
@@ -146,7 +181,8 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
    * keys → array) and align them to the change rows; assign each change's
    * application phase from its subject + modifier. Native key/value/type/
    * priority are submitted directly (value carries its sign), so core's
-   * add/delete keep working; we only manage the two parallel flag arrays.
+   * add/delete keep working; we only manage the parallel flag arrays (Modifier,
+   * Level, and the user-picked rows' set + pick).
    */
   _processFormData(event, form, formData) {
     const submitData = super._processFormData(event, form, formData);
@@ -166,9 +202,20 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     const finalKeys = CONFIG.OPENLEGEND?.finalPhaseChangeKeys;
     const toggleKeys = CONFIG.OPENLEGEND?.toggleSubjectKeys ?? new Set();
     const subjects = CONFIG.OPENLEGEND?.effectSubjects ?? {};
+    const cfg = CONFIG.OPENLEGEND ?? {};
     const modes = [];
     const levels = [];
+    const prompts = [];
+    const choices = [];
     changeList.forEach((change, i) => {
+      // A subject the user picks keeps its set, and the pick already made while
+      // the set still offers it; any other row carries neither.
+      const isPrompt = !!cfg.isPromptKey?.(change?.key);
+      if ( isPrompt ) change.key = cfg.PROMPT_SUBJECT_KEY;
+      prompts[i] = isPrompt ? cfg.normalizePromptTokens(byIndex(fl.changePrompts, i)) : [];
+      const picked = String(byIndex(fl.changeChoices, i) ?? "");
+      choices[i] = (isPrompt && cfg.expandPromptTokens(prompts[i]).includes(picked)) ? picked : "";
+
       // Toggle subjects (boolean flags): their Action / Value / Modifier inputs are
       // disabled, so backfill the canonical override 1 / flat / initial here — this
       // is what makes the flag reliably truthy regardless of what's posted.
@@ -201,6 +248,8 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
 
     foundry.utils.setProperty(submitData, "flags.openlegend.changeModes", modes.slice(0, changeCount));
     foundry.utils.setProperty(submitData, "flags.openlegend.changeLevels", levels.slice(0, changeCount));
+    foundry.utils.setProperty(submitData, "flags.openlegend.changePrompts", prompts.slice(0, changeCount));
+    foundry.utils.setProperty(submitData, "flags.openlegend.changeChoices", choices.slice(0, changeCount));
     return submitData;
   }
 
@@ -218,12 +267,26 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
   _onChangeForm(formConfig, event) {
     const el = event.target;
 
+    // The "add to the choice" picker of a user-picked row: not a form field. Add
+    // the picked group / subject to the row's set and empty the picker again.
+    if ( el?.matches?.("select[data-prompt-add]") ) {
+      const token = el.value;
+      if ( token ) {
+        el.value = "";
+        this.#editPromptTokens(el.closest("li"), tokens => [...tokens, token]);
+      }
+      return;
+    }
+
     // Subject (key) changed: if it's now a toggle subject, force the row to the
     // canonical override 1 / flat and disable the Action / Value / Modifier so the
     // user can't (and needn't) touch them. Re-enable them otherwise.
     if ( el?.matches?.('select[name$=".key"]') ) {
       const toggleKeys = CONFIG.OPENLEGEND?.toggleSubjectKeys ?? new Set();
       const row = el.closest("li");
+      // "Ask the user…" shows the row's set of choices; any other subject hides it.
+      const promptSet = row?.querySelector(".ol-prompt-set");
+      if ( promptSet ) promptSet.hidden = (el.value !== CONFIG.OPENLEGEND?.PROMPT_SUBJECT_KEY);
       const isToggle = toggleKeys.has(el.value);
       const actionSelect = row?.querySelector('select[data-action-select]');
       const valueInput = row?.querySelector('input[name$=".value"]');
@@ -234,6 +297,7 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
         if ( valueInput ) valueInput.value = "1";
         if ( actionSelect ) actionSelect.value = "override";
         if ( modeSelect ) modeSelect.value = "flat";
+        OpenLegendActiveEffectConfig.#refreshSearchBox(actionSelect, modeSelect);
       }
       if ( actionSelect ) actionSelect.disabled = isToggle;
       if ( valueInput ) valueInput.readOnly = isToggle;
@@ -264,28 +328,164 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       if ( modeSelect ) {
         if ( isFactor ) modeSelect.value = "flat";
         modeSelect.disabled = isFactor;
+        OpenLegendActiveEffectConfig.#refreshSearchBox(modeSelect);
       }
     }
     super._onChangeForm(formConfig, event);
   }
 
+  /* -------------------------------------------- */
+  /*  Searchable boxes and user-picked rows        */
+  /* -------------------------------------------- */
+
   /**
-   * Add a change row, then keep the Modifier / Level flag arrays aligned by
-   * appending a default entry for the new row.
+   * @override
+   * Turn every dropdown of the change rows into a searchable box, and draw the
+   * chips of each user-picked row's set. Runs after every render, so rows added
+   * by a re-render are covered (a select already converted is left alone).
+   */
+  _onRender(context, options) {
+    super._onRender(context, options);
+    for ( const row of this.element.querySelectorAll(".tab.changes ol[data-changes] > li") ) {
+      this.#drawPromptChips(row);
+      searchableSelect(row.querySelector('select[name$=".key"]'));
+      searchableSelect(row.querySelector("select[data-action-select]"));
+      searchableSelect(row.querySelector('select[name*=".changeModes."]'));
+      searchableSelect(row.querySelector("select[data-prompt-add]"), { placeholder: "Add a group or a subject…" });
+    }
+  }
+
+  /**
+   * Make the searchable box of each given select show the value just set on it
+   * from code. A "change" that does not bubble reaches the box's own listener
+   * but not the form's, so nothing is processed twice.
+   * @param {...(HTMLSelectElement|null)} selects
+   */
+  static #refreshSearchBox(...selects) {
+    for ( const select of selects ) select?.dispatchEvent(new Event("change"));
+  }
+
+  /**
+   * What the "add to the choice" picker lists: the named groups, then every
+   * single subject that takes a value (an on/off subject cannot be offered).
+   * @returns {Array<{group: string, options: Record<string, string>}>}
+   */
+  static #promptOptions() {
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const toggles = cfg.toggleSubjectKeys ?? new Set();
+    return [
+      {
+        group: "Groups",
+        options: Object.fromEntries(Object.entries(cfg.effectPromptGroups ?? {})
+          .map(([id, group]) => [`group:${id}`, group.label]))
+      },
+      ...(cfg.effectChangeKeys ?? []).map(g => ({
+        group: g.group,
+        options: Object.fromEntries(Object.entries(g.keys).filter(([key]) => !toggles.has(key)))
+      }))
+    ];
+  }
+
+  /**
+   * Draw a user-picked row's set as chips, from its hidden input (the one thing
+   * that is saved). Each chip removes its group / subject from the set.
+   * @param {HTMLLIElement} row
+   */
+  #drawPromptChips(row) {
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const holder = row?.querySelector("[data-prompt-chips]");
+    if ( !holder ) return;
+    const tokens = cfg.normalizePromptTokens(row.querySelector("[data-prompt-tokens]")?.value);
+    const chips = tokens.map(token => {
+      const chip = document.createElement("span");
+      chip.className = "ol-prompt-chip";
+      chip.dataset.token = token;
+      chip.append(cfg.promptTokenLabel(token));
+      const remove = document.createElement("a");
+      remove.dataset.action = "removePromptToken";
+      remove.dataset.tooltip = "Remove from the choice";
+      remove.setAttribute("aria-label", `Remove ${cfg.promptTokenLabel(token)} from the choice`);
+      const icon = document.createElement("i");
+      icon.className = "fa-solid fa-xmark";
+      remove.append(icon);
+      chip.append(remove);
+      return chip;
+    });
+    if ( !chips.length ) {
+      const empty = document.createElement("em");
+      empty.className = "ol-prompt-empty";
+      empty.textContent = "nothing yet";
+      chips.push(empty);
+    }
+    holder.replaceChildren(...chips);
+  }
+
+  /**
+   * Change a user-picked row's set in the form (saved with the sheet, like every
+   * other field). A pick the new set no longer offers is forgotten.
+   * @param {HTMLLIElement} row
+   * @param {(tokens: string[]) => string[]} edit
+   */
+  #editPromptTokens(row, edit) {
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const input = row?.querySelector("[data-prompt-tokens]");
+    if ( !input ) return;
+    const tokens = cfg.normalizePromptTokens(edit(cfg.normalizePromptTokens(input.value)));
+    input.value = tokens.join(",");
+    const choice = row.querySelector("[data-prompt-choice]");
+    if ( choice?.value && !cfg.expandPromptTokens(tokens).includes(choice.value) ) {
+      OpenLegendActiveEffectConfig.#forgetChoice(row);
+    }
+    this.#drawPromptChips(row);
+  }
+
+  /** Empty a row's stored pick and hide its "Chosen" note. */
+  static #forgetChoice(row) {
+    const choice = row?.querySelector("[data-prompt-choice]");
+    if ( choice ) choice.value = "";
+    const note = row?.querySelector("[data-prompt-choice-note]");
+    if ( note ) note.hidden = true;
+  }
+
+  /**
+   * Remove a group / subject from a user-picked row's set (its chip's ✕).
+   * @this {OpenLegendActiveEffectConfig}
+   */
+  static #onRemovePromptToken(event, target) {
+    const token = target.closest("[data-token]")?.dataset.token;
+    this.#editPromptTokens(target.closest("li"), tokens => tokens.filter(t => t !== token));
+  }
+
+  /**
+   * Forget the subject picked for a row, so the user is asked again when the
+   * effect is saved.
+   * @this {OpenLegendActiveEffectConfig}
+   */
+  static #onClearPromptChoice(event, target) {
+    OpenLegendActiveEffectConfig.#forgetChoice(target.closest("li"));
+  }
+
+  /**
+   * Add a change row, then keep the parallel flag arrays (Modifier, Level, the
+   * user-picked set and pick) aligned by appending a default entry for the new row.
    * @this {OpenLegendActiveEffectConfig}
    */
   static async #onAddChange() {
     const submitData = this._processFormData(null, this.form, new foundry.applications.ux.FormDataExtended(this.form));
     const changes = Object.values(submitData.system?.changes ?? {});
     changes.push(this.document.system.schema.fields.changes.element.getInitialValue());
-    const modes = [...(submitData.flags?.openlegend?.changeModes ?? []), "flat"];
-    const levels = [...(submitData.flags?.openlegend?.changeLevels ?? []), 0];
-    return this.submit({ updateData: { system: { changes }, flags: { openlegend: { changeModes: modes, changeLevels: levels } } } });
+    const fl = submitData.flags?.openlegend ?? {};
+    return this.submit({ updateData: { system: { changes }, flags: { openlegend: {
+      changeModes: [...(fl.changeModes ?? []), "flat"],
+      changeLevels: [...(fl.changeLevels ?? []), 0],
+      changePrompts: [...(fl.changePrompts ?? []), []],
+      changeChoices: [...(fl.changeChoices ?? []), ""]
+    } } } });
   }
 
   /**
-   * Delete a change row, splicing the same index out of the Modifier / Level
-   * flag arrays so they stay aligned.
+   * Delete a change row, splicing the same index out of the parallel flag
+   * arrays so they stay aligned.
    * @this {OpenLegendActiveEffectConfig}
    * @param {PointerEvent} event
    * @param {HTMLElement} target
@@ -296,8 +496,13 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     const index = Number(target.closest("[data-index]")?.dataset.index);
     if ( !Number.isInteger(index) ) return;
     changes.splice(index, 1);
-    const modes = [...(submitData.flags?.openlegend?.changeModes ?? [])]; modes.splice(index, 1);
-    const levels = [...(submitData.flags?.openlegend?.changeLevels ?? [])]; levels.splice(index, 1);
-    return this.submit({ updateData: { system: { changes }, flags: { openlegend: { changeModes: modes, changeLevels: levels } } } });
+    const fl = submitData.flags?.openlegend ?? {};
+    const without = list => { const next = [...(list ?? [])]; next.splice(index, 1); return next; };
+    return this.submit({ updateData: { system: { changes }, flags: { openlegend: {
+      changeModes: without(fl.changeModes),
+      changeLevels: without(fl.changeLevels),
+      changePrompts: without(fl.changePrompts),
+      changeChoices: without(fl.changeChoices)
+    } } } });
   }
 }

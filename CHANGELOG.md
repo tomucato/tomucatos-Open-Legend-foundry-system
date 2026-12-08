@@ -2,6 +2,32 @@
 
 All notable changes to this system are documented in this file.
 
+## [Unreleased]
+
+### Added
+- Active Effects can ask the user what they affect. On an effect's Changes tab, a row's Subject can be set to "Ask the user…", with the set to choose from listed under the row: whole groups (Any Attribute, Physical / Mental / Social / Extraordinary Attributes, Any Defense, Hit Points or Speed, Any Roll Scope) and / or single subjects such as Guard or Speed.
+  - Putting the effect on a character (dropping a bane, boon or Effect item on a token or sheet, granting it from a chat card, or gaining an item whose effect transfers to its owner) opens a dialog to pick the subject. Cancelling applies nothing.
+  - Rows that offer the same choice share one answer at every power level, so raising the level applies the higher rows to what was picked. A row that offers a different choice asks again when the effect reaches its Level: a "Fortify" starting at PL 2 with a PL 2 row offering Any Defense and a PL 4 row offering Any Attribute asks for a defense when applied and for an attribute when raised to PL 4.
+  - A new hand icon on the effect (the sheet's Effects tab and the Effects Panel card) asks again, to change a pick. A row whose choice is still open is listed as "Choice of …" and does nothing until it is answered.
+  - Works for banes as well as boons, for stacking conditions, and for effects on an Effect item.
+
+### Changed
+- Bolster now uses the new "Ask the user…" rows for its attribute instead of its own mechanism. It plays the same (pick an attribute when it is granted; the advantage follows the power level), and its effect can now be edited like any other, for example to offer fewer attributes.
+  - Copies of Bolster already in a world (boon items, and Bolster effects on characters, which keep their attribute) are converted the first time a GM logs in, including those in the world's own unlocked compendiums. Copies in a locked or module compendium keep working unconverted.
+- Effect editor: the Subject, Action and Modifier dropdowns are now searchable boxes.
+- Alternate Form: perks and flaws now belong to each form, as the feat describes (each form is "a completely different character ... possessing different attributes, feats, perks, flaws"). On characters and NPCs alike they are swapped when the character transforms, the same way feats and actions are, and adding, editing or removing one while a form's tab is shown changes that form only. A new form starts with none.
+  - Characters and NPCs that already have alternate forms are updated the first time a GM logs in: every form gets its own copy of the perks and flaws the character has now, so none are lost. This includes unlinked tokens and the world's own unlocked compendiums.
+- Alternate Form: the note that appeared under the form tabs while looking at a form other than the active one is removed. Its "Transform into …" button now sits at the end of the tab row.
+- Sheets (character, NPC, boss, minion, mount): the Speed tile now shows one number, the speed the character actually has, instead of an input for the base speed followed by an arrow and the result. A gear icon on the tile replaces the info icon: it opens the breakdown of how the speed is worked out together with a "Base speed override" field, which is where the base speed is now changed (emptying it returns to the standard 30').
+
+### Fixed
+- Alternate Form on NPCs: every form now has its own max HP and its own Guard, Toughness and Resolve. An NPC's max HP and defenses are typed in rather than worked out from its attributes, so all of its forms shared one set, and changing them while looking at another form changed the form the NPC was actually in.
+  - The max HP and defense fields set the values of the form shown: the active form, or the form whose tab you are viewing. A new form starts with the values the NPC has at that moment.
+  - Transforming switches to the new form's max HP and defenses and carries the damage taken over, as it already does for characters: a form with 30 max HP that has taken 10 damage becomes 5 / 15 in a form with 15 max HP, and 20 / 30 again when it changes back.
+  - NPCs that already have alternate forms are updated the first time a GM logs in: each form keeps the max HP and defenses the NPC has now, including on unlinked tokens and in the world's own unlocked compendiums.
+- Alternate Form: changes made in the item sheet of a feat, action, perk or flaw that belongs to a form you are viewing but have not transformed into are now saved. On Foundry v14 they were dropped without a message.
+- Cancelling Bolster's attribute dialog no longer grants a Bolster that affects nothing. A Bolster left on a character that way is repaired by the update: it waits for an attribute, picked with the hand icon on the effect.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added

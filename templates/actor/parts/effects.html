@@ -48,6 +48,9 @@
               <i class="fas fa-biohazard"></i>
             </a>
             {{/if}}
+            {{#if cond.canChoose}}
+            <a class="item-control" data-action="effectChooseSubjects" title="Choose what this {{cond.kind}} affects"><i class="fas fa-hand-pointer"></i></a>
+            {{/if}}
             <a class="item-control" data-action="effectToggle"
                title="{{#if cond.disabled}}Enable{{else}}Suppress{{/if}} condition">
               <i class="fas {{#if cond.disabled}}fa-toggle-off{{else}}fa-toggle-on{{/if}}"></i>
@@ -143,6 +146,9 @@
         </span>
         <span class="inv-col-state">{{#if effect.disabled}}Suppressed{{else}}Active{{/if}}</span>
         <span class="inv-col-controls item-controls">
+          {{#if effect.canChoose}}
+          <a class="item-control" data-action="effectChooseSubjects" title="Choose what this effect affects"><i class="fas fa-hand-pointer"></i></a>
+          {{/if}}
           <a class="item-control effect-edit" data-action="effectEdit" title="Edit Effect"><i class="fas fa-edit"></i></a>
           {{#if effect.editable}}
           <a class="item-control effect-delete" data-action="effectDelete" title="Delete Effect"><i class="fas fa-trash"></i></a>

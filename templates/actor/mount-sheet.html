@@ -58,16 +58,7 @@
         <input type="text" name="system.damage.threshold" value="{{system.damage.threshold}}" data-dtype="Number" data-tooltip="Damage Threshold (DT): the number of damage levels the mount can take before it is disabled."/>
       </div>
     </div>
-    <div class="vital vital-speed" title="Feet moved with a single move action (allocated by the rider, or an Independent mount's own).">
-      <label>Speed</label>
-      <div class="vital-speed-content">
-        <input type="text" name="system.speed.value" value="{{system.speed.value}}" data-dtype="Number"/>
-        {{#unless (eq derived.speed system.speed.value)}}
-        <span class="sep">&rarr;</span>
-        <span class="derived" data-tooltip="Effective speed (active effects applied)">{{derived.speed}}</span>
-        {{/unless}}
-      </div>
-    </div>
+    {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs" hint="Feet moved with a single move action (allocated by the rider, or an Independent mount's own), with active effects applied. The gear shows how it is worked out and sets the base speed."}}
     <div class="vital vital-initiative" title="Roll initiative (1d20 + Agility dice). A mount normally acts on the actions its rider allocates to it.">
       <label>Initiative</label>
       <a class="initiative-roll" data-action="initiativeRoll" role="button">

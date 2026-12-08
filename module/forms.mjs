@@ -1,21 +1,30 @@
 /**
  * Alternate Forms (SRD: Alternate Form feat) — implemented as IN-PLACE form swaps on
  * a SINGLE actor / token. A "form" is a stored snapshot of the choices that differ
- * between personae: attribute values, and the feat + action items. Switching forms
- * writes the target form's attributes onto the actor and replaces its feat/action
- * items; the actor, its token, and everything else (inventory, perks/flaws, name,
- * picture) stay the same.
+ * between personae: attribute values, and the feat, action, perk and flaw items
+ * (the feat: "each form is treated as a completely different character for
+ * mechanical purposes — possessing different attributes, feats, perks, flaws").
+ * Switching forms writes the target form's attributes onto the actor and replaces
+ * those items; the actor, its token, and everything else (inventory, name, picture)
+ * stay the same.
  *
  * Storage (all in flags — no schema/template.json change):
- *   flags.openlegend.forms      Array<{ id, name, attributes, items }>
+ *   flags.openlegend.forms      Array<{ id, name, attributes, items, perksFlaws }>
  *   flags.openlegend.activeForm The id of the currently-loaded form.
+ *
+ * `perksFlaws: true` marks a form whose `items` hold its OWN perks and flaws. Forms
+ * saved while perks and flaws were still shared by all forms lack it; they are
+ * given a copy of the actor's (see {@link ensureFormPerksFlaws}).
  *
  * forms[0] is always the permanent "Main Character" (id "main"). Additional entries
  * are alternate forms. Damage TAKEN is carried across a switch (current HP is
- * re-expressed against the new form's max), since max HP is derived from the
- * (swapped) attributes. Per the feat, a switch never drops HP below 1 — the
- * shortfall is banked in flags.openlegend.formHpExcess so the true damage total
- * survives switching back (no HP refund from the floor).
+ * re-expressed against the new form's max). A character's max HP and defenses are
+ * derived from the (swapped) attributes; an NPC's are numbers the GM sets, so each
+ * of an NPC's forms keeps its own (`profile.hpMax` and `profile.defenses`, see
+ * {@link storesFormStats}) and a switch writes the target's onto the actor. Per
+ * the feat, a switch never drops HP below 1 — the shortfall is banked in
+ * flags.openlegend.formHpExcess so the true damage total survives switching back
+ * (no HP refund from the floor).
  */
 
 /** The id of the permanent base form. */
@@ -25,7 +34,10 @@ export const MAIN_FORM_ID = "main";
 export const ALTERNATE_FORM_FEAT = "Alternate Form (I - II)";
 
 /** Item types that belong to a form (swapped on switch). Everything else is shared. */
-export const SWAP_ITEM_TYPES = ["feat", "action"];
+export const SWAP_ITEM_TYPES = ["feat", "action", "perk", "flaw"];
+
+/** The form-owned item types that every form shared until forms got their own. */
+export const PERK_FLAW_TYPES = ["perk", "flaw"];
 
 /** Whether a serialized/live item is the Alternate Form feat (matched by baseName). */
 function isAlternateFormFeat(item) {
@@ -71,22 +83,93 @@ function blankAttributes(actor) {
   return out;
 }
 
+/** The defenses an NPC's forms each keep for themselves (see {@link storesFormStats}). */
+export const FORM_DEFENSES = ["guard", "toughness", "resolve"];
+
 /**
- * Per-form profile fields that are NOT shared between forms: archetype and BASE
- * speed. (Initiative is fully derived from Agility, so it follows the swapped
- * attributes automatically — nothing to store.) Speed is read from SOURCE (the
- * editable base), never the derived/penalized value. `name` is still captured for
- * reference/labels but is NEVER written back to the actor — the actor's name and
- * portrait are shared identity across all forms.
+ * Whether each of this actor's forms keeps its OWN max HP and defenses. True for
+ * NPCs: those are numbers the GM types in (`system.health.max`,
+ * `system.defenses.*.value`), not derived from the attributes, so without per-form
+ * values every form would share them — and the feat makes each form a different
+ * character mechanically. Characters derive both from the swapped attributes and
+ * store nothing.
  * @param {Actor} actor
- * @returns {{name:string, archetype:string, speed:number}}
+ * @returns {boolean}
+ */
+export function storesFormStats(actor) {
+  return actor?.type === "npc";
+}
+
+/** The actor's stored (GM-set, unreduced) max HP — the ACTIVE form's, for an NPC. */
+function storedHpMax(actor) {
+  return Math.max(0, Number(actor?._source?.system?.health?.max ?? actor?.system?.health?.max ?? 0) || 0);
+}
+
+/**
+ * A form's own max HP, or null when it has none: a character's form (derived), or an
+ * NPC form saved before forms kept their own HP that the world migration did not
+ * reach (e.g. one imported from an old export). A form without one leaves the
+ * actor's max HP as it is when switched to, and picks it up from there.
+ * @param {object} form   A form entry from {@link getForms}.
+ * @returns {number|null}
+ */
+export function formHpMax(form) {
+  const raw = form?.profile?.hpMax;
+  if ( (raw === undefined) || (raw === null) || (raw === "") ) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : null;
+}
+
+/** The actor's stored (GM-set) defenses — the ACTIVE form's, for an NPC. */
+function storedDefenses(actor) {
+  const out = {};
+  for ( const key of FORM_DEFENSES ) {
+    out[key] = Number(actor?._source?.system?.defenses?.[key]?.value ?? actor?.system?.defenses?.[key]?.value ?? 0) || 0;
+  }
+  return out;
+}
+
+/**
+ * A form's own defenses ({guard, toughness, resolve}, only those it has), or null
+ * when it has none — for the same reasons as {@link formHpMax}, and with the same
+ * result: a defense the form lacks stays as the actor has it.
+ * @param {object} form   A form entry from {@link getForms}.
+ * @returns {object|null}
+ */
+export function formDefenses(form) {
+  const stored = form?.profile?.defenses;
+  if ( !stored || (typeof stored !== "object") ) return null;
+  const out = {};
+  for ( const key of FORM_DEFENSES ) {
+    const raw = stored[key];
+    if ( (raw === undefined) || (raw === null) || (raw === "") || !Number.isFinite(Number(raw)) ) continue;
+    out[key] = Number(raw);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * Per-form profile fields that are NOT shared between forms: archetype, BASE speed
+ * and — for actors whose stats are set by hand ({@link storesFormStats}) — max HP
+ * and defenses. (Initiative is fully derived from Agility, so it follows the
+ * swapped attributes automatically — nothing to store.) All of them are read from
+ * SOURCE (the editable base), never the derived/penalized value. `name` is still
+ * captured for reference/labels but is NEVER written back to the actor — the
+ * actor's name and portrait are shared identity across all forms.
+ * @param {Actor} actor
+ * @returns {{name:string, archetype:string, speed:number, hpMax?:number, defenses?:object}}
  */
 function currentProfile(actor) {
-  return {
+  const profile = {
     name: actor.name,
     archetype: actor._source?.system?.archetype ?? actor.system?.archetype ?? "",
     speed: Number(actor._source?.system?.speed?.value ?? actor.system?.speed?.value ?? 0)
   };
+  if ( storesFormStats(actor) ) {
+    profile.hpMax = storedHpMax(actor);
+    profile.defenses = storedDefenses(actor);
+  }
+  return profile;
 }
 
 /** Plain {key: {value}} snapshot of the actor's current attribute values. */
@@ -99,8 +182,8 @@ function currentAttributes(actor) {
 }
 
 /**
- * Serialized data for the actor's current form-owned items (feats + actions),
- * KEEPING each item's _id so re-entering a form restores its items with the same
+ * Serialized data for the actor's current form-owned items (feats, actions, perks
+ * and flaws), KEEPING each item's _id so re-entering a form restores its items with the same
  * ids (recreated via {keepId: true}). Stable ids mean external references — hotbar
  * macros, weapon→action links — survive form switches.
  */
@@ -146,7 +229,8 @@ export function getForms(actor) {
     tokenImg: actor.prototypeToken?.texture?.src ?? actor.img,
     profile: currentProfile(actor),         // per-form name/archetype/speed
     attributes: currentAttributes(actor),
-    items: currentFormItems(actor)
+    items: currentFormItems(actor),
+    perksFlaws: true                        // its items are the actor's own
   }];
 }
 
@@ -184,9 +268,62 @@ function captureInto(forms, actor, activeId) {
     tokenImg: forms[idx].tokenImg ?? actor.img,
     profile: currentProfile(actor),         // name / archetype / base speed
     attributes: currentAttributes(actor),
-    items: currentFormItems(actor)
+    items: currentFormItems(actor),
+    perksFlaws: true                        // the live perks & flaws ARE this form's
   };
   return forms;
+}
+
+/**
+ * Give the forms saved while perks and flaws were shared by every form their own
+ * copy of them, so no form loses what it had. Pure: returns the new forms array and
+ * how many items were copied, or null when every form already has its own.
+ *
+ * The ACTIVE form needs no copy — the live perks and flaws are its own, captured
+ * the next time it is saved. Copies get fresh ids: a stored item is told apart from
+ * a live one by its id, so two forms must never hold the same one.
+ * @param {Array}    forms      An actor's `flags.openlegend.forms`.
+ * @param {string}   activeId   The id of the active form.
+ * @param {object[]} liveItems  The actor's perk and flaw items, serialized.
+ * @param {Function} newId      () → a fresh item id.
+ * @returns {{forms: Array, copied: number}|null}
+ */
+export function withOwnPerksFlaws(forms, activeId, liveItems, newId) {
+  if ( !Array.isArray(forms) || !forms.length ) return null;
+  if ( forms.every(f => !f || (typeof f !== "object") || f.perksFlaws) ) return null;
+  let copied = 0;
+  const next = forms.map(form => {
+    if ( !form || (typeof form !== "object") || form.perksFlaws ) return form;
+    const items = [...(form.items ?? [])];
+    if ( (form.id !== activeId) && !items.some(i => PERK_FLAW_TYPES.includes(i?.type)) ) {
+      for ( const item of (liveItems ?? []) ) {
+        items.push({ ...JSON.parse(JSON.stringify(item)), _id: newId() });
+        copied++;
+      }
+    }
+    return { ...form, items, perksFlaws: true };
+  });
+  return { forms: next, copied };
+}
+
+/**
+ * Make sure every form of the actor has its own perks and flaws (see
+ * {@link withOwnPerksFlaws}), writing the forms when one did not. Runs before
+ * anything that shows or loads another form: the world migration reaches most
+ * actors, this covers the rest (an import from an old export, a compendium the
+ * migration could not open).
+ * @param {Actor} actor
+ * @returns {Promise<{copied: number}|null>}  Null when nothing was written.
+ */
+export async function ensureFormPerksFlaws(actor) {
+  const stored = actor?.flags?.openlegend?.forms;
+  if ( !Array.isArray(stored) || !stored.length ) return null;
+  if ( !game.user?.isGM && !actor.isOwner ) return null;
+  const live = actor.items.filter(i => PERK_FLAW_TYPES.includes(i.type)).map(i => i.toObject());
+  const result = withOwnPerksFlaws(stored, activeFormId(actor), live, () => foundry.utils.randomID());
+  if ( !result ) return null;
+  await actor.update({ "flags.openlegend.forms": result.forms });
+  return { copied: result.copied };
 }
 
 /**
@@ -204,6 +341,10 @@ export async function switchToForm(actor, targetId) {
   const activeId = activeFormId(actor);
   if ( targetId === activeId ) return false;
 
+  // A form saved before forms had their own perks and flaws gets its copy now —
+  // before the live ones leave with the current form.
+  await ensureFormPerksFlaws(actor);
+
   let forms = getForms(actor);
   const target = forms.find(f => f.id === targetId);
   if ( !target ) {
@@ -217,7 +358,8 @@ export async function switchToForm(actor, targetId) {
   // 2) Damage carried to the target, computed before mutation.
   const { damage, lethal } = damageStateOf(actor);
 
-  // 3) Replace the form-owned items: delete current feat/action items, recreate target's.
+  // 3) Replace the form-owned items (feats, actions, perks, flaws): delete the
+  //    current ones, recreate the target's.
   const removeIds = actor.items.filter(i => SWAP_ITEM_TYPES.includes(i.type)).map(i => i.id);
   if ( removeIds.length ) await actor.deleteEmbeddedDocuments("Item", removeIds);
   const addItems = foundry.utils.deepClone(target.items ?? []);
@@ -239,6 +381,16 @@ export async function switchToForm(actor, targetId) {
   const profileUpdate = {};
   if ( profile.archetype !== undefined ) profileUpdate["system.archetype"] = profile.archetype;
   if ( profile.speed !== undefined ) profileUpdate["system.speed.value"] = Number(profile.speed) || 0;
+  // An NPC's max HP and defenses are set by hand, so the target form brings its
+  // own. (One the form lacks stays as the actor has it, and is captured with the
+  // form next time.)
+  if ( storesFormStats(actor) ) {
+    const targetHpMax = formHpMax(target);
+    if ( targetHpMax !== null ) profileUpdate["system.health.max"] = targetHpMax;
+    for ( const [key, value] of Object.entries(formDefenses(target) ?? {}) ) {
+      profileUpdate[`system.defenses.${key}.value`] = value;
+    }
+  }
   await actor.update({
     ...attrUpdate,
     ...profileUpdate,
@@ -246,8 +398,9 @@ export async function switchToForm(actor, targetId) {
     "flags.openlegend.activeForm": targetId
   });
 
-  // 5) Carry damage onto the new (now-derived) max. Health max is derived in
-  //    prepareDerivedData from the attributes we just wrote, so read it back here.
+  // 5) Carry damage onto the new max. Health max is worked out in prepareDerivedData
+  //    from what we just wrote (the attributes, or an NPC form's own max HP), so
+  //    read it back here.
   //    Per the feat, a switch that would drop HP below 1 sets it to 1 instead — but
   //    the damage hidden by that floor is remembered (formHpExcess), so switching
   //    back doesn't refund it: true damage = (max − value) + excess, and the excess
@@ -269,7 +422,8 @@ export async function switchToForm(actor, targetId) {
 }
 
 /**
- * Add a new, EMPTY alternate form (blank attributes, no feats/actions) and switch to
+ * Add a new, EMPTY alternate form (blank attributes, no feats, actions, perks or
+ * flaws) and switch to
  * it. The current form is captured first so nothing is lost. When `formName` is given
  * (e.g. from the Alternate Form feat's "Form name" choice), it becomes both the tab
  * label AND the form's character name; otherwise an auto label is used.
@@ -288,14 +442,21 @@ export async function addForm(actor, { formName = "", switch: doSwitch = true, f
   const n = forms.filter(f => f.id !== MAIN_FORM_ID).length + 1;
   const id = foundry.utils.randomID?.() ?? `form-${n}`;
   const label = String(formName || "").trim() || `Alternate Form ${n}`;
+  // Empty form: its name = the given form name (or "<actor> (label)"), no archetype,
+  // default speed. An NPC's new form starts with the max HP and defenses the NPC has
+  // now, for the GM to change on the form's own tab.
+  const profile = { name: label || `${actor.name} (Alternate Form ${n})`, archetype: "", speed: 30 };
+  if ( storesFormStats(actor) ) {
+    profile.hpMax = storedHpMax(actor);
+    profile.defenses = storedDefenses(actor);
+  }
   forms.push({
     id, name: label, tier: 1, featId,
     img: actor.img,
     tokenImg: actor.prototypeToken?.texture?.src ?? actor.img,
-    // Empty form: its name = the given form name (or "<actor> (label)"), no archetype,
-    // default speed.
-    profile: { name: label || `${actor.name} (Alternate Form ${n})`, archetype: "", speed: 30 },
-    attributes: blankAttributes(actor), items: []
+    profile,
+    attributes: blankAttributes(actor), items: [],
+    perksFlaws: true                        // a different character: no perks or flaws yet
   });
 
   await writeForms(actor, forms, activeFormId(actor));
@@ -607,8 +768,8 @@ export async function removeItemFromForm(actor, formId, itemId) {
 /**
  * Build an EPHEMERAL, fully-prepared Actor showing what the actor WOULD look like
  * in the given form, WITHOUT touching the real actor. The form's attributes,
- * profile (archetype / base speed) and feat/action items are laid over a clone;
- * shared data (inventory, perks/flaws, name, portrait) comes through unchanged.
+ * profile (archetype / base speed) and its feat, action, perk and flaw items are
+ * laid over a clone; shared data (inventory, name, portrait) comes through unchanged.
  * The clone belongs to no collection — it cannot be updated and is never the
  * document combat resolution reads, so viewing a form this way has ZERO effect
  * on defenses, rolls, or anything else. The sheet renders from it while a form
@@ -620,8 +781,11 @@ export async function removeItemFromForm(actor, formId, itemId) {
  */
 export function previewActorForForm(actor, form) {
   if ( !form ) return null;
+  // A form not yet given its own perks and flaws (see ensureFormPerksFlaws, which
+  // needs write access) shows the actor's, which is what it will be given.
+  const shared = form.perksFlaws ? [] : PERK_FLAW_TYPES;
   const items = actor.items
-    .filter(i => !SWAP_ITEM_TYPES.includes(i.type))
+    .filter(i => !SWAP_ITEM_TYPES.includes(i.type) || shared.includes(i.type))
     .map(i => i.toObject())
     .concat(foundry.utils.deepClone(form.items ?? []));
   const updates = { items };
@@ -631,6 +795,13 @@ export function previewActorForForm(actor, form) {
   const profile = form.profile ?? {};
   if ( profile.archetype !== undefined ) updates["system.archetype"] = profile.archetype;
   if ( profile.speed !== undefined ) updates["system.speed.value"] = Number(profile.speed) || 0;
+  if ( storesFormStats(actor) ) {            // an NPC form's own max HP and defenses
+    const hpMax = formHpMax(form);
+    if ( hpMax !== null ) updates["system.health.max"] = hpMax;
+    for ( const [key, value] of Object.entries(formDefenses(form) ?? {}) ) {
+      updates[`system.defenses.${key}.value`] = value;
+    }
+  }
   const clone = actor.clone(updates, { keepId: true });
 
   // Show the HP this form would have after a real transform: the same

@@ -15,7 +15,8 @@ import { processAuras, refreshAuraDrawings, clearAuraRoundTracking, removeAuraGr
 import { TEMPLATE_AUTOTARGET_SETTING } from "./module/canvas/template-target.mjs";
 import { previewAreaTemplate, registerAreaRegionQuery, registerOLConeControl, registerConeKeybinding } from "./module/canvas/template-preview.mjs";
 import * as Companion from "./module/companion.mjs";
-import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld } from "./module/migration.mjs";
+import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld, migrateEffectPrompts, migrateFormHitPoints, migrateFormDefenseValues, migrateFormPerksFlaws } from "./module/migration.mjs";
+import { registerEffectPromptHooks } from "./module/dialogs/effect-prompts.mjs";
 import { OpenLegendPrerequisiteReview } from "./module/apps/prerequisite-review.mjs";
 import { generateNpc, npcGeneratorDialog, addNpcGeneratorButton } from "./module/apps/npc-generator.mjs";
 import { registerSummonSettings, ensureSummonFolders, fileNewMinion, wireSummonHandles, userSummonFolder, OpenLegendSummonFolderConfig } from "./module/summons.mjs";
@@ -503,6 +504,12 @@ Hooks.on("deleteToken", () => { processAuras(); });
 // Add an "OL Cone" button to the Regions scene-control toolbar: one click prompts
 // for a length and places the Open Legend grid-square stepped cone.
 Hooks.on("getSceneControlButtons", registerOLConeControl);
+
+// An effect on a character left with a subject for the user to pick ("Ask the
+// user…" change rows): ask whoever made the change — when the effect is created
+// outside the apply paths (which ask first), when its level rises to a row
+// offering a different choice, or when its rows are edited.
+registerEffectPromptHooks();
 
 // An aura effect created/removed (sustain dropped) changes who radiates; redraw the
 // ring and re-sweep so granted boons are added/cleaned up.
@@ -1144,12 +1151,21 @@ Hooks.once("ready", async () => {
  * Bring world data saved by an older version up to date (see
  * module/migration.mjs), e.g. owned copies of feats whose prerequisites were
  * corrected in the compendium. Also exposed as game.openlegend.migrateWorld()
- * for a manual re-run. Feats the update cannot safely convert are listed for
- * the GM (game.openlegend.reviewPrerequisites() reopens that list).
+ * (feat prerequisites), game.openlegend.migrateEffectPrompts() (effects whose
+ * subject the user picks), game.openlegend.migrateFormHitPoints() and
+ * .migrateFormDefenseValues() (a max HP and defenses for each form of an NPC),
+ * and .migrateFormPerksFlaws() (each alternate form's own perks and flaws) for
+ * a manual re-run. Feats the update cannot safely
+ * convert are listed for the GM (game.openlegend.reviewPrerequisites() reopens
+ * that list).
  */
 Hooks.once("ready", async () => {
   game.openlegend ??= {};
   game.openlegend.migrateWorld = migrateWorld;
+  game.openlegend.migrateEffectPrompts = migrateEffectPrompts;
+  game.openlegend.migrateFormHitPoints = migrateFormHitPoints;
+  game.openlegend.migrateFormDefenseValues = migrateFormDefenseValues;
+  game.openlegend.migrateFormPerksFlaws = migrateFormPerksFlaws;
   game.openlegend.reviewPrerequisites = () => new OpenLegendPrerequisiteReview().render({ force: true });
   try {
     await migrateWorldIfNeeded(OPENLEGEND.SYSTEM_ID, {

@@ -1,3 +1,5 @@
+import { promptTokensAt } from "../helpers/effect-prompts.mjs";
+
 /**
  * Open Legend Active Effect: every effect can be a power-level-scaled
  * condition.
@@ -14,6 +16,11 @@
  * @ level 6", "disadvantage 3 @ level 8". At PL 6 only the second row applies;
  * stepping the effect's power level up or down (Effects tab) re-applies the
  * matching row. Below level 3 the condition is purely descriptive.
+ *
+ * A row's subject can also be left for the user to pick when the effect is put
+ * on a character (see EFFECTS.PROMPT_SUBJECT_KEY and helpers/effect-prompts.mjs):
+ * the row stores a placeholder key plus the set to pick from, and the pick is
+ * kept in flags.openlegend.changeChoices. Until picked, the row does nothing.
  */
 export class OpenLegendActiveEffect extends ActiveEffect {
 
@@ -22,15 +29,34 @@ export class OpenLegendActiveEffect extends ActiveEffect {
    * parallel flag arrays, so both survive the deepClone the Actor's
    * change-application loop makes and are visible to {@link
    * OpenLegendActiveEffect.applyChange}.
+   *
+   * A row whose subject the user picks gets `prompt` ({tokens, options, choice})
+   * and, once picked, the chosen subject as its key together with the phase that
+   * subject needs — so the rest of the system only ever sees a normal subject.
+   * Both are worked out from the stored row each time, because this can run more
+   * than once on the same prepared data.
    * @override
    */
   prepareDerivedData() {
     super.prepareDerivedData();
-    const levels = this.flags?.openlegend?.changeLevels;
-    const modes = this.flags?.openlegend?.changeModes;
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const fl = this.flags?.openlegend ?? {};
+    const levels = fl.changeLevels;
+    const modes = fl.changeModes;
+    const stored = this._source?.system?.changes ?? [];
     (this.system?.changes ?? []).forEach((change, i) => {
       if ( Array.isArray(levels) ) change.level = Math.max(0, Math.floor(Number(levels[i]) || 0));
       if ( Array.isArray(modes) ) change.modifierType = (modes[i] === "advdis") ? "advdis" : "flat";
+
+      const raw = stored[i];
+      if ( !raw || !cfg.isPromptKey?.(raw.key) ) return;
+      const tokens = promptTokensAt(fl, raw.key, i);
+      const options = cfg.expandPromptTokens(tokens);
+      const picked = String(fl.changeChoices?.[i] ?? "");
+      const choice = options.includes(picked) ? picked : "";
+      change.prompt = { tokens, options, choice };
+      change.key = choice || cfg.PROMPT_SUBJECT_KEY;
+      change.phase = choice ? cfg.changePhaseFor(choice, change.modifierType === "advdis") : raw.phase;
     });
   }
 
@@ -50,9 +76,10 @@ export class OpenLegendActiveEffect extends ActiveEffect {
    * @returns {{key: string, signed: boolean}|null}
    */
   static resolveTarget(change) {
-    // Unresolved drop-time placeholder (e.g. Bolster before an attribute is
-    // chosen): a no-op until the apply path rewrites it to attr.<chosen>.
-    if ( change.key === "attr.__prompt__" ) return null;
+    // A subject the user has not picked yet (e.g. Bolster before an attribute is
+    // chosen): a no-op. Once picked, prepareDerivedData has already swapped the
+    // placeholder for the chosen subject.
+    if ( CONFIG.OPENLEGEND?.isPromptKey?.(change.key) ) return null;
     const subjects = CONFIG.OPENLEGEND?.effectSubjects ?? {};
     const subject = subjects[change.key];
     if ( !subject ) return { key: change.key, signed: false }; // off-catalog: apply as-authored
