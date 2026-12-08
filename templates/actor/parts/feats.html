@@ -62,7 +62,7 @@
             <span class="feat-tier-now">—</span>
             {{/if}}
           </span>
-          <span class="feat-col-cost">{{feat.cost}}</span>
+          <span class="feat-col-cost">{{feat.cost}}{{#if feat.companion.granted}}<span class="feat-cost-granted" data-tooltip="Plus {{feat.companion.granted}} feat point(s) granted to {{feat.companion.name}} (Tier 3), spent from this actor's own.">+{{feat.companion.granted}}</span>{{/if}}</span>
           <span class="inv-col-controls item-controls">
             <a class="item-control item-edit" data-action="itemEdit" title="Edit Feat"><i class="fas fa-edit"></i></a>
             <a class="item-control item-delete" data-action="itemDelete" title="Remove Feat"><i class="fas fa-trash"></i></a>
@@ -75,6 +75,14 @@
           {{#if feat.choice}}
           <div class="inv-detail-stats">
             <span><strong>{{feat.choiceLabel}}:</strong> {{feat.choice}}</span>
+          </div>
+          {{/if}}
+          {{#if feat.companion}}
+          <div class="inv-detail-stats feat-companion">
+            <span><strong>Companion:</strong> <a class="feat-companion-link" data-action="viewCompanion" data-companion-uuid="{{feat.companion.uuid}}" data-tooltip="Open {{feat.companion.name}}'s sheet"><i class="fas fa-paw"></i> {{feat.companion.name}}</a> (Tier {{feat.companion.tier}})</span>
+            {{#if feat.companion.granted}}
+            <span><strong>Feat points granted:</strong> {{feat.companion.granted}}</span>
+            {{/if}}
           </div>
           {{/if}}
           <div class="inv-detail-stats">
@@ -97,7 +105,7 @@
         </div>
       </details>
       {{else}}
-      <div class="inv-empty">No feats. Use the picker above, or drag a feat here from the Feats compendium.</div>
+      <div class="inv-empty">No feats. Use the picker above, or drag a feat here from the Feats compendium.{{#if companions}} Drag a companion onto the sheet to gain its Companion feat.{{/if}}</div>
       {{/each}}
     </div>
   </div>

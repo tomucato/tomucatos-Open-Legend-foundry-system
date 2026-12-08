@@ -28,6 +28,14 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
    */
   static ACTIONS_LAYOUT_SETTING = "actionsLayout";
 
+  /**
+   * Client setting: whether the bar under the form tabs (an alternate form's
+   * tier, the token image, "Apply to token" and the token settings gear) is
+   * folded away. Flipped by the chevron that ends the tab row; registered in
+   * openlegend.mjs, which has every open sheet follow it (syncFormBar).
+   */
+  static FORM_BAR_HIDDEN_SETTING = "formBarHidden";
+
   /** @override */
   static DEFAULT_OPTIONS = {
     classes: ["openlegend", "sheet", "actor"],
@@ -85,6 +93,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       formEditPortrait: OpenLegendActorSheet.#onFormEditPortrait,
       formApplyToken: OpenLegendActorSheet.#onFormApplyToken,
       formTokenConfig: OpenLegendActorSheet.#onFormTokenConfig,
+      formBarToggle: OpenLegendActorSheet.#onFormBarToggle,
       viewCompanion: OpenLegendActorSheet.#onViewCompanion,
       actionMenuToggle: OpenLegendActorSheet.#onActionMenuToggle,
       configureOpenLegend: OpenLegendActorSheet.#onConfigureOpenLegend,
@@ -251,8 +260,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   /**
    * Step a feat's purchased tier inside the PREVIEWED form's stored snapshot
    * (the preview counterpart of #onFeatRaise/#onFeatLower). Dropping below tier
-   * 1 removes the feat via #deleteStoredFormItem (which runs the full linked-
-   * resource cleanup for Alternate Form / Companion feats). The Alternate Form
+   * 1 removes the feat via #deleteStoredFormItem (which runs the linked-resource
+   * handling for Alternate Form / Companion feats). The Alternate Form
    * feat's tier is owned by Forms.setFormTier (which mirrors it onto every
    * serialized copy + the live item); a Companion feat also syncs its linked
    * companion actor's tier.
@@ -284,9 +293,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
   /**
    * Delete an item from the PREVIEWED form's stored snapshot. The Alternate Form
-   * and Companion feats run their full linked-resource cleanup (same warn +
-   * delete-linked-form/companion flow as the live handlers, against serialized
-   * data): the linked form / companion is removed and the feat is scrubbed from
+   * and Companion feats handle their linked resource the way the live handlers do,
+   * against serialized data: the linked form is deleted after a warning, the linked
+   * companion is deleted or kept as the user chooses, and the feat is scrubbed from
    * every snapshot so a later switch can't resurrect it.
    * @param {string} itemId
    */
@@ -314,22 +323,16 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       return;
     }
 
+    // A Companion feat with a companion linked asks what becomes of it (deleted too,
+    // or kept and unlinked); one linked to none is removed like any other item below.
     if ( (item.type === "feat") && (base === Companion.COMPANION_FEAT) ) {
       const uuid = item.flags?.openlegend?.companionUuid;
       const comp = uuid ? fromUuidSync(uuid) : null;
-      const name = comp?.name ?? "its linked companion";
-      const ok = await DialogV2.confirm({
-        window: { title: "Remove Companion" },
-        content: `<p>Removing this <strong>Companion</strong> feat will delete the companion <strong>${name}</strong> — its sheet, attributes, feats, and token.</p>
-          <p>Your other companions and feats are unaffected. This cannot be undone.</p>
-          <p>Remove the feat and delete <strong>${name}</strong>?</p>`,
-        rejectClose: false, modal: true
-      }).catch(() => false);
-      if ( !ok ) return;
-      if ( comp && game.user?.isGM ) await comp.delete();
-      else if ( comp ) ui.notifications?.warn(`Ask the GM to delete the companion "${name}".`);
-      await Forms.removeItemFromStoredForms(actor, itemId);
-      return;
+      if ( comp ) {
+        if ( !(await Companion.settleCompanionOnFeatRemoval(actor, comp)) ) return;
+        await Forms.removeItemFromStoredForms(actor, itemId);
+        return;
+      }
     }
 
     await Forms.removeItemFromForm(actor, this.#previewFormId, itemId);
@@ -1488,6 +1491,15 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           ? await TextEditor.enrichHTML(t.effect, { relativeTo: feat, secrets: this.actor.isOwner })
           : ""
       })))).filter(t => t.effect);
+
+      // A Companion feat stands for a companion actor: name it on the row, with
+      // the feat points granted to it (Tier 3) — spent by this actor on top of
+      // the feat's own cost.
+      const linked = Companion.isCompanionFeat(feat) ? Companion.companionForFeat(this.actor, feat) : null;
+      const companion = linked
+        ? { uuid: linked.uuid, name: linked.name, tier: Companion.companionTier(linked),
+            granted: Companion.grantedFeatPoints(linked) }
+        : null;
       rows.push({
         id: feat.id,
         name: feat.name,
@@ -1500,6 +1512,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         isToggle: isBattleTrance,
         toggleOn: isBattleTrance && !!feat.flags?.openlegend?.battleTranceActive,
         cost,
+        companion,
         canRaise,
         canLower: tier > 1,
         nextCost,
@@ -1634,8 +1647,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
    * Companion context. On a COMPANION actor: expose its tier (+ a tier selector) and
    * override the attribute/feat budgets with the tier-derived allowance (20+4/lvl or
    * 30+6/lvl attributes by tier; 0/3/3 feat points by tier, plus any parent-granted
-   * points at Tier 3). On a PARENT character: expose its linked companions for the
-   * "View Companion" button.
+   * points at Tier 3). On a PARENT (character, NPC, boss or mount): expose its linked
+   * companions for the "View Companion" button.
    * @param {object} context
    * @private
    */
@@ -1675,8 +1688,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       return;
     }
 
-    // Parent character: list linked companions (one per Companion feat) for the button.
-    if ( this.actor.type === "character" ) {
+    // Parent: list linked companions (one per Companion feat) for the button.
+    if ( Companion.COMPANION_PARENT_TYPES.includes(this.actor.type) ) {
       const list = [];
       for ( const feat of Companion.companionFeats(this.actor) ) {
         const comp = Companion.companionForFeat(this.actor, feat);
@@ -1721,7 +1734,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     ].join("");
 
     const type = this.actor.type;
-    // Minions and mounts only resist; every other sheet gets the full set.
+    // Minions and mounts only resist (a mount also opens its companions); every
+    // other sheet gets the full set.
     const full = !["minion", "mount"].includes(type);
     // A character's own sheet speaks to its player; NPC-family sheets don't.
     const own = (type === "character") || (type === "companion");
@@ -1825,20 +1839,22 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
             { state: ready ? "Ready" : "Needs an active Battle Trance", drag: true })
         });
       }
-      if ( context.companions?.show ) {
-        for ( const comp of context.companions.list ) {
-          items.push({
-            key: "companion",
-            action: "viewCompanion",
-            icon: "fa-paw",
-            label: `Companion: ${comp.name}`,
-            tileLabel: "Companion",
-            tileText: comp.name,
-            cssClass: "companion-view",
-            dataset: { "companion-uuid": comp.uuid },
-            tooltip: tip(`Companion: ${comp.name}`, `Open ${comp.name}'s sheet.`)
-          });
-        }
+    }
+
+    // One per linked companion — on every sheet that can have one, mounts included.
+    if ( context.companions?.show ) {
+      for ( const comp of context.companions.list ) {
+        items.push({
+          key: "companion",
+          action: "viewCompanion",
+          icon: "fa-paw",
+          label: `Companion: ${comp.name}`,
+          tileLabel: "Companion",
+          tileText: comp.name,
+          cssClass: "companion-view",
+          dataset: { "companion-uuid": comp.uuid },
+          tooltip: tip(`Companion: ${comp.name}`, `Open ${comp.name}'s sheet.`)
+        });
       }
     }
 
@@ -1907,6 +1923,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         this.#vitalsOpen[panel.dataset.vitals] = panel.open;
       });
     }
+    // The bar under the form tabs is shown or folded away as this client last
+    // left it (viewers can fold it too, so also before the editable guard).
+    this.syncFormBar();
     // Floating action menu: a press anywhere else on the sheet closes it. The
     // sheet's outer element outlives re-renders, so the previous render's
     // listener is aborted first (also bound before the editable guard: viewers
@@ -2322,8 +2341,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
     // Companion feat: the "Companion name" choice creates a linked companion Actor at
     // level = this character's level and tier = the feat's tier (1 on add), tied 1:1.
-    // Raising/lowering the feat tier syncs the companion; removing it removes the
-    // companion (see #onFeatRaise/#onFeatLower/#removeCompanionFeat). Companions can
+    // Raising/lowering the feat tier syncs the companion; removing it asks whether the
+    // companion goes too (see #onFeatRaise/#onFeatLower/#removeCompanionFeat). Companions can
     // only be created on a regular character (not on another companion).
     if ( (base === Companion.COMPANION_FEAT) && created && (this.actor.type === "character") ) {
       const name = String(created.system?.choice?.value ?? "").trim();
@@ -3178,20 +3197,39 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   }
 
   /**
-   * Actor dropped on the sheet. On a MOUNT, dropping an actor onto a pilot seat
-   * (.mount-pilot-slot) links that actor as the seat's pilot — shown as an
-   * image + name tile, and offered by the action sheet's Pilot select (Targeted
-   * Weapons reads the chosen pilot's live Agility at roll time). An actor already
-   * seated elsewhere moves to the new seat. Anything else defers to the default.
+   * Actor dropped on the sheet.
+   *
+   * - On a MOUNT, dropping an actor onto a pilot seat (.mount-pilot-slot) links
+   *   that actor as the seat's pilot — shown as an image + name tile, and offered
+   *   by the action sheet's Pilot select (Targeted Weapons reads the chosen
+   *   pilot's live Agility at roll time). An actor already seated elsewhere moves
+   *   to the new seat.
+   * - A COMPANION dropped anywhere else on a character / NPC / boss / mount sheet
+   *   becomes that actor's companion: the actor gains a Companion feat at the
+   *   companion's own tier, linked to it (see Companion.adoptCompanion). While a
+   *   form is previewed the feat goes into that form, as a picked feat would.
+   * - Anything else defers to the default.
    * @param {DragEvent} event
    * @param {Actor} actor  The resolved dropped Actor document.
    * @override
    */
   async _onDropActor(event, actor) {
-    if ( this.isFormPreview ) return null;   // pilot seats are mount-only; never during a form preview
-    const slotEl = (this.actor.type === "mount")
+    // Pilot seats are mount-only, and never part of a form preview.
+    const slotEl = (!this.isFormPreview && (this.actor.type === "mount"))
       ? event.target?.closest?.(".mount-pilot-slot")
       : null;
+    if ( !slotEl && (actor?.type === "companion")
+      && Companion.COMPANION_PARENT_TYPES.includes(this.document.type) ) {
+      if ( !this.document.isOwner ) return null;
+      const feat = await Companion.adoptCompanion(this.document, actor, {
+        formId: this.isFormPreview ? this.#previewFormId : null
+      });
+      // The feat row and the Companion button read the link's far end (the
+      // companion's name, tier and granted feat points), written last.
+      this.render(false);
+      return feat;
+    }
+    if ( this.isFormPreview ) return null;
     if ( !slotEl || !actor ) return super._onDropActor?.(event, actor);
     if ( !this.actor.isOwner ) return null;
     if ( actor.uuid === this.actor.uuid ) {
@@ -3308,7 +3346,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const next = Number(feat.system?.purchasedTier ?? 1) - 1;
     if ( next < 1 ) {
       // Lowering below tier 1 removes the feat. The Alternate Form / Companion feats are
-      // fully handled (warn + delete their linked form/companion + delete the feat).
+      // fully handled (their linked form is deleted after a warning, their linked
+      // companion deleted or kept as the user chooses, then the feat is deleted).
       if ( await this.#removeAlternateFormFeat(feat) ) return;
       if ( await this.#removeCompanionFeat(feat) ) return;
       await this.actor.deleteEmbeddedDocuments("Item", [id]);
@@ -3360,9 +3399,12 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   }
 
   /**
-   * Fully handle removal of a Companion feat: warn that its linked companion will be
-   * deleted, and on confirm delete the companion actor + the feat. Returns true when
-   * HANDLED (caller must not delete the feat), false for a non-Companion feat.
+   * Fully handle removal of a Companion feat that has a companion linked: ask whether
+   * the companion is deleted too or kept as it is (unlinked, so it can be dropped on a
+   * sheet again — see Companion.settleCompanionOnFeatRemoval), then delete the feat.
+   * Returns true when HANDLED (caller must not delete the feat — the user may have
+   * cancelled); false for a non-Companion feat, or one linked to no companion, which
+   * the caller deletes like any other feat.
    * @param {Item} feat
    * @returns {Promise<boolean>}
    * @private
@@ -3370,20 +3412,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   async #removeCompanionFeat(feat) {
     if ( !Companion.isCompanionFeat(feat) ) return false;
     const comp = Companion.companionForFeat(this.actor, feat);
-    const name = comp?.name ?? "its linked companion";
-
-    const ok = await foundry.applications.api.DialogV2.confirm({
-      window: { title: "Remove Companion" },
-      content: `<p>Removing this <strong>Companion</strong> feat will delete the companion <strong>${name}</strong> — its sheet, attributes, feats, and token.</p>
-        <p>Your other companions and feats are unaffected. This cannot be undone.</p>
-        <p>Remove the feat and delete <strong>${name}</strong>?</p>`,
-      rejectClose: false, modal: true
-    }).catch(() => false);
-
-    if ( !ok ) return true;                          // cancelled — handled (do not delete)
+    if ( !comp ) return false;
     const featId = feat.id;
-    if ( comp && game.user?.isGM ) await comp.delete();
-    else if ( comp ) ui.notifications?.warn(`Ask the GM to delete the companion "${name}".`);
+    if ( !(await Companion.settleCompanionOnFeatRemoval(this.document, comp)) ) return true;   // cancelled
     if ( this.actor.items.get(featId) ) await this.actor.deleteEmbeddedDocuments("Item", [featId]);
     return true;                                     // handled
   }
@@ -3588,6 +3619,43 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     if ( !this.isEditable ) return;
     const actor = this.document;
     await openFormTokenConfig(actor, this.#previewFormId ?? Forms.activeFormId(actor));
+  }
+
+  /**
+   * The chevron that ends the form tabs: fold the bar under them (form tier,
+   * token image, "Apply to token", token settings) away, or bring it back. The
+   * choice is this client's and is kept between sessions; the setting's
+   * onChange moves every open sheet (syncFormBar), this one included.
+   * @this {OpenLegendActorSheet}
+   * @param {PointerEvent} event
+   */
+  static async #onFormBarToggle(event) {
+    event.preventDefault();
+    const systemId = CONFIG.OPENLEGEND.SYSTEM_ID;
+    const key = OpenLegendActorSheet.FORM_BAR_HIDDEN_SETTING;
+    await game.settings.set(systemId, key, !game.settings.get(systemId, key));
+  }
+
+  /**
+   * Show the bar under the form tabs, or fold it away, as the client setting
+   * says, and word the chevron to match. Done on the rendered sheet (after each
+   * render, and when the setting changes) rather than in the template, so
+   * folding the bar never waits on a re-render. Nothing to do on a sheet
+   * without form tabs.
+   */
+  syncFormBar() {
+    const tabs = this.element?.querySelector(".ol-form-tabs");
+    if ( !tabs ) return;
+    const hidden = !!game.settings.get(CONFIG.OPENLEGEND.SYSTEM_ID, OpenLegendActorSheet.FORM_BAR_HIDDEN_SETTING);
+    tabs.classList.toggle("is-bar-hidden", hidden);
+    const toggle = tabs.querySelector(".ol-form-bar-toggle");
+    if ( !toggle ) return;
+    const label = hidden
+      ? "Show this form's token image, \"Apply to token\" and token settings"
+      : "Hide the bar below (token image, \"Apply to token\" and token settings)";
+    toggle.setAttribute("aria-expanded", String(!hidden));
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
   }
 
   /**
@@ -4474,8 +4542,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       if ( this.document.items.get(id) ) return this.document.deleteEmbeddedDocuments("Item", [id]);
       return this.#deleteStoredFormItem(id);
     }
-    // Removing an Alternate Form / Companion feat warns + deletes its linked form /
-    // companion and the feat itself (handled); for everything else, delete normally.
+    // Removing an Alternate Form feat warns + deletes its linked form; removing a
+    // Companion feat asks whether its companion is deleted too or kept. Both delete
+    // the feat themselves (handled); everything else is deleted normally.
     const item = this.actor.items.get(id);
     if ( await this.#removeAlternateFormFeat(item) ) return;
     if ( await this.#removeCompanionFeat(item) ) return;

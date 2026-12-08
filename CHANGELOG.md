@@ -15,7 +15,21 @@ All notable changes to this system are documented in this file.
   - The token takes a form's settings when the character transforms into it, together with the form's token image and name, and from "Apply to token". Saving the settings of the form the character is in changes the token at once.
   - Until settings are saved for a form, all of a character's forms keep the look its token has now; the first save gives each form that look as its own, so transforming back restores it.
 
+- Alternate Form: the bar under the form tabs (Form Tier, token image, "Apply to token" and the token settings gear) can be hidden. An arrow at the end of the tab row folds the bar away and brings it back.
+  - The choice is each user's own, is remembered between sessions, and applies to every sheet with form tabs. The bar is shown until it is hidden.
+
+- Companions can be dragged onto a sheet. Dropping a Companion actor on a character, NPC, boss or mount sheet makes it that actor's companion: the actor gains a Companion feat named after it, at the companion's own tier, linked to it just like a companion the feat creates.
+  - The two tiers stay in step afterwards, whether the feat is raised or lowered or the tier is changed on the companion's sheet.
+  - Feat points granted to a Tier 3 companion are taken into account: they come out of a character's feat budget straight away, and the Companion feat's row shows them after its cost ("6 +2") and names the companion, its tier and the points granted.
+  - NPCs, bosses and mounts get the Companion button (paw icon) for their companions too. On a mount, a companion dropped on a pilot seat is still seated as a pilot.
+  - A companion that is already another actor's is moved after a confirmation: that actor loses its Companion feat, the companion itself is kept as it is. A companion dragged from a compendium is imported into the world first. A Companion feat already on the sheet under the companion's name but linked to no companion is linked instead of adding a second one.
+  - A parent's open sheet now follows its companion: renaming it, changing its tier or its granted feat points updates the parent's sheet at once.
+
 ### Changed
+- Companion feat: removing the feat no longer always deletes the companion. A dialog now asks whether to also delete the companion (its sheet, attributes, feats and token) or to keep it.
+  - A kept companion stays in the Actors sidebar exactly as it is, is no longer linked to the character, and can be dropped on a sheet to be a companion again.
+  - Players cannot delete actors in Foundry, so for them "Delete Companion" is greyed out with the reason shown; they can keep the companion or cancel. A GM or assistant can delete it.
+  - A Companion feat that is linked to no companion is removed without a question.
 - Bolster now uses the new "Ask the user…" rows for its attribute instead of its own mechanism. It plays the same (pick an attribute when it is granted; the advantage follows the power level), and its effect can now be edited like any other, for example to offer fewer attributes.
   - Copies of Bolster already in a world (boon items, and Bolster effects on characters, which keep their attribute) are converted the first time a GM logs in, including those in the world's own unlocked compendiums. Copies in a locked or module compendium keep working unconverted.
 - Effect editor: the Subject, Action and Modifier dropdowns are now searchable boxes.
@@ -41,6 +55,7 @@ All notable changes to this system are documented in this file.
   - NPCs that already have alternate forms are updated the first time a GM logs in: each form keeps the max HP and defenses the NPC has now, including on unlinked tokens and in the world's own unlocked compendiums.
 - Alternate Form: changing the tier of a form you are viewing but have not transformed into is now saved. The sheet's own save, triggered by the same change, wrote the old tier back.
 - Alternate Form: changes made in the item sheet of a feat, action, perk or flaw that belongs to a form you are viewing but have not transformed into are now saved. On Foundry v14 they were dropped without a message.
+- Companion feat: feat points granted to a companion no longer keep counting against the character once the companion drops below Tier 3, where it cannot use them. They count again if it returns to Tier 3.
 - Cancelling Bolster's attribute dialog no longer grants a Bolster that affects nothing. A Bolster left on a character that way is repaired by the update: it waits for an attribute, picked with the hand icon on the effect.
 
 ## [1.2.0] - 2026-12-03

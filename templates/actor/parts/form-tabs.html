@@ -5,7 +5,10 @@
       _prepareForms. Clicking a tab
       VIEWS that form (edits save into its stored build; combat keeps using the
       ACTIVE form) — the actual switch is the Transform action, offered at the
-      end of the tab row while a form other than the active one is shown. --}}
+      end of the tab row while a form other than the active one is shown.
+      The chevron that ends the tab row folds that second bar away and brings it
+      back (a per-client choice): the sheet's syncFormBar sets the tab row's
+      `is-bar-hidden` class and the chevron's tooltip after every render. --}}
 {{#if forms.show}}
 <nav class="ol-form-tabs" aria-label="Character forms">
   {{#each forms.tabs as |form|}}
@@ -27,8 +30,11 @@
     <i class="fas fa-arrows-spin"></i> Transform into {{forms.preview.name}}
   </a>
   {{/if}}
+  <a class="ol-form-bar-toggle" data-action="formBarToggle" role="button" aria-expanded="true" aria-controls="ol-form-token-bar-{{actor.id}}">
+    <i class="fas fa-chevron-up"></i>
+  </a>
 </nav>
-<div class="ol-form-token-bar">
+<div class="ol-form-token-bar" id="ol-form-token-bar-{{actor.id}}">
   {{#if forms.isAlternate}}
   <div class="ol-form-tier-group" title="Alternate Form tier: this form's attribute and feat point allowances, worked out from your Main form. Tier 1: half the Main's attribute points (rounded up) and 3 feat points. Tier 2: the Main's attribute points, and its feat points less 3.">
     <label><i class="fas fa-layer-group"></i> Form Tier</label>

@@ -98,6 +98,26 @@ Hooks.once('init', async function() {
     }
   });
 
+  // Per-client: whether the bar under a sheet's Alternate Form tabs (form tier,
+  // token image, "Apply to token", token settings) is folded away. Not listed in
+  // the settings menu: the chevron that ends the form tabs flips it. Open sheets
+  // follow at once, without a re-render.
+  game.settings.register(OPENLEGEND.SYSTEM_ID, OpenLegendActorSheet.FORM_BAR_HIDDEN_SETTING, {
+    scope: "client",
+    config: false,
+    type: Boolean,
+    default: false,
+    onChange: () => {
+      const apps = [
+        ...(foundry.applications?.instances?.values?.() ?? []),
+        ...Object.values(ui.windows ?? {})
+      ];
+      for ( const app of apps ) {
+        if ( (app instanceof OpenLegendActorSheet) && app.rendered ) app.syncFormBar();
+      }
+    }
+  });
+
   // User-defined damage types (world setting): an array of {key, label, description,
   // attribute}, merged into the built-in catalog by OPENLEGEND.allDamageTypes* and
   // loaded everywhere damage types appear. Hidden from the basic list (config:false);
@@ -501,6 +521,16 @@ for ( const doc of ["ActiveEffect", "Item"] ) {
 }
 // Token updates can swap the active actor or its effects (e.g. linked status).
 Hooks.on("updateActor", refreshEffectsPanel);
+
+// A companion's name, tier and granted feat points are shown on its parent's sheet
+// (the Companion feat's row, the feat budget, the Companion button): keep an open
+// parent sheet current when any of them changes, or when the companion is linked.
+Hooks.on("updateActor", (actor, changed) => {
+  if ( actor.type !== "companion" ) return;
+  if ( !("name" in changed) && !changed.system?.companion ) return;
+  const parent = Companion.companionParent(actor);
+  if ( parent?.sheet?.rendered ) parent.sheet.render(false);
+});
 
 /* -------------------------------------------- */
 /*  Live Auras (SRD Aura boon)                  */

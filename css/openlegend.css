@@ -986,6 +986,33 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 .openlegend.sheet .ol-form-tabs .ol-form-transform:hover { filter: brightness(1.15); text-shadow: none; }
 
+/* The chevron that ends the tab row: folds the bar under the tabs (form tier,
+   token image, "Apply to token", token settings) away and brings it back. It
+   keeps to the right edge, after "Transform into …" when that is shown. Folded,
+   the tab row stands alone and gets its bottom corners back. */
+.openlegend.sheet .ol-form-tabs .ol-form-bar-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 4px 7px;
+  border: 1px solid rgba(194, 146, 43, 0.55);
+  border-radius: 6px;
+  color: var(--ol-heading);
+  font-size: 11px;
+  cursor: pointer;
+}
+.openlegend.sheet .ol-form-tabs .ol-form-transform + .ol-form-bar-toggle { margin-left: 0; }
+.openlegend.sheet .ol-form-tabs .ol-form-bar-toggle:hover {
+  background: rgba(194, 146, 43, 0.15);
+  text-shadow: none;
+}
+.openlegend.sheet .ol-form-tabs .ol-form-bar-toggle i { transition: transform 0.15s ease; }
+.openlegend.sheet .ol-form-tabs.is-bar-hidden .ol-form-bar-toggle i { transform: rotate(180deg); }
+.openlegend.sheet .ol-form-tabs.is-bar-hidden { border-radius: 8px; }
+.openlegend.sheet .ol-form-tabs.is-bar-hidden + .ol-form-token-bar { display: none; }
+
 /* While previewing, everything stays usable EXCEPT the Battle Trance toggle —
    trance is a combat state of the ACTIVE form (its handler also guards). */
 .openlegend.sheet.ol-form-preview .window-content [data-action="battleTranceToggle"] {
@@ -3108,6 +3135,21 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 .openlegend.sheet .feat-step.is-disabled {
   opacity: 0.3;
   pointer-events: none;
+}
+/* Feat points granted to a Companion feat's companion, after the feat's own cost. */
+.openlegend.sheet .feat-cost-granted {
+  margin-left: 3px;
+  font-weight: 700;
+  color: #b3892d;
+}
+.openlegend.sheet .feat-companion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.openlegend.sheet .feat-companion-link {
+  cursor: pointer;
+  font-weight: 700;
 }
 .openlegend.sheet .feat-warn {
   color: #b3892d;
