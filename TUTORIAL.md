@@ -32,6 +32,8 @@ Create actors from the sidebar. Six types are available:
 
 **Header:** portrait, name, archetype fields, **Wealth Level**, **Legend Points** (0–10), and linked **Level** / **XP**.
 
+**Configure OPL:** the menu at the top of the sheet's window (the three dots) has a **Configure OPL** entry. It opens the Open Legend settings of that one character, such as **Miss Options** (whether its missed attacks offer the miss choices: Default follows the world setting, On / Off override it).
+
 **Level & XP are linked** (characters and companions): level 1 costs 0 XP, and every level after that is worth **3 XP** — so editing one field updates the other automatically (Level 2 ⇄ XP 3, Level 3 ⇄ XP 6, Level 6 ⇄ XP 15). Your point budgets scale with **XP, not just level**: **+3 attribute points and +1 feat point per XP** on top of the level-1 base (40 attribute / 6 feat). So partial-level XP counts too — at XP 5 (level 2) you have 55 attribute / 11 feat points; drop to XP 4 and it's 52 / 10. Change XP or Level and the attribute/feat pools update live.
 
 **Left column — vitals & defenses:**
@@ -39,6 +41,9 @@ Create actors from the sidebar. Six types are available:
 - **HP** with current / max. **Lethal damage** (see [Combat](#10-combat)) reduces your *maximum* HP; use the − / + controls next to it.
 - **Guard, Toughness, Resolve** — derived from attributes, armor, and feats. Click the ⓘ icon beside any stat for a full "how was this calculated" report.
 - **Speed** and **Initiative** (click the d20 to roll initiative).
+
+**Action menu:** the round button in the sheet's bottom-right corner stays in place while the sheet scrolls. Click it to fan your quick actions out above it as round icon buttons; hover a button for a tooltip that names and explains it. Click the round button again, or anywhere else on the sheet, to fold them away. If you would rather have the actions as a panel of labelled tiles under Defenses, set **Sheet Actions** to **Actions section** in the system settings (each user chooses their own).
+
 - **Resist** — roll to shake off banes: 1d20 per bane, **10+ succeeds**. A **Potent** bane rolls at disadvantage 1. *Fatigued can never be removed by a resist roll.* Drag the button to the hotbar for a macro.
 - **Rest** — heal lethal damage: 1 HP/day per Fortitude point (min 1), plus an attendant's best Creation/Presence/Learning. Also handles Fatigued recovery (one level per 24h of rest).
 - **Hospitaler** (if you have the feat) — give targeted allies an immediate resist roll with advantage 1.
@@ -241,7 +246,7 @@ Both group macros open with an **"Apply to: targeted / selected"** choice showin
 
 ## 12. Companions, minions, and alternate forms
 
-- **Companion feat** → a **View Companion** button appears; it creates and links a separate Companion actor with tier-derived attribute/feat budgets shown on its sheet.
+- **Companion feat** → a **Companion** button (paw icon) appears in the action menu; it creates and links a separate Companion actor with tier-derived attribute/feat budgets shown on its sheet.
 - **Minions** are quick-build foes: set Power Level, get fixed HP/defenses.
 - **Alternate Form feat** (e.g. werewolf): the sheet grows a **form tab bar** (on **characters and NPCs**). Each form is its own linked actor; switching **transforms the token in place** and carries current damage over. Clicking a form's tab only shows that form so you can build it; the **Transform** button is what changes form. Each form has its own attributes, feats, actions, perks and flaws; inventory is shared. An NPC's max HP and defenses are typed in, so each of its forms has its own: the fields set them for the form shown. Budget advisories are derived from your tier.
 

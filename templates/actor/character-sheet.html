@@ -61,9 +61,6 @@
         <label>Legend Point</label>
         <input type="number" min="0" max="10" step="1" name="system.legendPoint" value="{{system.legendPoint}}" data-dtype="Number"/>
       </div>
-      <div class="field field-miss-options" title="When this character's attack misses, offer the miss choices on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10'. 'Default' follows the system setting; On / Off override it for this character.">
-        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs"}}
-      </div>
     </div>
   </div>
 </header>
@@ -118,73 +115,7 @@
   </div>
 </details>
 
-<details class="vitals actions-section" data-vitals="actions" {{#if vitalsOpen.actions}}open{{/if}}>
-  <summary class="vitals-title">Actions</summary>
-  <div class="vitals-row">
-    {{#if forms.transform}}
-    <div class="vital vital-transform vital-small {{#if forms.preview}}is-preview{{/if}}" title="Active form: {{forms.activeName}}. Click to transform into {{forms.transform.targetName}} — swaps attributes, feats & actions (damage taken carries over) and applies that form's token image to your token.">
-      <label>Transform</label>
-      <a class="form-transform" data-action="formTransform" data-form-id="{{forms.transform.targetId}}" role="button">
-        <i class="fas fa-arrows-spin"></i>
-        <span>{{forms.activeName}}</span>
-      </a>
-    </div>
-    {{/if}}
-    <div class="vital vital-resist vital-small" title="Resist (shake off) your banes — 1d20, 10+ succeeds; a Potent bane rolls 2d20 and takes the lower. Drag to the hotbar for a macro.">
-      <label>Resist</label>
-      <a class="resist-banes" data-action="resistBanes" role="button" draggable="true">
-        <i class="fas fa-hand-fist"></i>
-        <span>Banes</span>
-      </a>
-    </div>
-    <div class="vital vital-rest vital-small" title="Rest to heal lethal damage — 1 HP/day per Fortitude point (min 1), plus a full-time attendant's best Creation, Presence, or Learning score.">
-      <label>Rest</label>
-      <a class="lethal-rest" data-action="lethalRest" role="button">
-        <i class="fas fa-bed"></i>
-        <span>Heal Lethal</span>
-      </a>
-    </div>
-    {{#if derived.hasHospitaler}}
-    <div class="vital vital-hospitaler vital-small" title="Hospitaler: a major action giving each targeted ally an immediate resist roll (free action for them) with advantage 1 — they roll 2d20 and keep the higher. Drag to the hotbar for a macro.">
-      <label>Hospitaler</label>
-      <a class="hospitaler-action" data-action="hospitaler" role="button" draggable="true">
-        <i class="fas fa-hand-holding-medical"></i>
-        <span>Aid Ally</span>
-      </a>
-    </div>
-    {{/if}}
-    {{#if derived.hasBattleTrance}}
-    <div class="vital vital-trance vital-small {{#if derived.battleTranceOn}}is-on{{/if}}" title="Battle Trance: while active, advantage 1 on attacks, +3 Toughness & Resolve, Guard armor bonus floored at 3. Click to {{#if derived.battleTranceOn}}deactivate{{else}}activate{{/if}}. Drag to the hotbar for a toggle macro.">
-      <label>Trance</label>
-      <a class="trance-action feat-toggle {{#if derived.battleTranceOn}}is-on{{/if}}" data-action="battleTranceToggle" role="button" draggable="true">
-        <i class="fas fa-fire-flame-curved"></i>
-        <span>{{#if derived.battleTranceOn}}On{{else}}Off{{/if}}</span>
-      </a>
-    </div>
-    {{/if}}
-    {{#if derived.hasRecklessAttack}}
-    <div class="vital vital-reckless vital-small {{#if derived.recklessReady}}is-on{{/if}}" title="Reckless Attack: while in a Battle Trance, suffer 5 HP of unmitigable self-damage to make an extra attack as a minor action. Click to do it; drag to the hotbar for a macro.">
-      <label>Reckless</label>
-      <a class="reckless-action" data-action="recklessAttack" role="button" draggable="true">
-        <i class="fas fa-burst"></i>
-        <span>Attack</span>
-      </a>
-    </div>
-    {{/if}}
-    {{#if companions.show}}
-    {{#each companions.list as |comp|}}
-    <div class="vital vital-companion vital-small" title="Open {{comp.name}}'s sheet.">
-      <label>Companion</label>
-      <a class="companion-view" data-action="viewCompanion" data-companion-uuid="{{comp.uuid}}" role="button">
-        <i class="fas fa-paw"></i>
-        <span>{{comp.name}}</span>
-      </a>
-    </div>
-    {{/each}}
-    {{/if}}
-  </div>
-</details>
-
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-section.hbs"}}
 {{> "templates/generic/tab-navigation.hbs" tabs=tabs}}
 
 <section class="sheet-body">
@@ -326,3 +257,5 @@
 
   {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/effects.html"}}
 </section>
+
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-menu.hbs"}}

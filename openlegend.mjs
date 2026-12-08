@@ -72,6 +72,32 @@ Hooks.once('init', async function() {
   document.body.classList.toggle("ol-dark-theme",
     game.settings.get(OPENLEGEND.SYSTEM_ID, "darkTheme"));
 
+  // Per-client layout of the sheets' quick actions (Transform, Resist, Rest, the
+  // feat actions, companions): a round button pinned to the sheet's bottom-right
+  // corner that fans them out, or the collapsible Actions section under
+  // Defenses. Open actor sheets are re-rendered on change so they switch at once.
+  game.settings.register(OPENLEGEND.SYSTEM_ID, OpenLegendActorSheet.ACTIONS_LAYOUT_SETTING, {
+    name: "Sheet Actions",
+    hint: "Where a sheet shows its quick actions (Transform, Resist, Rest, Hospitaler, Battle Trance, Reckless Attack, Companion). Floating button: a round button in the bottom-right corner of the sheet that fans them out as icons when clicked. Actions section: a collapsible panel of labelled tiles under Defenses. Per-user setting.",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: {
+      floating: "Floating button",
+      section: "Actions section"
+    },
+    default: "floating",
+    onChange: () => {
+      const apps = [
+        ...(foundry.applications?.instances?.values?.() ?? []),
+        ...Object.values(ui.windows ?? {})
+      ];
+      for ( const app of apps ) {
+        if ( (app instanceof OpenLegendActorSheet) && app.rendered ) app.render();
+      }
+    }
+  });
+
   // User-defined damage types (world setting): an array of {key, label, description,
   // attribute}, merged into the built-in catalog by OPENLEGEND.allDamageTypes* and
   // loaded everywhere damage types appear. Hidden from the basic list (config:false);
@@ -212,11 +238,12 @@ Hooks.once('init', async function() {
   // attack misses, the chat card offers the GM and the PC one choice each — deal
   // 3 damage, inflict a bane of power level 3 or less, or move 10' without
   // provoking. Off → missed attacks show no choices (a miss is just a miss).
-  // An actor's own Miss Options selector overrides it; NPCs and bosses are off
+  // An actor's own Miss Options setting (its sheet's header menu → Configure
+  // OPL) overrides it; NPCs and bosses are off
   // unless set on (see module/miss-options.mjs).
   game.settings.register(OPENLEGEND.SYSTEM_ID, "missOptions", {
     name: "Miss Options in Combat",
-    hint: "When a player's attack misses, offer the GM and the player one choice each on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10' without provoking opportunity attacks. Turn off for faster combat where a miss has no extra effect. Each actor sheet can override this with its own Miss Options selector (NPCs and bosses are off unless set to On).",
+    hint: "When a player's attack misses, offer the GM and the player one choice each on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10' without provoking opportunity attacks. Turn off for faster combat where a miss has no extra effect. Each actor can override this with its own Miss Options setting, under Configure OPL in the menu of its sheet's header (NPCs and bosses are off unless set to On).",
     scope: "world",
     config: true,
     type: Boolean,

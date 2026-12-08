@@ -285,12 +285,6 @@
   display: flex;
   gap: 10px;
 }
-/* A compact tile that doesn't stretch to fill its row — used for the lone Resist
-   tile in the Actions section. */
-.openlegend.sheet .vitals-row > .vital.vital-small {
-  flex: 0 0 auto;
-  min-width: 110px;
-}
 .openlegend.sheet .vital {
   flex: 1 1 0;
   display: flex;
@@ -366,56 +360,241 @@
 .openlegend.sheet .initiative-roll:hover i {
   transform: rotate(-18deg) scale(1.15);
 }
-/* Actions controls (Resist / Rest): mirror the initiative roll; Resist is also
-   draggable to the hotbar. */
-.openlegend.sheet .resist-banes,
-.openlegend.sheet .lethal-rest,
-.openlegend.sheet .hospitaler-action,
-.openlegend.sheet .trance-action,
-.openlegend.sheet .reckless-action,
-.openlegend.sheet .form-transform {
+/* ---- Quick actions -------------------------------------------------------
+   Transform, Resist, Rest, the feat actions and the companions. The per-user
+   "Sheet Actions" setting draws them as a floating menu (the default) or as an
+   Actions section under Defenses; the two share their tooltips, styled at the
+   end of this block. */
+
+/* Actions section: a collapsible panel of labelled tiles (templates/actor/parts/
+   action-section.hbs). A tile is as wide as its content rather than stretched
+   over the row, and the row wraps instead of running out of the sheet. */
+.openlegend.sheet .actions-section .vitals-row {
+  flex-wrap: wrap;
+}
+.openlegend.sheet .vitals-row > .vital.vital-small {
+  flex: 0 0 auto;
+  min-width: 110px;
+}
+/* The tile's control mirrors the initiative roll. */
+.openlegend.sheet .vital-action {
   display: flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
   color: #fff;
 }
-.openlegend.sheet .resist-banes i,
-.openlegend.sheet .lethal-rest i,
-.openlegend.sheet .hospitaler-action i,
-.openlegend.sheet .trance-action i,
-.openlegend.sheet .reckless-action i,
-.openlegend.sheet .form-transform i {
+.openlegend.sheet .vital-action i {
   color: var(--ol-gold-light);
   font-size: 14px;
   transition: transform 0.15s ease;
 }
-.openlegend.sheet .resist-banes:hover,
-.openlegend.sheet .lethal-rest:hover,
-.openlegend.sheet .hospitaler-action:hover,
-.openlegend.sheet .trance-action:hover,
-.openlegend.sheet .reckless-action:hover,
-.openlegend.sheet .form-transform:hover {
+.openlegend.sheet .vital-action:hover {
   text-shadow: 0 0 8px rgba(227, 185, 79, 0.7);
 }
-.openlegend.sheet .resist-banes:hover i,
-.openlegend.sheet .lethal-rest:hover i,
-.openlegend.sheet .hospitaler-action:hover i,
-.openlegend.sheet .trance-action:hover i,
-.openlegend.sheet .reckless-action:hover i,
-.openlegend.sheet .form-transform:hover i {
+.openlegend.sheet .vital-action:hover i {
   transform: scale(1.15);
 }
 /* Battle Trance tile: glow + flame when active. */
 .openlegend.sheet .vital-trance.is-on {
   box-shadow: 0 0 10px rgba(220, 90, 30, 0.7) inset, 0 0 8px rgba(220, 90, 30, 0.5);
 }
-.openlegend.sheet .trance-action.is-on i { color: #ff7a33; }
+.openlegend.sheet .vital-trance.is-on .vital-action i { color: #ff7a33; }
 /* Reckless Attack tile: red "ready" glow while in a Battle Trance. */
 .openlegend.sheet .vital-reckless.is-on {
   box-shadow: 0 0 10px rgba(200, 40, 40, 0.7) inset, 0 0 8px rgba(200, 40, 40, 0.5);
 }
-.openlegend.sheet .vital-reckless.is-on .reckless-action i { color: #ff5a4d; }
+.openlegend.sheet .vital-reckless.is-on .vital-action i { color: #ff5a4d; }
+/* Transform tile (shows the ACTIVE form's name): ringed while a form other than
+   the active one is being viewed. */
+.openlegend.sheet .vital-transform.is-preview {
+  outline: 2px solid var(--ol-gold);
+  outline-offset: 1px;
+}
+/* Companion tile: the name lights up instead of glowing. */
+.openlegend.sheet .vital-companion .vital-action:hover {
+  color: var(--ol-gold-light);
+  text-shadow: none;
+}
+
+/* Floating action menu: the actions live in a round button pinned to the
+   sheet's bottom-right corner; clicking it fans them out above it as round icon
+   buttons (templates/actor/parts/action-menu.hbs). The sheet scrolls as one document, so the menu is the last
+   element of that document and `position: sticky` keeps it at the bottom edge
+   while the rest scrolls underneath. It keeps its own height in the flow, so
+   scrolled to the end it sits below the last row rather than over it. */
+.openlegend.sheet .ol-fab {
+  --fab-size: 46px;
+  --fab-item: 40px;
+  --fab-gap: 8px;
+  position: sticky;
+  /* Measured from .window-content's padding, not its edge. The same value as
+     margin-bottom, so the button rests where it floats and does not shift when
+     the sheet is scrolled to the end. */
+  bottom: 6px;
+  margin: auto 0 6px;           /* auto: a short tab still leaves it at the bottom */
+  z-index: 30;                  /* over the sheet, under dropdown lists */
+  flex: 0 0 auto;
+  align-self: flex-end;         /* hug the right edge; only as wide as the button */
+  padding-top: var(--fab-gap);  /* breathing room under the last row */
+}
+.openlegend.sheet .ol-fab-toggle,
+.openlegend.sheet .ol-fab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+  color: var(--ol-gold-light);
+  line-height: 1;
+  text-shadow: none;
+  cursor: pointer;
+  user-select: none;
+}
+.openlegend.sheet .ol-fab-toggle {
+  position: relative;
+  width: var(--fab-size);
+  height: var(--fab-size);
+  min-height: 0;
+  border: 2px solid var(--ol-gold);
+  font-size: 18px;
+  box-shadow: 0 3px 8px rgba(29, 18, 64, 0.45);
+  transition: filter 0.15s ease, box-shadow 0.15s ease;
+}
+.openlegend.sheet .ol-fab-toggle:hover,
+.openlegend.sheet .ol-fab.is-open .ol-fab-toggle {
+  filter: brightness(1.15);
+  border-color: var(--ol-gold-light);
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+  color: var(--ol-gold-light);
+  box-shadow: 0 3px 8px rgba(29, 18, 64, 0.45), 0 0 10px rgba(227, 185, 79, 0.6);
+}
+.openlegend.sheet .ol-fab-toggle:focus-visible,
+.openlegend.sheet .ol-fab-btn:focus-visible {
+  outline: 2px solid var(--ol-gold-light);
+  outline-offset: 2px;
+}
+/* The bolt turns into a cross while the menu is open. */
+.openlegend.sheet .ol-fab-toggle i {
+  position: absolute;
+  transition: opacity 0.15s ease, transform 0.2s ease;
+}
+.openlegend.sheet .ol-fab-toggle .ol-fab-icon-open,
+.openlegend.sheet .ol-fab.is-open .ol-fab-toggle .ol-fab-icon-closed {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.6);
+}
+.openlegend.sheet .ol-fab.is-open .ol-fab-toggle .ol-fab-icon-open {
+  opacity: 1;
+  transform: none;
+}
+
+/* The fanned-out buttons: a column rising from the toggle, nearest first. Past
+   eight it starts another column to the left rather than leaving the sheet. */
+.openlegend.sheet .ol-fab-list {
+  position: absolute;
+  right: calc((var(--fab-size) - var(--fab-item)) / 2);
+  bottom: 100%;
+  display: flex;
+  flex-flow: column-reverse wrap-reverse;
+  gap: var(--fab-gap);
+  max-height: calc(8 * (var(--fab-item) + var(--fab-gap)));
+  /* Hidden, not just transparent: folded-away buttons must not take clicks,
+     hovers or keyboard focus. The delay lets the buttons fade out first. */
+  visibility: hidden;
+  transition: visibility 0s linear 0.2s;
+}
+.openlegend.sheet .ol-fab.is-open .ol-fab-list {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.openlegend.sheet .ol-fab-btn {
+  width: var(--fab-item);
+  height: var(--fab-item);
+  border: 1px solid var(--ol-gold);
+  font-size: 16px;
+  box-shadow: 0 2px 6px rgba(29, 18, 64, 0.4);
+  opacity: 0;
+  transform: translateY(12px) scale(0.6);
+  transition: opacity 0.16s ease, transform 0.16s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn {
+  opacity: 1;
+  transform: none;
+}
+/* Open one after another, the nearest button first. */
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(2) { transition-delay: 25ms, 25ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(3) { transition-delay: 50ms, 50ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(4) { transition-delay: 75ms, 75ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(5) { transition-delay: 100ms, 100ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(6) { transition-delay: 125ms, 125ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(n+7) { transition-delay: 150ms, 150ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:hover {
+  transform: scale(1.12);
+  filter: brightness(1.15);
+  border-color: var(--ol-gold-light);
+  text-shadow: none;
+  box-shadow: 0 2px 6px rgba(29, 18, 64, 0.4), 0 0 10px rgba(227, 185, 79, 0.65);
+}
+/* Battle Trance: glow and flame while active. */
+.openlegend.sheet .ol-fab-btn.trance-action.is-on {
+  color: #ff7a33;
+  border-color: #ff7a33;
+  box-shadow: 0 0 10px rgba(220, 90, 30, 0.7) inset, 0 0 8px rgba(220, 90, 30, 0.6);
+}
+/* Reckless Attack: red "ready" glow while in a Battle Trance. */
+.openlegend.sheet .ol-fab-btn.reckless-action.is-on {
+  color: #ff5a4d;
+  border-color: #ff5a4d;
+  box-shadow: 0 0 10px rgba(200, 40, 40, 0.7) inset, 0 0 8px rgba(200, 40, 40, 0.6);
+}
+/* Transform: ringed while a form other than the active one is being viewed
+   (the click then transforms into THAT form). */
+.openlegend.sheet .ol-fab-btn.form-transform.is-preview {
+  outline: 2px solid var(--ol-gold-light);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .openlegend.sheet .ol-fab-list,
+  .openlegend.sheet .ol-fab-btn,
+  .openlegend.sheet .ol-fab-toggle,
+  .openlegend.sheet .ol-fab-toggle i {
+    transition: none !important;
+  }
+}
+/* The tooltip of an action, in either layout, names and explains it: a title,
+   the current state where there is one, what a click does, and the hotbar hint
+   for the draggable ones. The round buttons are icons only, so there it is the
+   only place the action is named. (Foundry's tooltip lives on <body>.) */
+#tooltip.ol-action-tooltip {
+  max-width: 260px;
+  padding: 8px 10px;
+  text-align: left;
+}
+#tooltip.ol-action-tooltip .ol-action-tip-title,
+#tooltip.ol-action-tooltip .ol-action-tip-state,
+#tooltip.ol-action-tooltip .ol-action-tip-text,
+#tooltip.ol-action-tooltip .ol-action-tip-drag {
+  display: block;
+}
+#tooltip.ol-action-tooltip .ol-action-tip-title {
+  margin-bottom: 3px;
+  color: #e3b94f;
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+#tooltip.ol-action-tooltip .ol-action-tip-state {
+  margin-bottom: 3px;
+  font-weight: 700;
+}
+#tooltip.ol-action-tooltip .ol-action-tip-drag {
+  margin-top: 5px;
+  font-size: 12px;
+  opacity: 0.75;
+}
 
 /* ---- Defenses (derived) ------------------------------------------------- */
 .openlegend.sheet .defenses {
@@ -778,19 +957,6 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 .openlegend.sheet.ol-form-preview .window-content {
   box-shadow: inset 0 0 0 2px var(--ol-gold);
 }
-
-/* Transform tile in the Actions section (shows the ACTIVE form's name; styled
-   with the other action tiles above). Highlighted while previewing a form. */
-.openlegend.sheet .vital-transform.is-preview {
-  outline: 2px solid var(--ol-gold);
-  outline-offset: 1px;
-}
-
-/* ---- Companion ---------------------------------------------------------- */
-.openlegend.sheet .vital-companion .companion-view { color: #fff; }
-.openlegend.sheet .vital-companion .companion-view span { color: #fff; }
-.openlegend.sheet .vital-companion .companion-view:hover { color: var(--ol-gold-light); text-shadow: none; }
-.openlegend.sheet .vital-companion .companion-view:hover span { color: var(--ol-gold-light); }
 
 /* ---- Minion ------------------------------------------------------------- */
 .openlegend.sheet .minion-fixed-note {
@@ -1810,6 +1976,35 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   border: 1px solid var(--ol-gold);
 }
 .application.ol-speed-config .ol-speed-base .hint {
+  margin: 6px 0 0;
+  color: var(--ol-ink);
+  opacity: 0.75;
+}
+/* "Configure OPL" (the sheet's header menu): one row per setting. A row is the
+   label beside its box, with the hint on a line of its own underneath; rows keep
+   clear of each other, of the intro above and of the buttons below. */
+.application.ol-actor-config .ol-actor-config-intro {
+  margin: 0 0 12px;
+}
+.application.ol-actor-config .ol-actor-config-field {
+  margin: 0 0 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(127, 127, 127, 0.35);
+}
+.application.ol-actor-config .ol-actor-config-field > label {
+  flex: 1 1 auto;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-actor-config .ol-actor-config-field > .form-fields {
+  flex: 0 0 11rem;
+}
+.application.ol-actor-config .ol-actor-config-field .ol-search-select input[type="text"] {
+  color: var(--ol-ink);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--ol-gold);
+}
+.application.ol-actor-config .ol-actor-config-field .hint {
   margin: 6px 0 0;
   color: var(--ol-ink);
   opacity: 0.75;
@@ -3110,10 +3305,6 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 .ol-prerequisite-review .ol-pr-tier span {
   display: block;
-}
-
-.openlegend.sheet .field-miss-options select {
-  width: 100%;
 }
 
 .openlegend.sheet .feat-pre-join select {

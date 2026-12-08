@@ -20,9 +20,6 @@
           {{selectOptions minionPowerLevels selected=system.powerLevel}}
         </select>
       </div>
-      <div class="field field-miss-options" title="When this minion's attack misses, offer the miss choices on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10'. 'Default' follows the system setting.">
-        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs"}}
-      </div>
     </div>
   </div>
 </header>
@@ -77,19 +74,7 @@
   </div>
 </details>
 
-<details class="vitals actions-section" data-vitals="actions" {{#if vitalsOpen.actions}}open{{/if}}>
-  <summary class="vitals-title">Actions</summary>
-  <div class="vitals-row">
-    <div class="vital vital-resist vital-small" title="Resist (shake off) banes — 1d20, 10+ succeeds; a Potent bane rolls 2d20 and takes the lower.">
-      <label>Resist</label>
-      <a class="resist-banes" data-action="resistBanes" role="button" draggable="true">
-        <i class="fas fa-hand-fist"></i>
-        <span>Banes</span>
-      </a>
-    </div>
-  </div>
-</details>
-
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-section.hbs"}}
 {{> "templates/generic/tab-navigation.hbs" tabs=tabs}}
 
 <section class="sheet-body">
@@ -129,3 +114,5 @@
 
   {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/effects.html"}}
 </section>
+
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-menu.hbs"}}

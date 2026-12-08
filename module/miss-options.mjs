@@ -5,7 +5,7 @@
  *
  * Whether an actor's missed attacks offer the choices is decided in this order:
  *   1. the actor's own override, `flags.openlegend.missOptions` ("on" / "off"),
- *      set from its sheet;
+ *      set in its "Configure OPL" dialog (module/dialogs/actor-config.mjs);
  *   2. otherwise the default for its type: NPCs and bosses never offer them
  *      (the choice is a player-facing one), everything else follows the world
  *      setting "Miss Options in Combat".

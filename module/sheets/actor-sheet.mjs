@@ -2,7 +2,7 @@ import { openRollDialog, actorRollModifiers } from "../dice/roll-dialog.mjs";
 import { rollAction, prepareActionRoll } from "../dice/action-roll.mjs";
 import * as Forms from "../forms.mjs";
 import * as Companion from "../companion.mjs";
-import { missOptionsOverride, missOptionsDefault } from "../miss-options.mjs";
+import { openActorConfig, actorConfigFields } from "../dialogs/actor-config.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { resolveEffectPrompts, hasReachedPrompts, effectActsOnActor } from "../dialogs/effect-prompts.mjs";
 
@@ -18,6 +18,13 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   /** Recommended number of each per character (soft rule — exceeding only warns). */
   static MAX_PERKS = 2;
   static MAX_FLAWS = 2;
+
+  /**
+   * Client setting: how the sheets draw their quick actions. "floating" (a round
+   * button in the bottom-right corner) or "section" (an Actions section under
+   * Defenses). Registered in openlegend.mjs; read in _prepareActionMenu.
+   */
+  static ACTIONS_LAYOUT_SETTING = "actionsLayout";
 
   /** @override */
   static DEFAULT_OPTIONS = {
@@ -76,6 +83,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       formEditPortrait: OpenLegendActorSheet.#onFormEditPortrait,
       formApplyToken: OpenLegendActorSheet.#onFormApplyToken,
       viewCompanion: OpenLegendActorSheet.#onViewCompanion,
+      actionMenuToggle: OpenLegendActorSheet.#onActionMenuToggle,
+      configureOpenLegend: OpenLegendActorSheet.#onConfigureOpenLegend,
       pilotOpen: OpenLegendActorSheet.#onPilotOpen,
       pilotClear: OpenLegendActorSheet.#onPilotClear
     }
@@ -89,12 +98,31 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   #expandedConditions = new Set();
 
   /**
-   * Open/closed state of the collapsible header panels (Stats, Defenses,
-   * Actions). Sheet-instance UI state; survives re-renders, resets when the
-   * sheet closes. Actions starts collapsed, the others expanded.
+   * Open/closed state of the collapsible header panels (Stats, Defenses, and
+   * Actions when the "Sheet Actions" setting draws it as a section).
+   * Sheet-instance UI state; survives re-renders, resets when the sheet closes.
+   * Actions starts collapsed, the others expanded.
    * @type {{stats: boolean, defenses: boolean, actions: boolean}}
    */
   #vitalsOpen = { stats: true, defenses: true, actions: false };
+
+  /**
+   * Whether the floating action menu (bottom-right of the sheet, when the "Sheet
+   * Actions" setting draws the actions that way) is fanned out.
+   * Sheet-instance UI state: using an action re-renders the sheet (toggling
+   * Battle Trance, transforming…) and the menu must not snap shut under the
+   * cursor when it does. Resets when the sheet closes.
+   * @type {boolean}
+   */
+  #actionMenuOpen = false;
+
+  /**
+   * Aborts the previous render's "click outside closes the action menu"
+   * listener. That listener sits on the sheet's outer element, which survives
+   * re-renders, so it has to be replaced rather than added each time.
+   * @type {AbortController|null}
+   */
+  #actionMenuAbort = null;
 
   /**
    * FORM PREVIEW (view & edit a non-active form). Clicking a form tab no longer
@@ -344,10 +372,16 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     await OpenLegendActorSheet.#openDocumentSheet(doc);
   }
 
-  /** @override — a reopened sheet always starts on the live (active) form. */
+  /**
+   * @override — a reopened sheet always starts on the live (active) form, with
+   * the floating action menu folded away.
+   */
   _onClose(options) {
     this.#previewFormId = null;
     this.#previewClone = null;
+    this.#actionMenuOpen = false;
+    this.#actionMenuAbort?.abort();
+    this.#actionMenuAbort = null;
     return super._onClose(options);
   }
 
@@ -371,8 +405,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/feats.html",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/effects.html",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/item-attributes.hbs",
-        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs",
-        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs"
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs",
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-menu.hbs",
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-section.hbs"
       ],
       // The whole sheet scrolls as one document (.window-content). Listing the
       // root as scrollable makes the mixin save & restore its scroll position
@@ -400,6 +435,25 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       initial: "attributes"
     }
   };
+
+  /* -------------------------------------------- */
+
+  /**
+   * Add "Configure OPL" to the window's header menu (⋮): this actor's Open
+   * Legend settings (module/dialogs/actor-config.mjs), kept off the sheet itself.
+   * It sits after core's "Configure Sheet", and is left out when the actor has
+   * no setting or the user cannot edit it.
+   * @override
+   */
+  _getHeaderControls() {
+    const controls = super._getHeaderControls();
+    if ( !this.isEditable || !actorConfigFields(this.document).length ) return controls;
+    const entry = { action: "configureOpenLegend", icon: "fa-solid fa-sliders", label: "Configure OPL" };
+    const after = controls.findIndex(control => control.action === "configureSheet");
+    if ( after < 0 ) controls.push(entry);
+    else controls.splice(after + 1, 0, entry);
+    return controls;
+  }
 
   /* -------------------------------------------- */
 
@@ -492,8 +546,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     context.actor = this.actor;
     context.system = actorData.system;
     context.config = CONFIG.OPENLEGEND;
-    // Collapsible header panels — the templates render the <details> `open`
-    // attribute from this so the state survives re-renders.
+    // Collapsible header panels (Stats, Defenses, Actions) — the templates render
+    // the <details> `open` attribute from this so the state survives re-renders.
     context.vitalsOpen = this.#vitalsOpen;
     // `editable`/`document`/`source`/`fields`/`tabs` are provided by super.
 
@@ -526,18 +580,18 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       climbSpeed: Number(this.actor.system.speed?.climb ?? 0),
       flySpeed: Number(this.actor.system.speed?.fly ?? 0),
       swimSpeed: Number(this.actor.system.speed?.swim ?? 0),
-      // Hospitaler feat: surfaces an "Aid Ally" control in the Actions section.
+      // Hospitaler feat: surfaces an "Aid Ally" button among the quick actions.
       hasHospitaler: CONFIG.OPENLEGEND?.hasHospitaler?.(this.actor) ?? false,
-      // Battle Trance feat: surfaces a toggle control in the Actions section.
+      // Battle Trance feat: surfaces a toggle button among the quick actions.
       hasBattleTrance: !!(CONFIG.OPENLEGEND?.battleTranceFeat?.(this.actor)),
       battleTranceOn: !!(CONFIG.OPENLEGEND?.battleTranceActive?.(this.actor)),
-      // Reckless Attack feat: surfaces a control in the Actions section. Usable only
-      // while in a Battle Trance — `recklessReady` drives the active styling/title.
+      // Reckless Attack feat: surfaces a button among the quick actions. Usable
+      // only while in a Battle Trance — `recklessReady` drives the active styling.
       hasRecklessAttack: CONFIG.OPENLEGEND?.hasRecklessAttack?.(this.actor) ?? false,
       recklessReady: !!(CONFIG.OPENLEGEND?.hasRecklessAttack?.(this.actor)
         && CONFIG.OPENLEGEND?.battleTranceActive?.(this.actor)),
       // Sustain Slots: how many boons one "sustain a boon" minor action covers — base
-      // 1, +1 per Superior Concentration tier. Shown as a counter in the Actions section.
+      // 1, +1 per Superior Concentration tier. Shown as a counter on the Actions tab.
       sustainSlots: CONFIG.OPENLEGEND?.sustainBoonSlots?.(this.actor) ?? 1,
       superiorConcentrationTier: CONFIG.OPENLEGEND?.superiorConcentrationTier?.(this.actor) ?? 0,
       initiative: this.actor.system.initiative?.value,
@@ -604,15 +658,6 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     context.wealthLevels = Object.fromEntries(
       Array.from({ length: 10 }, (_, i) => [i + 1, String(i + 1)])
     );
-
-    // Miss options (deal 3 / bane / move 10' on a missed attack): per-character
-    // override. "" = follow the default (the world setting; off for NPCs/bosses —
-    // see module/miss-options.mjs). Read from the real document: the flag is
-    // shared by every form.
-    context.missOptionOverride = missOptionsOverride(this.document);
-    context.missOptionChoices = {
-      "": `Default (${missOptionsDefault(this.document) ? "On" : "Off"})`, on: "On", off: "Off"
-    };
 
     // Character-creation budget tracking (spent vs. available for the actor's level).
     // Companions get one too (overridden to their tier-derived allowance below).
@@ -718,6 +763,11 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     // Companion: tier-derived budgets (on a companion) + the parent's linked companions
     // (for the "View Companion" button).
     this._prepareCompanion(context);
+
+    // Quick actions (Transform, Resist, Rest, feat actions, companions), drawn as
+    // the floating menu or the Actions section. After the two above: it reads
+    // context.forms and context.companions.
+    this._prepareActionMenu(context);
 
     // Actions grouped by category, for the Actions tab. Each group keeps its
     // config label. Range is derived per-action (melee / ranged band / by the
@@ -1502,7 +1552,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   /**
    * Build the Alternate Forms tab bar + Transform button context (characters &
    * NPCs). Tabs only VIEW a form (read-only preview via the actor-getter clone);
-   * `context.forms.transform` feeds the Actions-section Transform button — the
+   * `context.forms.transform` feeds the quick actions' Transform button — the
    * one control that actually changes the active form (and applies its token
    * image). All display fields derive from the DISPLAYED form: the previewed one
    * when previewing, else the active one. Data lives in flags (module/forms.mjs).
@@ -1630,6 +1680,176 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     }
   }
 
+  /**
+   * Build the sheet's quick actions: Transform, Resist, Rest, the feat actions
+   * and one entry per companion. They are drawn one of two ways, chosen by the
+   * per-user "Sheet Actions" setting, and both read the same list:
+   *   - "floating": round icon buttons that fan out of a button pinned to the
+   *     sheet's bottom-right corner (templates/actor/parts/action-menu.hbs);
+   *   - "section": labelled tiles in a collapsible Actions section under
+   *     Defenses (templates/actor/parts/action-section.hbs).
+   *
+   * Each entry is `{key, action, icon, label, tileLabel, tileText, cssClass,
+   * state, tooltip, draggable, dataset}`. `cssClass` keeps the class names the
+   * drag-to-hotbar listeners in _onRender bind to (`resist-banes`,
+   * `hospitaler-action`, `feat-toggle`, `reckless-action`); `state` is "is-on" /
+   * "is-preview" / "". Must run after _prepareForms and _prepareCompanion.
+   *
+   * The tooltip names and explains the action: a title, the current state where
+   * there is one, what a click does, and the hotbar hint for the draggable ones.
+   * A round button carries an icon and nothing else, so there it is the only
+   * place the action is named.
+   * @param {object} context
+   * @private
+   */
+  _prepareActionMenu(context) {
+    const esc = s => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "");
+    // Names (forms, companions) are user-typed and end up in data-tooltip-html,
+    // so every piece is escaped here; the template escapes once more for the
+    // attribute itself.
+    const tip = (title, text, { state = "", drag = false } = {}) => [
+      `<strong class="ol-action-tip-title">${esc(title)}</strong>`,
+      state ? `<span class="ol-action-tip-state">${esc(state)}</span>` : "",
+      `<span class="ol-action-tip-text">${esc(text)}</span>`,
+      drag ? `<em class="ol-action-tip-drag">Drag to the hotbar for a macro.</em>` : ""
+    ].join("");
+
+    const type = this.actor.type;
+    // Minions and mounts only resist; every other sheet gets the full set.
+    const full = !["minion", "mount"].includes(type);
+    // A character's own sheet speaks to its player; NPC-family sheets don't.
+    const own = (type === "character") || (type === "companion");
+    const derived = context.derived ?? {};
+    const forms = context.forms ?? {};
+    const items = [];
+
+    if ( full && forms.transform ) {
+      items.push({
+        key: "transform",
+        action: "formTransform",
+        icon: "fa-arrows-spin",
+        label: `Transform into ${forms.transform.targetName}`,
+        tileLabel: "Transform",
+        tileText: forms.activeName,
+        cssClass: "form-transform",
+        state: forms.preview ? "is-preview" : "",
+        dataset: { "form-id": forms.transform.targetId },
+        tooltip: tip("Transform",
+          `Transform into ${forms.transform.targetName}: swaps attributes, feats and actions (damage taken `
+          + `carries over) and applies that form's token image to ${own ? "your" : "the"} token.`,
+          { state: `Active form: ${forms.activeName}` })
+      });
+    }
+
+    items.push({
+      key: "resist",
+      action: "resistBanes",
+      icon: "fa-hand-fist",
+      label: "Resist Banes",
+      tileLabel: "Resist",
+      tileText: "Banes",
+      cssClass: "resist-banes",
+      draggable: true,
+      tooltip: tip("Resist Banes",
+        `Shake off ${own ? "your" : "the"} banes: roll 1d20 for each, 10+ succeeds. A Potent bane rolls 2d20 `
+        + "and takes the lower.", { drag: true })
+    });
+
+    if ( full ) {
+      items.push({
+        key: "rest",
+        action: "lethalRest",
+        icon: "fa-bed",
+        label: "Rest: Heal Lethal Damage",
+        tileLabel: "Rest",
+        tileText: "Heal Lethal",
+        cssClass: "lethal-rest",
+        tooltip: tip("Rest",
+          "Rest to heal lethal damage: 1 HP per day for each Fortitude point (minimum 1), plus a full-time "
+          + "attendant's best Creation, Presence or Learning score.")
+      });
+      if ( derived.hasHospitaler ) {
+        items.push({
+          key: "hospitaler",
+          action: "hospitaler",
+          icon: "fa-hand-holding-medical",
+          label: "Hospitaler: Aid Ally",
+          tileLabel: "Hospitaler",
+          tileText: "Aid Ally",
+          cssClass: "hospitaler-action",
+          draggable: true,
+          tooltip: tip("Hospitaler: Aid Ally",
+            "A major action: each targeted ally makes an immediate resist roll (a free action for them) with "
+            + "advantage 1, rolling 2d20 and keeping the higher.", { drag: true })
+        });
+      }
+      if ( derived.hasBattleTrance ) {
+        const on = !!derived.battleTranceOn;
+        items.push({
+          key: "trance",
+          action: "battleTranceToggle",
+          icon: "fa-fire-flame-curved",
+          label: `Battle Trance (${on ? "on" : "off"})`,
+          tileLabel: "Trance",
+          tileText: on ? "On" : "Off",
+          cssClass: "trance-action feat-toggle",
+          state: on ? "is-on" : "",
+          draggable: true,
+          tooltip: tip("Battle Trance",
+            "While active: advantage 1 on attacks, +3 Toughness and Resolve, and the armor bonus to Guard "
+            + `counts as at least 3. Click to ${on ? "end" : "enter"} the trance.`,
+            { state: on ? "Active" : "Not active", drag: true })
+        });
+      }
+      if ( derived.hasRecklessAttack ) {
+        const ready = !!derived.recklessReady;
+        items.push({
+          key: "reckless",
+          action: "recklessAttack",
+          icon: "fa-burst",
+          label: "Reckless Attack",
+          tileLabel: "Reckless",
+          tileText: "Attack",
+          cssClass: "reckless-action",
+          state: ready ? "is-on" : "",
+          draggable: true,
+          tooltip: tip("Reckless Attack",
+            "While in a Battle Trance, take 5 HP of damage that cannot be reduced to make an extra attack as "
+            + "a minor action.",
+            { state: ready ? "Ready" : "Needs an active Battle Trance", drag: true })
+        });
+      }
+      if ( context.companions?.show ) {
+        for ( const comp of context.companions.list ) {
+          items.push({
+            key: "companion",
+            action: "viewCompanion",
+            icon: "fa-paw",
+            label: `Companion: ${comp.name}`,
+            tileLabel: "Companion",
+            tileText: comp.name,
+            cssClass: "companion-view",
+            dataset: { "companion-uuid": comp.uuid },
+            tooltip: tip(`Companion: ${comp.name}`, `Open ${comp.name}'s sheet.`)
+          });
+        }
+      }
+    }
+
+    const layout = game.settings.get(CONFIG.OPENLEGEND.SYSTEM_ID, OpenLegendActorSheet.ACTIONS_LAYOUT_SETTING);
+    const section = layout === "section";
+    context.actionMenu = {
+      id: this.id,
+      // Anything but "section" draws the floating menu, so a value this version
+      // does not know cannot leave a sheet without its actions.
+      floating: !section,
+      section,
+      open: this.#actionMenuOpen,
+      items,
+      tooltip: tip("Actions", "Show or hide this character's quick actions.")
+    };
+  }
+
   _computeCreationBudget(attributes = {}, level = 1, { xp = null } = {}) {
     const cfg = CONFIG.OPENLEGEND ?? {};
     // Characters budget by XP (points for every XP, not only at level breakpoints —
@@ -1681,6 +1901,15 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         this.#vitalsOpen[panel.dataset.vitals] = panel.open;
       });
     }
+    // Floating action menu: a press anywhere else on the sheet closes it. The
+    // sheet's outer element outlives re-renders, so the previous render's
+    // listener is aborted first (also bound before the editable guard: viewers
+    // get the menu too).
+    this.#actionMenuAbort?.abort();
+    this.#actionMenuAbort = new AbortController();
+    this.element.addEventListener("pointerdown", ev => {
+      if ( this.#actionMenuOpen && !ev.target.closest?.(".ol-fab") ) this.#setActionMenuOpen(false);
+    }, { signal: this.#actionMenuAbort.signal });
     if ( !this.isEditable ) return;
     for ( const select of this.element.querySelectorAll(".feature-add") ) {
       select.addEventListener("change", this.#onFeatureAdd.bind(this));
@@ -4491,6 +4720,43 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   }
 
   /**
+   * Open this actor's Open Legend settings (the header menu's "Configure OPL").
+   * The dialog stores them itself; the document update re-renders the sheet.
+   * @this {OpenLegendActorSheet}
+   */
+  static async #onConfigureOpenLegend() {
+    // The real document: the settings are shared by every form (this.actor is a
+    // clone while previewing one).
+    await openActorConfig(this.document);
+  }
+
+  /**
+   * Fan the floating action menu out or fold it away (its round toggle button).
+   * @this {OpenLegendActorSheet}
+   * @param {PointerEvent} event
+   */
+  static #onActionMenuToggle(event) {
+    event.preventDefault();
+    this.#setActionMenuOpen(!this.#actionMenuOpen);
+  }
+
+  /**
+   * Open or close the floating action menu in place. No re-render: the state
+   * class drives CSS transitions, and a re-render would cut them short. The
+   * flag is what the next render reads (see _prepareActionMenu).
+   * @param {boolean} open
+   */
+  #setActionMenuOpen(open) {
+    this.#actionMenuOpen = !!open;
+    const menu = this.element?.querySelector(".ol-fab");
+    if ( !menu ) return;
+    menu.classList.toggle("is-open", this.#actionMenuOpen);
+    menu.querySelector(".ol-fab-toggle")?.setAttribute("aria-expanded", String(this.#actionMenuOpen));
+    // The tooltip of a button that just slid away would otherwise linger.
+    if ( !this.#actionMenuOpen ) game.tooltip?.deactivate();
+  }
+
+  /**
    * Open the Resist Banes dialog for this actor (the sheet's Resist control). The
    * dialog + roll logic lives in action-roll.mjs so the hotbar macro can reuse it.
    * @this {OpenLegendActorSheet}
@@ -4518,8 +4784,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   }
 
   /**
-   * Open the Rest / Heal Lethal Damage dialog for this actor (the Actions section
-   * Rest control). Heals lethal damage per the Lethal Damage rules: 1/day per
+   * Open the Rest / Heal Lethal Damage dialog for this actor (the quick actions'
+   * Rest button). Heals lethal damage per the Lethal Damage rules: 1/day per
    * Fortitude point (min 1), plus an optional full-time attendant's best Creation,
    * Presence, or Learning score.
    * @this {OpenLegendActorSheet}

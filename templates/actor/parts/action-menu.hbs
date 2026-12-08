@@ -1,0 +1,31 @@
+{{!-- Floating action menu: a round button pinned to the sheet's bottom-right
+      corner that fans the actor's quick actions (Transform, Resist, Rest, feat
+      actions, companions) out above it as round icon buttons. Shared by every
+      actor sheet; the entries are built in the sheet's _prepareActionMenu and
+      each explains itself in a tooltip. Drawn when the per-user "Sheet Actions"
+      setting is "floating" (action-section.hbs draws the same entries as a
+      section otherwise). It must stay the LAST element of the sheet:
+      `position: sticky; bottom` only pins an element that sits below the visible
+      part of the scrolling content. --}}
+{{#if actionMenu.floating}}{{#if actionMenu.items.length}}
+<nav class="ol-fab{{#if actionMenu.open}} is-open{{/if}}" aria-label="Actions"
+     data-tooltip-direction="LEFT" data-tooltip-class="ol-action-tooltip">
+  <div class="ol-fab-list" id="ol-fab-list-{{actionMenu.id}}">
+    {{#each actionMenu.items as |entry|}}
+    <a class="ol-fab-btn {{entry.cssClass}} {{entry.state}}" data-action="{{entry.action}}" role="button"
+       aria-label="{{entry.label}}" data-tooltip-html="{{entry.tooltip}}"
+       {{#if entry.draggable}}draggable="true"{{/if}}
+       {{#each entry.dataset as |value key|}}data-{{key}}="{{value}}" {{/each}}>
+      <i class="fas {{entry.icon}}"></i>
+    </a>
+    {{/each}}
+  </div>
+  <button type="button" class="ol-fab-toggle" data-action="actionMenuToggle"
+          aria-label="Actions" aria-controls="ol-fab-list-{{actionMenu.id}}"
+          aria-expanded="{{#if actionMenu.open}}true{{else}}false{{/if}}"
+          data-tooltip-html="{{actionMenu.tooltip}}">
+    <i class="fas fa-bolt ol-fab-icon-closed"></i>
+    <i class="fas fa-xmark ol-fab-icon-open"></i>
+  </button>
+</nav>
+{{/if}}{{/if}}
