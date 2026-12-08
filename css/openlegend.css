@@ -226,7 +226,8 @@
   color: var(--ol-gold-light);
 }
 
-/* ---- Identity fields (Wealth Level / Level / XP / Legend Point) --------- */
+/* ---- Identity fields (Wealth Level / Level / XP / Legend Point; left out on
+   an alternate form, whose sheet shows only what is the form's own) --------- */
 .openlegend.sheet .identity-fields {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -897,6 +898,26 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   color: var(--ol-heading);
   white-space: nowrap;
 }
+/* An alternate form's tier picker leads the same bar: its label and a searchable
+   box listing "Tier 1" / "Tier 2" (no wider than that needs), set off from the
+   token controls that follow by a rule. */
+.openlegend.sheet .ol-form-token-bar .ol-form-tier-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+  padding-right: 12px;
+  border-right: 1px solid rgba(194, 146, 43, 0.55);
+}
+.openlegend.sheet .ol-form-token-bar .ol-form-tier-group .ol-search-select {
+  flex: 0 0 7rem;
+}
+.openlegend.sheet .ol-form-token-bar .ol-form-tier-group .ol-search-select input[type="text"] {
+  height: 26px;
+  min-height: 26px;
+  line-height: 24px;
+  text-align: center;
+}
 .openlegend.sheet .ol-form-token-img {
   border: 1px solid var(--ol-gold);
   border-radius: 4px;
@@ -918,6 +939,24 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   cursor: pointer;
 }
 .openlegend.sheet .ol-form-token-apply:hover { filter: brightness(1.15); text-shadow: none; }
+/* The gear after "Apply to token": the form's token settings. The same button
+   with an icon alone; the empty ::before gives it a line of text to measure by,
+   so it comes out exactly as tall as "Apply to token" whatever the font. */
+.openlegend.sheet .ol-form-token-config {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 7px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--ol-purple) 0%, var(--ol-purple-light) 100%);
+  color: var(--ol-gold-light);
+  cursor: pointer;
+}
+.openlegend.sheet .ol-form-token-config::before {
+  content: "\200b";
+}
+.openlegend.sheet .ol-form-token-config:hover { filter: brightness(1.15); text-shadow: none; }
 
 /* ---- Alternate Form: read-only preview + Transform ----------------------- */
 /* Check mark on the ACTIVE form's tab (the highlighted tab is the one being
@@ -2006,6 +2045,52 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 .application.ol-actor-config .ol-actor-config-field .hint {
   margin: 6px 0 0;
+  color: var(--ol-ink);
+  opacity: 0.75;
+}
+/* A form's token settings (the gear on the sheet's form bar): one row per
+   setting, label on the left. Rows keep clear of each other, of the intro above
+   and of the buttons below; boxes follow the dialog's parchment / dark palette. */
+.application.ol-form-token-config .ol-form-token-config-intro {
+  margin: 0 0 14px;
+}
+.application.ol-form-token-config .form-group {
+  margin: 0 0 12px;
+  gap: 4px 10px;
+}
+.application.ol-form-token-config .form-group > label {
+  flex: 0 0 9.5rem;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-form-token-config .form-group > label .units {
+  font-weight: 400;
+  opacity: 0.75;
+}
+.application.ol-form-token-config .form-fields {
+  gap: 8px;
+}
+.application.ol-form-token-config .form-fields > label {
+  flex: 0 0 auto;
+  color: var(--ol-ink);
+}
+.application.ol-form-token-config .form-fields > label.checkbox {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.application.ol-form-token-config input[type="number"],
+.application.ol-form-token-config input[type="text"] {
+  color: var(--ol-ink);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--ol-gold);
+}
+.application.ol-form-token-config input[type="number"] {
+  text-align: center;
+}
+.application.ol-form-token-config .hint {
+  margin: 2px 0 0;
   color: var(--ol-ink);
   opacity: 0.75;
 }

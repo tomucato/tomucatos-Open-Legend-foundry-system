@@ -26,7 +26,11 @@
     <div class="name-row">
       <div class="field field-name">
         <label>Name</label>
+        {{#if forms.isAlternate}}
+        <input class="charname ol-form-name" type="text" value="{{forms.shownName}}" data-form-id="{{forms.shownId}}" placeholder="Form Name" title="This form's own name: its tab, and what its token is called. The character's name is set on the Main form."/>
+        {{else}}
         <input class="charname" name="name" type="text" value="{{actor.name}}" placeholder="Character Name"/>
+        {{/if}}
       </div>
       <div class="field field-archetype">
         <label>Archetype</label>
@@ -34,6 +38,9 @@
       </div>
     </div>
 
+    {{!-- Wealth Level, Level, XP and Legend Points are the character's, set on
+          the Main form: an alternate form's sheet leaves the whole row out. --}}
+    {{#unless forms.isAlternate}}
     <div class="identity-fields">
       <div class="field field-wealth">
         <label>Wealth Level</label>
@@ -62,6 +69,7 @@
         <input type="number" min="0" max="10" step="1" name="system.legendPoint" value="{{system.legendPoint}}" data-dtype="Number"/>
       </div>
     </div>
+    {{/unless}}
   </div>
 </header>
 

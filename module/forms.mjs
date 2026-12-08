@@ -5,12 +5,19 @@
  * (the feat: "each form is treated as a completely different character for
  * mechanical purposes — possessing different attributes, feats, perks, flaws").
  * Switching forms writes the target form's attributes onto the actor and replaces
- * those items; the actor, its token, and everything else (inventory, name, picture)
- * stay the same.
+ * those items; the actor and everything else (inventory, the actor's own name and
+ * picture) stay the same. An alternate form has a name and images of its own, and
+ * a switch gives the actor's TOKEN the new form's token image and name (see
+ * {@link applyFormToToken}).
  *
  * Storage (all in flags — no schema/template.json change):
  *   flags.openlegend.forms      Array<{ id, name, attributes, items, perksFlaws }>
  *   flags.openlegend.activeForm The id of the currently-loaded form.
+ *
+ * A form entry also carries its own imagery: `img` (portrait), `tokenImg` and,
+ * once token settings have been saved for any form, `token` — how the form's
+ * token looks (X / Y / Z size, image fit, anchor, scale, mirroring, opacity; see
+ * {@link normalizeTokenLook}).
  *
  * `perksFlaws: true` marks a form whose `items` hold its OWN perks and flaws. Forms
  * saved while perks and flaws were still shared by all forms lack it; they are
@@ -331,9 +338,11 @@ export async function ensureFormPerksFlaws(actor) {
  * target's attributes + items onto the actor, carrying damage-taken across.
  * @param {Actor} actor
  * @param {string} targetId
+ * @param {object} [opts]
+ * @param {boolean} [opts.syncToken=true]  Give the token the new form's image and name.
  * @returns {Promise<boolean>}
  */
-export async function switchToForm(actor, targetId) {
+export async function switchToForm(actor, targetId, { syncToken = true } = {}) {
   if ( !game.user?.isGM && !actor.isOwner ) {
     ui.notifications?.warn("You don't have permission to change this actor's form.");
     return false;
@@ -371,8 +380,8 @@ export async function switchToForm(actor, targetId) {
   // 4) Write the target's attributes + per-form profile (archetype / base speed;
   //    initiative is derived from Agility, so it follows the attributes). The actor's
   //    NAME and PORTRAIT are shared identity — never swapped, so the Actors directory
-  //    entry stays the same character. Per-form imagery is applied to TOKENS only,
-  //    via the explicit apply-token-image button.
+  //    entry stays the same character. A form's own name and imagery reach the
+  //    TOKEN only (step 6).
   const attrUpdate = {};
   for ( const [key, a] of Object.entries(target.attributes ?? {}) ) {
     attrUpdate[`system.attributes.${key}.value`] = Number(a?.value ?? 0);
@@ -417,6 +426,11 @@ export async function switchToForm(actor, targetId) {
     "flags.openlegend.formHpExcess": excess
   });
 
+  // 6) The token becomes the new form: its token image and its name. Here rather
+  //    than in the caller, so every way of changing form (Transform, deleting the
+  //    active form, a macro) leaves the token matching the form the actor is in.
+  if ( syncToken ) await applyFormToToken(actor);
+
   actor.sheet?.render(false);
   return true;
 }
@@ -450,14 +464,18 @@ export async function addForm(actor, { formName = "", switch: doSwitch = true, f
     profile.hpMax = storedHpMax(actor);
     profile.defenses = storedDefenses(actor);
   }
-  forms.push({
+  const entry = {
     id, name: label, tier: 1, featId,
     img: actor.img,
     tokenImg: actor.prototypeToken?.texture?.src ?? actor.img,
     profile,
     attributes: blankAttributes(actor), items: [],
     perksFlaws: true                        // a different character: no perks or flaws yet
-  });
+  };
+  // Once forms have token settings of their own, a new one starts from Main's.
+  const mainLook = forms.find(f => f.id === MAIN_FORM_ID)?.token;
+  if ( mainLook ) entry.token = foundry.utils.deepClone(mainLook);
+  forms.push(entry);
 
   await writeForms(actor, forms, activeFormId(actor));
   if ( doSwitch ) await switchToForm(actor, id);
@@ -530,17 +548,26 @@ export async function deleteForm(actor, formId) {
 }
 
 /**
- * Rename a form.
+ * Rename a form. An alternate form's name is its tab label, the name its sheet
+ * shows in place of the actor's, and the name its token carries; so when the
+ * ACTIVE alternate form is renamed, the token is renamed with it. (Main's name
+ * here is only its tab label: the character's own name is the actor's.) An empty
+ * name is ignored.
  * @param {Actor} actor
  * @param {string} formId
  * @param {string} name
  */
 export async function renameForm(actor, formId, name) {
+  if ( !game.user?.isGM && !actor.isOwner ) return;
   const forms = getForms(actor);
   const f = forms.find(x => x.id === formId);
-  if ( !f ) return;
-  f.name = String(name || "").trim() || f.name;
+  const next = String(name || "").trim();
+  if ( !f || !next || (next === f.name) ) return;
+  f.name = next;
   await writeForms(actor, forms, activeFormId(actor));
+  if ( (formId !== MAIN_FORM_ID) && (formId === activeFormId(actor)) ) {
+    await applyFormToToken(actor, { image: false, notify: false });
+  }
 }
 
 /** The tier (1 or 2) of a form; Main has no tier (returns 0). */
@@ -650,36 +677,242 @@ export async function setFormTokenImage(actor, formId, src) {
   actor.sheet?.render(false);
 }
 
+/** How a token image can be fitted to the token's size (core's TextureData modes). */
+export const TOKEN_FIT_MODES = ["fill", "contain", "cover", "width", "height"];
+
 /**
- * Push a form's token image onto the actor's placed token(s) on the current
- * scene AND the prototype token (so future tokens use it too). The "toggle"
- * button. Defaults to the ACTIVE form; pass formId to apply another form's
- * image (the sheet passes the previewed form while one is displayed).
+ * Whether tokens have a Z size (`depth`, beside `width` = X and `height` = Y).
+ * Foundry added it in v14; before that there is nothing to set.
+ * @returns {boolean}
+ */
+export function tokenHasDepth() {
+  return !!CONFIG.Token?.documentClass?.schema?.fields?.depth;
+}
+
+/**
+ * A form's token settings, tidied: every key present and within what a token
+ * accepts. Anything missing or unusable falls back to a new token's default.
+ * The size is the token's X (`width`), Y (`height`) and Z (`depth`) in grid
+ * spaces, as on Foundry's token configuration.
+ * @param {object} [look]
+ * @returns {{width:number, height:number, depth:number, fit:string, anchorX:number,
+ *            anchorY:number, scale:number, mirrorX:boolean, mirrorY:boolean, alpha:number}}
+ */
+export function normalizeTokenLook(look = {}) {
+  const num = (value, fallback) => {
+    if ( (value === "") || (value === null) || (value === undefined) ) return fallback;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+  const size = value => {
+    const n = num(value, 1);
+    return (n > 0) ? Math.round(n * 100) / 100 : 1;      // a token's size must be positive
+  };
+  return {
+    width: size(look.width),
+    height: size(look.height),
+    depth: Math.round(Math.max(0, num(look.depth, 1)) * 100) / 100,   // may be 0, unlike X and Y
+    fit: TOKEN_FIT_MODES.includes(look.fit) ? look.fit : "contain",
+    anchorX: num(look.anchorX, 0.5),
+    anchorY: num(look.anchorY, 0.5),
+    scale: clamp(Math.abs(num(look.scale, 1)) || 1, 0.2, 3),
+    mirrorX: !!look.mirrorX,
+    mirrorY: !!look.mirrorY,
+    alpha: clamp(num(look.alpha, 1), 0, 1)
+  };
+}
+
+/**
+ * Read the same settings off a token (a placed TokenDocument or a prototype
+ * token). A token stores scale and mirroring together, as a signed scale per axis.
+ * @param {TokenDocument|PrototypeToken} token
+ * @returns {object}  See {@link normalizeTokenLook}.
+ */
+export function tokenLookOf(token) {
+  const texture = token?.texture ?? {};
+  const scaleX = Number(texture.scaleX ?? 1);
+  const scaleY = Number(texture.scaleY ?? 1);
+  return normalizeTokenLook({
+    width: token?.width, height: token?.height, depth: token?.depth,
+    fit: texture.fit, anchorX: texture.anchorX, anchorY: texture.anchorY,
+    scale: Math.abs(scaleX), mirrorX: scaleX < 0, mirrorY: scaleY < 0,
+    alpha: token?.alpha
+  });
+}
+
+/** The token whose look stands for "what this actor's token looks like now". */
+function referenceToken(actor) {
+  return (actor.isToken && actor.token) ? actor.token : actor.prototypeToken;
+}
+
+/**
+ * The token settings to show for a form: its own once saved, else Main's, else
+ * what the actor's token looks like now (forms share one look until told apart).
  * @param {Actor} actor
- * @param {object} [opts]
- * @param {string|null} [opts.formId]
+ * @param {string} formId
+ * @returns {object}  See {@link normalizeTokenLook}.
+ */
+export function formTokenLook(actor, formId) {
+  const forms = getForms(actor);
+  const look = forms.find(f => f.id === formId)?.token ?? forms.find(f => f.id === MAIN_FORM_ID)?.token;
+  const current = tokenLookOf(referenceToken(actor));
+  // Settings saved before a key existed (the Z size) show the token's own value for it.
+  return look ? normalizeTokenLook({ ...current, ...look }) : current;
+}
+
+/**
+ * The changes that give one token a form's look.
+ * @param {object} look       The form's `token` settings.
+ * @param {string} [prefix]   Path prefix of the keys ("prototypeToken." on an actor update).
+ * @returns {object}          Flat update data.
+ */
+function tokenLookChanges(look, prefix = "") {
+  const l = normalizeTokenLook(look);
+  const changes = {
+    [`${prefix}width`]: l.width,
+    [`${prefix}height`]: l.height,
+    [`${prefix}texture.fit`]: l.fit,
+    [`${prefix}texture.anchorX`]: l.anchorX,
+    [`${prefix}texture.anchorY`]: l.anchorY,
+    [`${prefix}texture.scaleX`]: l.scale * (l.mirrorX ? -1 : 1),
+    [`${prefix}texture.scaleY`]: l.scale * (l.mirrorY ? -1 : 1),
+    [`${prefix}alpha`]: l.alpha
+  };
+  // The Z size only where tokens have one, and only once the form has been given
+  // one: settings saved before leave the token's own.
+  if ( tokenHasDepth() && (look?.depth !== undefined) && (look?.depth !== null) ) {
+    changes[`${prefix}depth`] = l.depth;
+  }
+  return changes;
+}
+
+/**
+ * Save a form's own token settings. Until this is first used every form shares
+ * the look the token happens to have, and nothing stores it; so the first save
+ * also gives every OTHER form that look as its own, or transforming back would
+ * leave the token looking like the form just edited. When the form is the one
+ * the actor is in, its token takes the new look at once.
+ * @param {Actor} actor
+ * @param {string} formId
+ * @param {object} look   See {@link normalizeTokenLook}.
  * @returns {Promise<boolean>}
  */
-export async function applyTokenImage(actor, { formId = null } = {}) {
+export async function setFormTokenLook(actor, formId, look) {
   if ( !game.user?.isGM && !actor.isOwner ) {
     ui.notifications?.warn("You don't have permission to change this actor's token.");
     return false;
   }
-  const form = formId ? getForms(actor).find(f => f.id === formId) : null;
-  const src = form ? (form.tokenImg || form.img || actor.img) : activeTokenImage(actor);
-  if ( !src ) return false;
+  let forms = getForms(actor);
+  forms = captureInto(forms, actor, activeFormId(actor));
+  const form = forms.find(f => f.id === formId);
+  if ( !form ) return false;
+  const current = tokenLookOf(referenceToken(actor));
+  const shared = forms.find(f => f.id === MAIN_FORM_ID)?.token ?? current;
+  for ( const other of forms ) {
+    if ( !other.token ) other.token = foundry.utils.deepClone(shared);
+    // The same for one setting added later: forms saved before there was a Z size
+    // all share the token's, and need it as their own before one of them changes it.
+    if ( (other.token.depth === undefined) || (other.token.depth === null) ) other.token.depth = current.depth;
+  }
+  form.token = normalizeTokenLook(look);
+  await writeForms(actor, forms, activeFormId(actor));
+  if ( formId === activeFormId(actor) ) {
+    await applyFormToToken(actor, { image: false, name: false, notify: false });
+  }
+  actor.sheet?.render(false);
+  return true;
+}
+
+/**
+ * Token flag: the name a token had before an alternate form renamed it, so going
+ * back to the Main form gives it that name again (a token is often not named
+ * after its actor: "Captain", or "Goblin (3)").
+ */
+const MAIN_TOKEN_NAME_FLAG = "mainTokenName";
+
+/**
+ * The changes that give one token (a placed TokenDocument, or the actor's
+ * prototype token) the name of a form: an alternate form's own name, remembering
+ * what the token was called before; for Main, the remembered name back. A token no
+ * alternate form has renamed is left alone on Main, whatever it is called.
+ * @param {TokenDocument|PrototypeToken} token
+ * @param {object} form       The form entry.
+ * @param {string} [prefix]   Path prefix of the keys ("prototypeToken." on an actor update).
+ * @returns {object}          Flat update data; empty when there is nothing to change.
+ */
+function tokenNameChanges(token, form, prefix = "") {
+  const remembered = token?.flags?.openlegend?.[MAIN_TOKEN_NAME_FLAG];
+  const hasRemembered = (typeof remembered === "string") && (remembered !== "");
+  const changes = {};
+  if ( form.id === MAIN_FORM_ID ) {
+    if ( !hasRemembered ) return changes;
+    changes[`${prefix}name`] = remembered;
+    changes[`${prefix}flags.openlegend.-=${MAIN_TOKEN_NAME_FLAG}`] = null;
+    return changes;
+  }
+  const name = String(form.name ?? "").trim();
+  if ( !name ) return changes;
+  if ( token.name === name ) return changes;
+  changes[`${prefix}name`] = name;
+  // Only the first alternate form remembers: from then on the token's name is a
+  // form's, not the character's.
+  if ( !hasRemembered ) changes[`${prefix}flags.openlegend.${MAIN_TOKEN_NAME_FLAG}`] = token.name;
+  return changes;
+}
+
+/**
+ * Make the actor's token look like a form: push the form's token image, its name
+ * and its token settings (size, image fit, anchor, scale, mirroring, opacity —
+ * once the form has any) onto the placed token(s) on the current scene AND the
+ * prototype token (so tokens placed later match too). Runs on every form switch,
+ * and from the sheet's "Apply to token" button. Defaults to the ACTIVE form; pass
+ * formId for another (the sheet passes the previewed form while one is displayed).
+ * @param {Actor} actor
+ * @param {object} [opts]
+ * @param {string|null} [opts.formId]
+ * @param {boolean} [opts.image=true]   Apply the form's token image.
+ * @param {boolean} [opts.name=true]    Apply the form's name (see {@link tokenNameChanges}).
+ * @param {boolean} [opts.look=true]    Apply the form's token settings (see {@link setFormTokenLook}).
+ * @param {boolean} [opts.notify=true]  Say what was updated.
+ * @returns {Promise<boolean>}
+ */
+export async function applyFormToToken(actor, { formId = null, image = true, name = true, look = true, notify = true } = {}) {
+  if ( !game.user?.isGM && !actor.isOwner ) {
+    ui.notifications?.warn("You don't have permission to change this actor's token.");
+    return false;
+  }
+  const forms = getForms(actor);
+  const form = forms.find(f => f.id === (formId ?? activeFormId(actor))) ?? forms[0];
+  if ( !form ) return false;
+  const src = image ? (form.tokenImg || form.img || actor.img) : null;
+  const hasLook = look && !!form.token;
 
   // Prototype token (future placements).
-  await actor.update({ "prototypeToken.texture.src": src });
+  const proto = {
+    ...(name ? tokenNameChanges(actor.prototypeToken, form, "prototypeToken.") : {}),
+    ...(hasLook ? tokenLookChanges(form.token, "prototypeToken.") : {})
+  };
+  if ( src ) proto["prototypeToken.texture.src"] = src;
+  if ( !foundry.utils.isEmpty(proto) ) await actor.update(proto);
 
   // Placed token documents on the active scene.
   const tokens = (actor.getActiveTokens?.(true, true) ?? [])
     .filter(t => t.parent === canvas?.scene);
-  for ( const t of tokens ) await t.update({ "texture.src": src });
+  for ( const t of tokens ) {
+    const changes = {
+      ...(name ? tokenNameChanges(t, form) : {}),
+      ...(hasLook ? tokenLookChanges(form.token) : {})
+    };
+    if ( src ) changes["texture.src"] = src;
+    if ( !foundry.utils.isEmpty(changes) ) await t.update(changes);
+  }
 
-  ui.notifications?.info(tokens.length
-    ? `Updated ${tokens.length} token${tokens.length === 1 ? "" : "s"} to the current form's image.`
-    : "Prototype token image updated (no token on this scene).");
+  if ( notify ) {
+    ui.notifications?.info(tokens.length
+      ? `Updated ${tokens.length} token${tokens.length === 1 ? "" : "s"} to ${form.name}.`
+      : `Prototype token updated to ${form.name} (no token on this scene).`);
+  }
   return true;
 }
 

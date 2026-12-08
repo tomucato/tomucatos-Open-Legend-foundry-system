@@ -3,6 +3,8 @@ import { rollAction, prepareActionRoll } from "../dice/action-roll.mjs";
 import * as Forms from "../forms.mjs";
 import * as Companion from "../companion.mjs";
 import { openActorConfig, actorConfigFields } from "../dialogs/actor-config.mjs";
+import { openFormTokenConfig } from "../dialogs/form-token-config.mjs";
+import { searchableSelect } from "../helpers/searchable-select.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { resolveEffectPrompts, hasReachedPrompts, effectActsOnActor } from "../dialogs/effect-prompts.mjs";
 
@@ -82,6 +84,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       formEditTokenImage: OpenLegendActorSheet.#onFormEditTokenImage,
       formEditPortrait: OpenLegendActorSheet.#onFormEditPortrait,
       formApplyToken: OpenLegendActorSheet.#onFormApplyToken,
+      formTokenConfig: OpenLegendActorSheet.#onFormTokenConfig,
       viewCompanion: OpenLegendActorSheet.#onViewCompanion,
       actionMenuToggle: OpenLegendActorSheet.#onActionMenuToggle,
       configureOpenLegend: OpenLegendActorSheet.#onConfigureOpenLegend,
@@ -1584,6 +1587,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       active: activeId,
       activeName: activeForm.name,
       shownId: shown.id,
+      // An alternate form's own name: what its sheet shows in place of the
+      // actor's name, and what its token is called.
+      shownName: shown.name,
       preview: isPreview ? { id: shown.id, name: shown.name } : null,
       // NPCs: every form has its own (GM-set) max HP and defenses — the sheet's
       // fields edit the DISPLAYED form's.
@@ -1910,6 +1916,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     this.element.addEventListener("pointerdown", ev => {
       if ( this.#actionMenuOpen && !ev.target.closest?.(".ol-fab") ) this.#setActionMenuOpen(false);
     }, { signal: this.#actionMenuAbort.signal });
+    // The alternate form's tier picker is a searchable box like the system's
+    // other pickers (for viewers too: it then just shows the tier, disabled).
+    for ( const select of this.element.querySelectorAll(".ol-form-tier") ) searchableSelect(select);
     if ( !this.isEditable ) return;
     for ( const select of this.element.querySelectorAll(".feature-add") ) {
       select.addEventListener("change", this.#onFeatureAdd.bind(this));
@@ -1918,11 +1927,33 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     for ( const select of this.element.querySelectorAll(".feat-add") ) {
       select.addEventListener("change", this.#onFeatAdd.bind(this));
     }
-    // Alternate-form tier selector (drives the form's attribute/feat allowances).
+    // Alternate-form tier selector (drives the form's attribute/feat allowances)
+    // and the form's own name (the header's Name box while an alternate form is
+    // shown; it has no `name` attribute, so the actor's name never changes with
+    // it). Both write the stored forms themselves, so the change must not reach
+    // the sheet's submit-on-change as well: while a form is only being VIEWED
+    // that submit rewrites the stored forms from what it read before this write
+    // landed, and the new tier or name was lost.
     for ( const select of this.element.querySelectorAll(".ol-form-tier") ) {
       select.addEventListener("change", ev => {
+        ev.stopPropagation();
         const id = ev.currentTarget.dataset.formId;
         Forms.setFormTier(this.document, id, ev.currentTarget.value);
+      });
+    }
+    for ( const input of this.element.querySelectorAll(".ol-form-name") ) {
+      // Enter would submit the sheet (the same lost write): commit the box instead.
+      input.addEventListener("keydown", ev => {
+        if ( ev.key !== "Enter" ) return;
+        ev.preventDefault();
+        ev.currentTarget.blur();
+      });
+      input.addEventListener("change", async ev => {
+        ev.stopPropagation();
+        const id = ev.currentTarget.dataset.formId;
+        await Forms.renameForm(this.document, id, ev.currentTarget.value);
+        // An emptied box is not a name: put the form's back.
+        this.render(false);
       });
     }
     // Companion tier selector (above the header) — keeps the parent's feat tier in sync.
@@ -3406,10 +3437,11 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
   /**
    * TRANSFORM — the one action that changes the ACTIVE form on the live actor:
-   * runs the real switch (attributes/feats/actions swap, damage carries) and then
-   * applies the new form's token image to the placed token(s) + prototype, like
-   * the "Apply to token" button. Transforms into the previewed form when one is
-   * being viewed, else the button's data-form-id (the next form in order).
+   * runs the real switch (attributes/feats/actions swap, damage carries), which
+   * also gives the placed token(s) + prototype the new form's token image and
+   * name, like the "Apply to token" button. Transforms into the previewed form
+   * when one is being viewed, else the button's data-form-id (the next form in
+   * order).
    * @this {OpenLegendActorSheet}
    * @param {PointerEvent} event
    * @param {HTMLElement} target  Carries data-form-id (the fallback target).
@@ -3420,8 +3452,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const targetId = this.#previewFormId ?? target.dataset.formId;
     if ( !targetId || (targetId === Forms.activeFormId(actor)) ) return;
     this.#previewFormId = null;
-    const ok = await Forms.switchToForm(actor, targetId);
-    if ( ok ) await Forms.applyTokenImage(actor);
+    await Forms.switchToForm(actor, targetId);
   }
 
   /**
@@ -3532,16 +3563,31 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   }
 
   /**
-   * "Apply to token" toggle: push the active form's token image onto the placed
-   * token(s) + prototype token.
+   * "Apply to token": push the displayed form's token image, name and token
+   * settings onto the placed token(s) + prototype token. (A transform does this
+   * by itself; the button is for after changing the image, or a token placed
+   * since.)
    * @this {OpenLegendActorSheet}
    * @param {PointerEvent} event
    * @param {HTMLElement} target
    */
   static async #onFormApplyToken(event, target) {
     event.preventDefault();
-    // Apply the DISPLAYED form's token image (the previewed one while previewing).
-    await Forms.applyTokenImage(this.document, { formId: this.#previewFormId });
+    // Apply the DISPLAYED form (the previewed one while previewing).
+    await Forms.applyFormToToken(this.document, { formId: this.#previewFormId });
+  }
+
+  /**
+   * The gear beside "Apply to token": the displayed form's own token settings
+   * (size, image fit, anchor, scale, mirroring, opacity).
+   * @this {OpenLegendActorSheet}
+   * @param {PointerEvent} event
+   */
+  static async #onFormTokenConfig(event) {
+    event.preventDefault();
+    if ( !this.isEditable ) return;
+    const actor = this.document;
+    await openFormTokenConfig(actor, this.#previewFormId ?? Forms.activeFormId(actor));
   }
 
   /**
