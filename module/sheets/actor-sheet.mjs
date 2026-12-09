@@ -7,6 +7,7 @@ import { openFormTokenConfig } from "../dialogs/form-token-config.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { resolveEffectPrompts, hasReachedPrompts, effectActsOnActor } from "../dialogs/effect-prompts.mjs";
+import { endShapeshift } from "../shapeshift.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -95,6 +96,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       formTokenConfig: OpenLegendActorSheet.#onFormTokenConfig,
       formBarToggle: OpenLegendActorSheet.#onFormBarToggle,
       viewCompanion: OpenLegendActorSheet.#onViewCompanion,
+      shapeshiftEnd: OpenLegendActorSheet.#onShapeshiftEnd,
       actionMenuToggle: OpenLegendActorSheet.#onActionMenuToggle,
       configureOpenLegend: OpenLegendActorSheet.#onConfigureOpenLegend,
       pilotOpen: OpenLegendActorSheet.#onPilotOpen,
@@ -212,6 +214,12 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
    *     with a number from the wrong scale.
    */
   async _processSubmitData(event, form, submitData, options) {
+    // Shapeshift: a borrowed attribute score is never the actor's own to save. Its
+    // row has no input (attribute-shapeshift.hbs); this covers a sheet that was
+    // rendered just before the actor was shapeshifted.
+    for ( const key of Object.keys(this.actor.system?.shapeshift?.attributes ?? {}) ) {
+      if ( submitData?.system?.attributes ) delete submitData.system.attributes[key];
+    }
     if ( !this.isFormPreview ) return super._processSubmitData(event, form, submitData, options);
     const flat = foundry.utils.flattenObject(submitData ?? {});
     const patch = {};
@@ -412,6 +420,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/effects.html",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/item-attributes.hbs",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs",
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-bar.hbs",
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/attribute-shapeshift.hbs",
+        "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-tag.hbs",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-menu.hbs",
         "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-section.hbs"
       ],
@@ -611,6 +622,10 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     };
     // Derived carrying-capacity counters/limits (computed in prepareDerivedData).
     context.carry = this.actor.system.carry;
+
+    // Shapeshift (boon): the bar across the top of the sheet while the actor wears
+    // a borrowed shape (module/shapeshift.mjs).
+    context.shapeshift = this._prepareShapeshift();
 
     // Re-derive the dice formulas onto the plain object copy (toObject drops
     // the non-schema fields we attach in prepareDerivedData).
@@ -1180,6 +1195,39 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   }
 
   /**
+   * What the sheet says about a Shapeshift the actor is under: the form taken,
+   * the power level, and a tooltip listing what is borrowed. Null when the actor
+   * is in its own shape.
+   * @returns {{formName: string, powerLevel: number, tooltip: string}|null}
+   * @private
+   */
+  _prepareShapeshift() {
+    const shift = this.actor.system?.shapeshift;
+    if ( !shift ) return null;
+    const esc = s => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "");
+    const labels = CONFIG.OPENLEGEND?.attributeLabels ?? {};
+    const scores = Object.entries(shift.attributes ?? {})
+      .filter(([, value]) => value > 0)
+      .map(([key, value]) => `${labels[key] ?? key} ${value}`);
+    const zeroed = Object.values(shift.attributes ?? {}).filter(value => value === 0).length;
+    const speed = shift.speed ?? {};
+    const speeds = [`Speed ${Number(speed.value) || 0}'`];
+    for ( const [mode, label] of [["climb", "Climb"], ["swim", "Swim"], ["fly", "Fly"]] ) {
+      if ( Number(speed[mode]) > 0 ) speeds.push(`${label} ${speed[mode]}'`);
+    }
+    const formName = shift.formName || "another form";
+    const lines = [
+      `<strong class="ol-action-tip-title">Shapeshifted into ${esc(formName)}</strong>`,
+      `<span class="ol-action-tip-state">Power level ${shift.powerLevel}, Alteration ${shift.alteration}</span>`,
+      scores.length ? `<span class="ol-action-tip-text">${esc(scores.join(" · "))}</span>` : "",
+      zeroed ? `<span class="ol-action-tip-text">${zeroed} other attribute${zeroed === 1 ? "" : "s"} at 0</span>` : "",
+      `<span class="ol-action-tip-text">${esc(speeds.join(" · "))}${(shift.hpMax !== null) ? ` · Max HP ${shift.hpMax}` : ""}</span>`,
+      `<span class="ol-action-tip-text">The scores, speed, max HP and token are ${esc(formName)}'s until the boon is removed. Damage taken carries over.</span>`
+    ];
+    return { formName, powerLevel: shift.powerLevel, tooltip: lines.join("") };
+  }
+
+  /**
    * Group attribute entries by category for display, preserving book order.
    * @param {object} attributes  The system.attributes object.
    * @returns {Array<{key: string, label: string, attributes: Array}>}
@@ -1190,6 +1238,10 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const categories = cfg.categories ?? {};
     const costForScore = cfg.costForScore ?? (s => (Number(s) * (Number(s) + 1)) / 2);
     const labels = cfg.attributeLabels ?? {};
+    // Shapeshift: the scores borrowed from the new form. Their rows are shown
+    // locked (no input, no points): they are not the actor's own to edit.
+    const shift = this.actor.system?.shapeshift ?? null;
+    const sourceAttrs = this.actor._source?.system?.attributes ?? {};
     const groups = [];
     for ( const [catKey, cat] of Object.entries(categories) ) {
       const attrs = [];
@@ -1212,6 +1264,14 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           maxScore,
           overMax: (maxScore !== null) && (ownValue > maxScore)
         });
+        if ( shift && (attrKey in (shift.attributes ?? {})) ) {
+          const row = attrs.at(-1);
+          const own = Math.max(0, Math.floor(Number(sourceAttrs[attrKey]?.value) || 0));
+          row.shapeshifted = true;
+          row.overMax = false;
+          row.shapeshiftHint = `Shapeshift: ${attr.label} ${shift.attributes[attrKey]} comes from ${shift.formName || "the new form"}. `
+            + `Its own ${attr.label} (${own}) is back when the boon is removed.`;
+        }
         // Attribute Substitution: a second, LOCKED row for this dependent
         // attribute showing the substituted (primary) value + dice. No points,
         // not editable; this is the value the sheet/derived stats use. The
@@ -3958,6 +4018,30 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       buttons: [{ action: "close", label: "Close", icon: "fas fa-check", default: true }],
       rejectClose: false
     });
+  }
+
+  /**
+   * The "End" button of the Shapeshift bar: after a confirmation, remove the
+   * Shapeshift boon from the actor. Its own attributes, speed, max HP and token
+   * come back, and the damage taken carries over. Always the real document, even
+   * while a form is previewed.
+   * @this {OpenLegendActorSheet}
+   * @param {PointerEvent} event
+   */
+  static async #onShapeshiftEnd(event) {
+    event.preventDefault();
+    const actor = this.document;
+    const shift = actor.system?.shapeshift;
+    if ( !shift ) return;
+    const esc = s => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "");
+    const { DialogV2 } = foundry.applications.api;
+    const ok = await DialogV2.confirm({
+      window: { title: "End Shapeshift" },
+      content: `<p>End the Shapeshift of <strong>${esc(actor.name)}</strong>?</p>
+        <p>The boon is removed: attributes, speed, max HP and token go back to normal, and the damage taken carries over. Turning into <strong>${esc(shift.formName || "the form")}</strong> again takes a new invocation.</p>`,
+      rejectClose: false, modal: true
+    }).catch(() => false);
+    if ( ok ) await endShapeshift(actor);
   }
 
   /**

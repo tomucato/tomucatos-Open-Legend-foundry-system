@@ -917,6 +917,7 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   min-height: 26px;
   line-height: 24px;
   text-align: center;
+  padding-left: 26px;        /* as much as the chevron takes on the right */
 }
 .openlegend.sheet .ol-form-token-img {
   border: 1px solid var(--ol-gold);
@@ -6521,14 +6522,42 @@ body.ol-dark-theme button.ol-undo-bane {
    hidden <select>. Its list of matches is attached to <body> and floats over the
    page (positioned by the helper), so it never pushes the layout. */
 .ol-search-select {
+  position: relative;
   flex: 1;
   min-width: 0;
 }
 .form-group > .ol-search-select {
   flex: 2;
 }
-.ol-search-select input[type="text"] {
+/* The doubled class only raises the rule above a window's own input padding. */
+.ol-search-select.ol-search-select input[type="text"] {
   width: 100%;
+  padding-right: 26px;
+  text-overflow: ellipsis;
+}
+/* A chevron at the right end tells the box apart from a plain text field: it is
+   a select box. It turns over while the list is open and fades with a disabled
+   box. Clicks pass through it to the box. */
+.ol-search-select::after {
+  content: "\f078";
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  transform: translateY(-50%);
+  font-family: var(--font-awesome, "Font Awesome 6 Pro");
+  font-weight: 900;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ol-gold, currentColor);
+  opacity: 0.85;
+  pointer-events: none;
+  transition: transform 0.15s ease;
+}
+.ol-search-select.is-open::after {
+  transform: translateY(-50%) rotate(180deg);
+}
+.ol-search-select:has(input:disabled)::after {
+  opacity: 0.35;
 }
 .ol-search-select-list {
   position: fixed;
@@ -6615,4 +6644,224 @@ body.ol-dark-theme button.ol-undo-bane {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* ---- Shapeshift (boon, module/shapeshift.mjs) --------------------------- */
+/* Shapeshift Forms Folder settings menu. */
+.ol-shapeshift-folder-config .ol-shapeshift-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ol-shapeshift-folder-config .ol-shapeshift-folder .form-group {
+  margin: 4px 0;
+}
+
+/* The grant dialog: one row per choice with its label on the left, then what the
+   form gives and what to rule on. Rows keep clear of each other, of the intro
+   above and of the buttons below; it follows the dialog's parchment / dark
+   palette (the dialog also carries `ol-defense-report`). */
+.application.ol-shapeshift-dialog .ol-shapeshift-intro {
+  margin: 0 0 14px;
+}
+.application.ol-shapeshift-dialog .form-group {
+  margin: 0 0 12px;
+  gap: 4px 10px;
+}
+.application.ol-shapeshift-dialog .form-group > label {
+  flex: 0 0 9.5rem;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-shapeshift-dialog .form-fields {
+  gap: 8px;
+}
+.application.ol-shapeshift-dialog .form-fields > label.checkbox {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ol-ink);
+}
+.application.ol-shapeshift-dialog input[type="number"],
+.application.ol-shapeshift-dialog input[type="text"] {
+  color: var(--ol-ink);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--ol-gold);
+}
+.application.ol-shapeshift-dialog input[type="number"] {
+  flex: 0 0 5rem;
+  text-align: center;
+}
+.application.ol-shapeshift-dialog .hint {
+  margin: 2px 0 0;
+  color: var(--ol-ink);
+  opacity: 0.75;
+}
+/* A power level or Alteration score the invocation already decided. */
+.application.ol-shapeshift-dialog .ol-shapeshift-fixed {
+  flex: 0 0 auto;
+  min-width: 2.25rem;
+  padding: 2px 10px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--ol-heading);
+  background: rgba(194, 146, 43, 0.14);
+  border: 1px solid var(--ol-gold);
+  border-radius: 5px;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-preview {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 4px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid rgba(194, 146, 43, 0.55);
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.08);
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-preview:empty {
+  display: none;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-preview dt {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ol-heading);
+  /* Foundry gives every <dt> a black drop shadow, made for light text on a dark
+     window: under these labels it only smears them. */
+  text-shadow: none;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-preview dd {
+  margin: 0;
+  color: var(--ol-ink);
+}
+/* What the people at the table have to rule on: in the dialog, in the effect's
+   notes and on the chat card. */
+.ol-shapeshift-warnings {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ol-shapeshift-warnings li {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  border-left: 3px solid #c9772b;
+  border-radius: 3px;
+  background: rgba(201, 119, 43, 0.14);
+}
+.ol-shapeshift-warnings li i {
+  margin-right: 4px;
+  color: #c9772b;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-warnings {
+  margin: 0 0 12px;
+}
+.ol-shapeshift-note ul:not(.ol-shapeshift-warnings) {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.ol-shapeshift-note p {
+  margin: 6px 0 2px;
+}
+
+/* The bar across the top of a sheet whose actor is shapeshifted. */
+.openlegend.sheet .ol-shapeshift-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 8px;
+  background: rgba(194, 146, 43, 0.14);
+  font-size: 12px;
+}
+.openlegend.sheet .ol-shapeshift-bar > i {
+  color: var(--ol-gold);
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-bar-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-bar-level {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  font-weight: 700;
+  border: 1px solid var(--ol-gold);
+  border-radius: 10px;
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-end {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(180deg, var(--ol-purple-light, #4a3494), var(--ol-purple, #301e69));
+  border: 1px solid var(--ol-gold);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-end:hover {
+  filter: brightness(1.15);
+  text-shadow: none;
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-end i {
+  color: var(--ol-gold-light, #e3b94f);
+}
+/* An item row borrowed with the Shapeshift (an action of the new form, or a
+   weapon such an action uses): a small pill after its name. */
+.openlegend.sheet .ol-shapeshift-tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--ol-gold);
+  background: rgba(194, 146, 43, 0.14);
+  border: 1px solid var(--ol-gold);
+  border-radius: 9px;
+  cursor: help;
+}
+.openlegend.sheet .ol-shapeshift-tag i {
+  font-size: 9px;
+}
+/* Tick boxes and radio buttons of the grant dialog. Foundry draws them as a font
+   glyph coloured and weighted by these variables, and its own colour for an
+   unticked one is close to the dialog's background in the dark theme, where the
+   box all but disappeared. Gold on both palettes: an outline while empty (the
+   glyph's regular weight), filled once set (its solid weight). */
+.application.ol-shapeshift-dialog input[type="checkbox"],
+.application.ol-shapeshift-dialog input[type="radio"] {
+  --checkbox-font-weight: 400;
+  --checkbox-background-color: var(--ol-gold);
+  --checkbox-checked-color: var(--ol-gold);
+  --checkbox-checkmark-color: transparent;
+  flex: 0 0 auto;
+}
+.application.ol-shapeshift-dialog input[type="checkbox"]:checked::after,
+.application.ol-shapeshift-dialog input[type="radio"]:checked::after {
+  font-weight: 900;
+}
+.application.ol-shapeshift-dialog label.checkbox:has(input:disabled) {
+  opacity: 0.55;
+}
+/* The "also take its actions" row of the grant dialog: the tick box and its text
+   sit together on the left of the fields column. */
+.application.ol-shapeshift-dialog .ol-shapeshift-actions .form-fields > label.checkbox {
+  justify-content: flex-start;
+}
+/* A borrowed attribute score: the locked value box of a substituted score, with a paw. */
+.openlegend.sheet .attribute-shapeshifted .attribute-value-locked {
+  cursor: help;
 }

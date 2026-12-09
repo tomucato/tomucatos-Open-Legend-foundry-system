@@ -1,6 +1,8 @@
 import { prepareActionRoll } from "../dice/action-roll.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { isSummonAction, summonSlots, summonableMinions, summonFoldersFor } from "../summons.mjs";
+import { isShapeshiftAction, shapeshiftForms, shapeshiftFoldersFor, SHAPESHIFT_FORM_TYPES } from "../shapeshift.mjs";
+import { searchableSelect } from "../helpers/searchable-select.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -1776,6 +1778,41 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     await this._prepareAuraOptions(context, sys, { attrKey, attrLabel, auraPl: effectivePl });
     await this._prepareBarrierOptions(context, sys, { attrLabel, barrierPl: effectivePl });
     this._prepareSummonOptions(context, sys, { summonPl: effectivePl });
+    this._prepareShapeshiftOptions(context, sys);
+  }
+
+  /**
+   * Build the Shapeshift form picker. A Shapeshift action can be assigned one
+   * form from the user's shapeshift forms folder (see module/shapeshift.mjs): it
+   * is the form offered first when the boon is granted. Left unassigned, the
+   * grant simply asks. Decorates `context` with showShapeshiftForm + the options.
+   * @param {object} context
+   * @param {object} sys
+   * @private
+   */
+  _prepareShapeshiftOptions(context, sys) {
+    context.showShapeshiftForm = isShapeshiftAction(sys);
+    if ( !context.showShapeshiftForm ) return;
+    const actor = this.item.actor;
+    const folders = shapeshiftFoldersFor([actor]);
+    const forms = shapeshiftForms([actor]).filter(f => f.uuid !== actor?.uuid);
+    const assigned = String(sys.shapeshiftActor ?? "");
+    const options = forms.map(f => ({
+      uuid: f.uuid,
+      label: `${f.name} (${f.typeLabel})${(folders.length > 1) ? ` — ${f.folder}` : ""}`,
+      selected: f.uuid === assigned
+    }));
+    // An assigned form stays listed even when it has left the folder, so the
+    // field never silently empties.
+    if ( assigned && !options.some(o => o.selected) ) {
+      const doc = foundry.utils.fromUuidSync(assigned, { strict: false });
+      const usable = doc && SHAPESHIFT_FORM_TYPES.includes(doc.type);
+      options.unshift({ uuid: assigned, label: usable ? `${doc.name} — not in the folder` : "Missing form", selected: true });
+    }
+    context.shapeshiftNoFolder = !folders.length;
+    context.shapeshiftNoForms = !!folders.length && !forms.length;
+    context.shapeshiftAssigned = !!assigned;
+    context.shapeshiftForms = options;
   }
 
   /**
@@ -2207,6 +2244,14 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       for ( const sel of this.element.querySelectorAll(".action-summon-slot") ) {
         sel.addEventListener("change", this.#onSummonSlotPick.bind(this));
       }
+      // Shapeshift: the form picker, a searchable box. Its "ask each time" entry
+      // stands for no form at all, so it is saved from a change listener instead
+      // of being a named field.
+      const shapeshiftForm = this.element.querySelector(".action-shapeshift-form");
+      if ( shapeshiftForm ) {
+        searchableSelect(shapeshiftForm);
+        shapeshiftForm.addEventListener("change", this.#onShapeshiftFormPick.bind(this));
+      }
       // Picking a weapon with the Area Extraordinary property forces the action
       // into that area (an area item "always makes multi-target area attacks").
       const weaponPick = this.element.querySelector("select[name='system.weaponId']");
@@ -2435,6 +2480,18 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       === String(CONFIG.OPENLEGEND?.RESISTANCE_BOON_NAME ?? "resistance").toLowerCase());
     if ( !isResistance ) update["system.auraRadiateResistanceType"] = "";
     await this.item.update(update);
+  }
+
+  /**
+   * Store the form assigned to a Shapeshift action: `system.shapeshiftActor`, an
+   * actor uuid, or "" to be asked for the form each time the boon is granted.
+   * @param {Event} event
+   * @private
+   */
+  async #onShapeshiftFormPick(event) {
+    event.stopPropagation();   // not a named field: keep it out of the form's own submit
+    const value = event.currentTarget.value;
+    await this.item.update({ "system.shapeshiftActor": (value === "none") ? "" : value });
   }
 
   /**

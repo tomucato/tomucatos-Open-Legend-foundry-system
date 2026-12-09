@@ -345,6 +345,7 @@
             "summonCount": 2,
             "summonActors": [],
             "summonLevelFilter": 0,
+            "shapeshiftActor": "",
             "area": {
                 "shape": "cone",
                 "length": 10,

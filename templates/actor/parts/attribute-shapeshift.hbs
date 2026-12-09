@@ -1,0 +1,16 @@
+{{!-- An attribute row whose score is BORROWED from another creature (the Shapeshift
+      boon, module/shapeshift.mjs): shown and rollable, but not editable. There is
+      no input on purpose: the sheet saves every input it holds on each change, and
+      a borrowed score must never be saved as the character's own.
+      Expects `attr` (a row from the sheet's _buildAttributeGroups); `report` adds
+      the "how is this calculated" icon and `cost` the attribute-points column, on
+      the sheets whose own rows have them. --}}
+<div class="attribute flexrow attribute-shapeshifted" data-tooltip="{{attr.shapeshiftHint}}">
+  <a class="attribute-roll" data-action="attributeRoll" data-attribute="{{attr.key}}" draggable="true" title="Roll {{attr.label}} (1d20{{#if attr.dice}} + {{attr.dice}}{{/if}}). Drag to the hotbar for a macro.">
+    <i class="fas fa-dice-d20"></i> {{attr.label}}
+  </a>
+  {{#if report}}<a class="defense-report attribute-report" data-action="statReport" data-stat="attribute" data-key="{{attr.key}}" title="How is {{attr.label}} calculated?"><i class="fas fa-circle-info"></i></a>{{/if}}
+  <span class="attribute-dice" title="Bonus dice from the borrowed score">{{#if attr.dice}}{{attr.dice}}{{else}}&mdash;{{/if}}</span>
+  {{#if cost}}<span class="attribute-cost attribute-cost-none" title="Borrowed from the new form: no points">&mdash;</span>{{/if}}
+  <span class="attribute-value attribute-value-locked"><i class="fas fa-paw"></i> {{attr.value}}</span>
+</div>

@@ -31,6 +31,7 @@
           <span class="inv-col-name">
             <img src="{{item.img}}" title="{{item.name}}" width="22" height="22"/>
             <a class="item-name action-roll" data-action="actionRoll" title="Roll {{item.name}} ({{item.derived.attribute}})"><i class="fas fa-dice-d20 action-name-roll"></i> {{item.name}}</a>
+            {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-tag.hbs" item=item}}
           </span>
           <span class="inv-col-attr">{{item.derived.attribute}}{{#if item.derived.resolve}} <span class="action-row-resolve">{{item.derived.resolve}}</span>{{/if}}</span>
           <span class="inv-col-type">{{item.derived.target}}</span>

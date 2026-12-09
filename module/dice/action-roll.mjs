@@ -1,5 +1,6 @@
 import { openRollDialog, actorRollModifiers, buildFormula } from "./roll-dialog.mjs";
 import { renderSummonHandles } from "../summons.mjs";
+import { isShapeshiftBoon, isShapeshiftAction, applyShapeshift } from "../shapeshift.mjs";
 import { promptNullifyRemoval, promptRestorationDispel } from "../dialogs/bane-dialogs.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { missOptionsEnabled } from "../miss-options.mjs";
@@ -1074,6 +1075,8 @@ function targetSnapshot(sys) {
     // Summon Creature: the creature count and the minions assigned to its slots,
     // so the card's summon chips survive re-targeting.
     summonCount: Number(sys.summonCount ?? 1), summonActors: [...(sys.summonActors ?? [])],
+    // Shapeshift: the form assigned to the action, offered first when the boon is granted.
+    shapeshiftActor: sys.shapeshiftActor ?? "",
     // Aura radiated bane/boon — carried so the Grant button can flag the granted
     // Aura effect for the live-aura engine (and survive re-targeting).
     auraRadiateKind: sys.auraRadiateKind ?? "", auraRadiateUuid: sys.auraRadiateUuid ?? "",
@@ -1233,7 +1236,7 @@ async function buildActionTargetSection({ snapshot, action = null }) {
     const extraordinary = !!sys.extraordinaryHealing
       && /heal/i.test(String(sys.boonName ?? ""))
       && (cfg.hasExtraordinaryHealing?.(rollerActor) ?? false);
-    html += renderBoonHandle(sys, attrScore, total, { invokeRoll, instantaneous, healTargets, autoSuccess, extraordinary, achievedPl: boonAchievedPl });
+    html += renderBoonHandle(sys, attrScore, total, { invokeRoll, instantaneous, healTargets, autoSuccess, extraordinary, achievedPl: boonAchievedPl, actorUuid });
     // Summon Creature: the creatures assigned to the action's slots, to drag onto
     // the scene — shown on a failed invocation too (see module/summons.mjs).
     html += renderSummonHandles(sys);
@@ -1717,7 +1720,7 @@ function renderBaneHandle(sys, invokeRoll = null, damageTargets = []) {
  *                                           auto-success passes the score's maximum).
  * @returns {string} HTML, or "" if the action has no chosen boon / the roll failed.
  */
-function renderBoonHandle(sys, attrScore, total, { invokeRoll = null, instantaneous = false, healTargets = [], autoSuccess = false, extraordinary = false, achievedPl = 0 } = {}) {
+function renderBoonHandle(sys, attrScore, total, { invokeRoll = null, instantaneous = false, healTargets = [], autoSuccess = false, extraordinary = false, achievedPl = 0, actorUuid = "" } = {}) {
   if ( !sys.boonUuid ) return "";
   const escape = foundry.utils.escapeHTML ?? (s => s);
   // The level the invocation landed at (computed by the caller from the roll
@@ -1738,8 +1741,13 @@ function renderBoonHandle(sys, attrScore, total, { invokeRoll = null, instantane
   }
 
   const plText = chosenPl ? ` (PL ${chosenPl})` : "";
+  // Shapeshift: the invoking (Alteration) score and the form assigned to the
+  // action ride along, so dropping the chip on a token does not ask for them.
+  const shapeshift = isShapeshiftAction(sys)
+    ? { alteration: Number.isFinite(Number(attrScore)) ? Number(attrScore) : null, formUuid: sys.shapeshiftActor ?? "", invokerUuid: actorUuid ?? "" }
+    : undefined;
   const payload = escape(JSON.stringify({
-    type: "openlegend.boon", boonUuid: sys.boonUuid, powerLevel: chosenPl
+    type: "openlegend.boon", boonUuid: sys.boonUuid, powerLevel: chosenPl, shapeshift
   }));
   // Compact chip: the boon name + PL, both as the label and the tooltip.
   const label = `${escape(sys.boonName)}${plText}`;
@@ -2581,6 +2589,13 @@ function resolveBoonTargets({ sys, total, attrScore = Infinity, suppressGrant = 
     powerLevel: appliedPl
   } : null;
 
+  // Shapeshift: the invoking (Alteration) score and the form assigned to the action,
+  // carried to the Grant button so the grant does not ask for them again.
+  const shapeshift = isShapeshiftBoon(boonName) ? {
+    alteration: Number.isFinite(cap) ? cap : null,
+    formUuid: sys.shapeshiftActor ?? ""
+  } : null;
+
   // Restoration: at ROLL TIME, surface on the card which of THIS target's banes
   // ABOVE the score's reachable ceiling the roll already reached — a bane at PL P
   // is dispellable when the roll met CR 20 + 2·P. Shown as a note on each
@@ -2636,6 +2651,8 @@ function resolveBoonTargets({ sys, total, attrScore = Infinity, suppressGrant = 
       aura,
       // Barrier metadata for the Grant button (null for non-barrier boons).
       barrier,
+      // Shapeshift metadata for the Grant button (null for other boons).
+      shapeshift,
       // Apply (grant the boon) only when the invocation succeeded and a boon is
       // set — and it is something to APPLY: an instantaneous dice boon (Heal) is
       // rolled from the card instead.
@@ -2733,6 +2750,12 @@ function renderResultsBlock({ rollerName, attrLabel, attrScore, results, retarge
       // roll — or, on a Boon Focus auto-success (empty total), re-roll with the
       // invoker's dice.
       const rollCtxAttrs = ` data-roll-total="${Number.isFinite(Number(r.total)) && (r.total !== null) ? r.total : ""}" data-invoker-uuid="${esc(actorUuid)}" data-attr-key="${esc(attrKey)}"`;
+      // Shapeshift: the Grant button carries the invoking (Alteration) score and
+      // the form assigned to the action (data-shapeshift-form is present, possibly
+      // empty, only on a Shapeshift grant button).
+      const shapeshiftAttrs = r.shapeshift
+        ? ` data-shapeshift-form="${esc(r.shapeshift.formUuid ?? "")}" data-shapeshift-score="${(r.shapeshift.alteration === null) ? "" : r.shapeshift.alteration}"`
+        : "";
       // Power-level picker: when the roll reached more than one discrete level, the
       // player may take the boon at any of them (the default = highest reached).
       // The Grant button reads this select's value at apply time (see the chat
@@ -2745,7 +2768,7 @@ function renderResultsBlock({ rollerName, attrLabel, attrScore, results, retarge
             reach.map(l => `<option value="${l}"${l === r.boonPowerLevel ? " selected" : ""}>PL ${l}</option>`).join("")
           }</select>`
         : "";
-      apply = plSelect + `<button type="button" class="ol-apply-boon ol-apply-mini" data-token-uuid="${r.tokenUuid}" data-boon-uuid="${esc(r.boonUuid)}" data-power-level="${r.boonPowerLevel}"${auraAttrs}${barrierAttrs}${rollCtxAttrs} data-tooltip="Grant ${esc(r.boonName)}${r.boonPowerLevel ? ` PL ${r.boonPowerLevel}` : ""}">
+      apply = plSelect + `<button type="button" class="ol-apply-boon ol-apply-mini" data-token-uuid="${r.tokenUuid}" data-boon-uuid="${esc(r.boonUuid)}" data-power-level="${r.boonPowerLevel}"${auraAttrs}${barrierAttrs}${rollCtxAttrs}${shapeshiftAttrs} data-tooltip="Grant ${esc(r.boonName)}${r.boonPowerLevel ? ` PL ${r.boonPowerLevel}` : ""}">
            <i class="fas fa-hands-holding"></i> Grant ${esc(r.boonName)}${r.boonPowerLevel && !showPlPicker ? ` (PL ${r.boonPowerLevel})` : ""}
          </button>`;
     } else if ( r.applicable && r.isBane ) {
@@ -4538,7 +4561,7 @@ function leveledEffectData(source, powerLevel, { kind, sourceFlag, defaultImg })
  * @param {number|null} [powerLevel]
  * @returns {Promise<void>}
  */
-export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aura = null, fromAura = "", barrier = null, resistanceType = null, rollCtx = null } = {}) {
+export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aura = null, fromAura = "", barrier = null, resistanceType = null, rollCtx = null, shapeshift = null } = {}) {
   if ( !actor ) return;
   // A GM can grant to anyone; a player may grant only to a character they own
   // (e.g. dropping a boon onto their own sheet).
@@ -4607,6 +4630,24 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
       await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor });
       return;
     }
+  }
+  // Shapeshift: the target borrows the attributes, speed, max HP and token of a
+  // creature from the Shapeshift forms folder until the boon is removed (see
+  // module/shapeshift.mjs). Its own dialog asks for the form, and for the power
+  // level and the invoker's Alteration score unless the invocation decided them
+  // (`shapeshift`, from an action's chat card). Granting it again re-shapes the
+  // target instead of being refused. An aura cannot radiate it: there is nobody
+  // to ask for a form each time a creature walks in.
+  if ( isShapeshiftBoon(boon) ) {
+    if ( fromAura ) return;
+    await applyShapeshift(actor, boon, {
+      powerLevel: powerLevel || null,
+      alteration: shapeshift?.alteration ?? null,
+      formUuid: shapeshift?.formUuid ?? "",
+      invokerUuid: shapeshift?.invokerUuid ?? rollCtx?.invokerUuid ?? "",
+      effectData: pl => boonActiveEffectData(boon, pl)
+    });
+    return;
   }
   // Only one copy of a boon per character (boons don't stack). If already granted,
   // don't add a second — report the existing one and stop. EXCEPTION: re-applying
@@ -4825,7 +4866,7 @@ export async function applyBoonByTokenUuid(tokenUuid, boonUuid, powerLevel = 0, 
  * @param {number|null} [powerLevel]
  * @returns {Promise<void>}
  */
-export async function applyBoonToTokenAt(boonUuid, x, y, powerLevel = null) {
+export async function applyBoonToTokenAt(boonUuid, x, y, powerLevel = null, opts = {}) {
   const token = canvas.tokens?.placeables.find(t => {
     const b = t.bounds;
     return b && (x >= b.x) && (x <= b.x + b.width) && (y >= b.y) && (y <= b.y + b.height);
@@ -4834,7 +4875,7 @@ export async function applyBoonToTokenAt(boonUuid, x, y, powerLevel = null) {
     ui.notifications?.warn("Drop the boon directly onto a token to grant it.");
     return;
   }
-  return applyBoonToActor(token.actor, boonUuid, powerLevel);
+  return applyBoonToActor(token.actor, boonUuid, powerLevel, opts);
 }
 
 /**

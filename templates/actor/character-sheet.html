@@ -10,6 +10,7 @@
 {{/if}}
 
 {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/form-tabs.html"}}
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-bar.hbs"}}
 
 <header class="sheet-header">
   <div class="portrait">
@@ -157,6 +158,8 @@
           <span class="attribute-cost attribute-cost-none" title="Granted by Attribute Substitution — no points">&mdash;</span>
           <span class="attribute-value attribute-value-locked" title="Substituted from {{attr.substitutionPrimaryLabel}}"><i class="fas fa-link"></i> {{attr.value}}</span>
         </div>
+        {{else if attr.shapeshifted}}
+        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/attribute-shapeshift.hbs" attr=attr report=true cost=true}}
         {{else}}
         <div class="attribute flexrow{{#if attr.overMax}} attribute-over-max{{/if}}"{{#if attr.overMax}} data-tooltip="{{attr.label}} {{attr.value}} exceeds the maximum attribute score of {{attr.maxScore}} for your level."{{/if}}>
           <a class="attribute-roll" data-action="attributeRoll" data-attribute="{{attr.key}}" draggable="true" title="Roll {{attr.label}} (1d20{{#if attr.dice}} + {{attr.dice}}{{/if}}). Drag to the hotbar for a macro.">

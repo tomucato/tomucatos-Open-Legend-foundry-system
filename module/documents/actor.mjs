@@ -1,4 +1,5 @@
 import { buildFormula } from "../dice/roll-dialog.mjs";
+import { shapeshiftEffect } from "../shapeshift.mjs";
 
 export class OpenLegendActor extends Actor {
   /**
@@ -7,6 +8,45 @@ export class OpenLegendActor extends Actor {
    */
   prepareData() {
     super.prepareData();
+  }
+
+  /**
+   * @override
+   * Shapeshift (boon): while one of the actor's effects carries a borrowed shape
+   * (module/shapeshift.mjs), lay the scores it gives over the actor's own —
+   * here, before any Active Effect is applied, so a modifier from another effect
+   * still adds to the borrowed score. Only prepared data is touched: the scores
+   * on the sheet stay stored as they are, and are back the moment the effect is
+   * removed or suspended. `system.shapeshift` tells prepareDerivedData (speed, max
+   * HP, the attribute breakdowns) and the sheet what is borrowed.
+   */
+  prepareBaseData() {
+    super.prepareBaseData();
+    const effect = shapeshiftEffect(this);
+    if ( !effect ) {
+      if ( this.system ) delete this.system.shapeshift;
+      return;
+    }
+    const shift = effect.flags.openlegend.shapeshift;
+    const attrs = this.system?.attributes ?? {};
+    const attributes = {};
+    for ( const [key, value] of Object.entries(shift.attributes ?? {}) ) {
+      if ( (value === null) || (value === undefined) || !(key in attrs) ) continue;
+      const score = Math.max(0, Math.floor(Number(value) || 0));
+      attrs[key].value = score;
+      attributes[key] = score;
+    }
+    const hpMax = Number(shift.hpMax);
+    this.system.shapeshift = {
+      effectId: effect.id,
+      formName: String(shift.formName ?? ""),
+      formUuid: String(shift.formUuid ?? ""),
+      powerLevel: Math.max(0, Math.floor(Number(shift.powerLevel) || 0)),
+      alteration: Math.max(0, Math.floor(Number(shift.alteration) || 0)),
+      attributes,
+      speed: (shift.speed && (typeof shift.speed === "object")) ? shift.speed : null,
+      hpMax: ((shift.hpMax !== null) && (shift.hpMax !== undefined) && Number.isFinite(hpMax)) ? Math.max(0, Math.floor(hpMax)) : null
+    };
   }
 
   /**
@@ -265,12 +305,19 @@ export class OpenLegendActor extends Actor {
         (legendaryMods[mod.key] ??= []).push({ amount: mod.amount, source: item.name });
       }
     }
+    // Shapeshift: the borrowed scores were laid over the actor's own in
+    // prepareBaseData; they get their own row, ahead of what Active Effects add.
+    const shift = sys.shapeshift ?? null;
+    const shiftLabel = shift ? `Shapeshift (${shift.formName || "new form"})` : "";
     sys.attributeBreakdown = {};
     for ( const [key, attr] of Object.entries(attrs) ) {
       const base = Math.floor(Number(srcAttrs[key]?.value ?? 0));
       const withAe = Math.floor(Number(attr.value ?? 0));
       const rows = [{ label: "Base", value: base }];
-      const ae = withAe - base;
+      const borrowed = shift?.attributes?.[key];
+      const start = (borrowed === undefined) ? base : borrowed;
+      if ( start !== base ) rows.push({ label: shiftLabel, value: start - base });
+      const ae = withAe - start;
       if ( ae !== 0 ) rows.push({ label: "Active effects", value: ae });
       let preClamp = withAe;
       for ( const mod of (legendaryMods[key] ?? []) ) {
@@ -601,7 +648,19 @@ export class OpenLegendActor extends Actor {
     // armor speed penalty. Round up, never below 0. Record each step's delta for
     // the breakdown report; a flat Active Effect on Speed applies in the final
     // phase (after this), surfaced by the sheet as (final − sum of these rows).
-    if ( sys.speed ) {
+    if ( sys.speed && shift?.speed ) {
+      // Shapeshift: the speed is the borrowed shape's, as its own sheet shows it
+      // (its feats, armor and load already counted there), so nothing of the
+      // actor's own is added or taken off. Its climb / fly / swim speeds are the
+      // ones the boon's power level grants (worked out when it was granted).
+      const base = Number(this._source?.system?.speed?.value ?? sys.speed.value ?? 0);
+      const spd = Math.max(0, Math.ceil(Number(shift.speed.value) || 0));
+      sys.speed.value = spd;
+      sys.speedBreakdown = [{ label: "Base", value: base }, { label: shiftLabel, value: spd - base }];
+      for ( const mode of ["climb", "fly", "swim"] ) {
+        sys.speed[mode] = Math.max(0, Math.ceil(Number(shift.speed[mode]) || 0));
+      }
+    } else if ( sys.speed ) {
       const base = Number(this._source?.system?.speed?.value ?? sys.speed.value ?? 0);
       const rows = [{ label: "Base", value: base }];
       let spd = base;
@@ -673,6 +732,15 @@ export class OpenLegendActor extends Actor {
       // take feats, so toughAsNailsBonus is 0 for them).
       const toughBonus = CONFIG.OPENLEGEND?.toughAsNailsBonus?.(this) ?? 0;
       if ( toughBonus > 0 ) base += toughBonus;
+
+      // Shapeshift into an NPC sheet: the max HP is that sheet's, exactly as it
+      // shows it (its own feats included), whatever this actor's would be. A
+      // borrowed character sheet sets none: the max is worked out as always, from
+      // the attributes the shape gave.
+      if ( (shift?.hpMax !== null) && (shift?.hpMax !== undefined) ) {
+        base = shift.hpMax;
+        if ( isMinion ) sys.health.max = base;
+      }
 
       // Lethal damage (Lethal Damage rules): each point reduces the effective max HP.
       // Accrued lethal is capped at the base max; the effective max never goes below

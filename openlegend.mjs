@@ -20,6 +20,7 @@ import { registerEffectPromptHooks } from "./module/dialogs/effect-prompts.mjs";
 import { OpenLegendPrerequisiteReview } from "./module/apps/prerequisite-review.mjs";
 import { generateNpc, npcGeneratorDialog, addNpcGeneratorButton } from "./module/apps/npc-generator.mjs";
 import { registerSummonSettings, ensureSummonFolders, fileNewMinion, wireSummonHandles, userSummonFolder, OpenLegendSummonFolderConfig } from "./module/summons.mjs";
+import { registerShapeshiftSettings, ensureShapeshiftFolders, registerShapeshiftHooks, userShapeshiftFolder, shapeshiftForms, endShapeshift, shapeshiftSettled, OpenLegendShapeshiftFolderConfig } from "./module/shapeshift.mjs";
 import { registerMacroSyncSetting, syncSystemMacros } from "./module/macro-sync.mjs";
 
 Hooks.once('init', async function() {
@@ -331,6 +332,19 @@ Hooks.once('init', async function() {
     restricted: false
   });
 
+  // Shapeshift forms: each user's folder of NPC and character sheets to pick a
+  // shape from when the Shapeshift boon is granted (see module/shapeshift.mjs).
+  // Open to players — everyone picks their own.
+  registerShapeshiftSettings();
+  game.settings.registerMenu(OPENLEGEND.SYSTEM_ID, "shapeshiftFolderMenu", {
+    name: "Shapeshift Forms Folder",
+    label: "Choose Shapeshift Forms Folder",
+    hint: "Pick the Actors folder holding the NPC and character sheets you can shapeshift into with the Shapeshift boon. Each user has their own.",
+    icon: "fas fa-paw",
+    type: OpenLegendShapeshiftFolderConfig,
+    restricted: false
+  });
+
   // Register the ApplicationV2 sheet classes via the modern DocumentSheetConfig
   // API (the V1 Actors/Items collection globals are deprecated since v13). In
   // v14 core registers no default sheet for Actor/Item, so there is nothing to
@@ -447,6 +461,24 @@ Hooks.once("ready", () => {
   ensureSummonFolders();
 });
 Hooks.on("createUser", () => ensureSummonFolders());
+
+/* -------------------------------------------- */
+/*  Shapeshift                                  */
+/* -------------------------------------------- */
+
+/**
+ * Each user's shapeshift forms folder is made once by the GM's client (at first
+ * launch, and when a user is added later). A Shapeshift effect that comes, goes
+ * or changes shape is followed by its actor's hit points and tokens. See
+ * module/shapeshift.mjs.
+ */
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  Object.assign(game.openlegend, { userShapeshiftFolder, shapeshiftForms, endShapeshift, shapeshiftSettled });
+  ensureShapeshiftFolders();
+});
+Hooks.on("createUser", () => ensureShapeshiftFolders());
+registerShapeshiftHooks();
 
 /**
  * A macro imported from the system's Macros compendium (or dragged onto a
@@ -1058,7 +1090,15 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
         invokerUuid: d.invokerUuid ?? "",
         attrKey: d.attrKey ?? ""
       };
-      await applyBoonByTokenUuid(tokenUuid, boonUuid, Number(powerLevel), { aura, barrier, rollCtx });
+      // Shapeshift: the invoking (Alteration) score and the form assigned to the
+      // action, so its dialog asks only for what the invocation left open.
+      // data-shapeshift-form is present (possibly empty) only on a Shapeshift grant.
+      const shapeshift = (d.shapeshiftForm !== undefined) ? {
+        formUuid: d.shapeshiftForm ?? "",
+        alteration: ((d.shapeshiftScore ?? "") === "") ? null : Number(d.shapeshiftScore),
+        invokerUuid: d.invokerUuid ?? ""
+      } : null;
+      await applyBoonByTokenUuid(tokenUuid, boonUuid, Number(powerLevel), { aura, barrier, rollCtx, shapeshift });
       btn.classList.add("is-applied");
       btn.innerHTML = `<i class="fas fa-check"></i> Granted PL ${Number(powerLevel) || 0}`;
       if ( plPick ) plPick.disabled = true;   // lock the chosen level after granting
@@ -1140,7 +1180,7 @@ Hooks.on("dropCanvasData", (canvas, data) => {
   // Our boon handle (from a boon-action chat card): grant the boon at the
   // achieved power level to the token at the drop point.
   if ( data?.type === "openlegend.boon" && data.boonUuid ) {
-    applyBoonToTokenAt(data.boonUuid, data.x, data.y, Number(data.powerLevel) || 0);
+    applyBoonToTokenAt(data.boonUuid, data.x, data.y, Number(data.powerLevel) || 0, { shapeshift: data.shapeshift ?? null });
     return false;
   }
 

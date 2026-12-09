@@ -1,3 +1,4 @@
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-bar.hbs"}}
 <header class="sheet-header">
   <div class="portrait">
     <img class="profile-img" src="{{actor.img}}" data-action="editImage" data-edit="img" title="{{actor.name}}" height="100" width="100"/>
@@ -168,6 +169,9 @@
       <div class="attribute-category category-{{group.key}}">
         <h3 class="category-label">{{group.label}}</h3>
         {{#each group.attributes as |attr|}}
+        {{#if attr.shapeshifted}}
+        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/attribute-shapeshift.hbs" attr=attr}}
+        {{else}}
         <div class="attribute flexrow">
           <a class="attribute-roll" data-action="attributeRoll" data-attribute="{{attr.key}}" draggable="true" title="Roll {{attr.label}} (1d20{{#if attr.dice}} + {{attr.dice}}{{/if}}). Drag to the hotbar for a macro.">
             <i class="fas fa-dice-d20"></i> {{attr.label}}
@@ -175,6 +179,7 @@
           <span class="attribute-dice" title="Bonus dice granted by this attribute score">{{#if attr.dice}}{{attr.dice}}{{else}}&mdash;{{/if}}</span>
           <input type="number" min="0" max="10" step="1" name="system.attributes.{{attr.key}}.value" value="{{attr.value}}" data-dtype="Number"/>
         </div>
+        {{/if}}
         {{/each}}
       </div>
       {{/each}}

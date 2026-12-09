@@ -179,24 +179,50 @@ function currentProfile(actor) {
   return profile;
 }
 
-/** Plain {key: {value}} snapshot of the actor's current attribute values. */
+/**
+ * Plain {key: {value}} snapshot of the actor's attribute scores, read from SOURCE:
+ * the scores entered on the sheet, which are what a switch writes back. The
+ * prepared values would also carry whatever is laid over them for the moment (an
+ * Active Effect, a substituted score, the borrowed attributes of a Shapeshift),
+ * and storing those in a form would make them permanent.
+ */
 function currentAttributes(actor) {
   const out = {};
+  const source = actor._source?.system?.attributes ?? {};
   for ( const [key, a] of Object.entries(actor.system?.attributes ?? {}) ) {
-    out[key] = { value: Number(a?.value ?? 0) };
+    out[key] = { value: Number(source[key]?.value ?? a?.value ?? 0) || 0 };
   }
   return out;
+}
+
+/**
+ * Item flag (`flags.openlegend.shapeshift`): the item is BORROWED from another
+ * creature for as long as a Shapeshift lasts (its actions, and the weapons they
+ * use — see module/shapeshift.mjs). A borrowed item belongs to no form: it is
+ * never stored in a form's snapshot, and a change of form leaves it on the actor.
+ */
+export const BORROWED_ITEM_FLAG = "shapeshift";
+
+/** Whether an item (a document, or its serialized data) is borrowed. */
+export function isBorrowedItem(item) {
+  return !!item?.flags?.openlegend?.[BORROWED_ITEM_FLAG];
+}
+
+/** Whether an item is one of the active form's own: swapped when the form changes. */
+function isFormOwned(item) {
+  return SWAP_ITEM_TYPES.includes(item.type) && !isBorrowedItem(item);
 }
 
 /**
  * Serialized data for the actor's current form-owned items (feats, actions, perks
  * and flaws), KEEPING each item's _id so re-entering a form restores its items with the same
  * ids (recreated via {keepId: true}). Stable ids mean external references — hotbar
- * macros, weapon→action links — survive form switches.
+ * macros, weapon→action links — survive form switches. Items borrowed with a
+ * Shapeshift are left out ({@link isBorrowedItem}).
  */
 function currentFormItems(actor) {
   return actor.items
-    .filter(i => SWAP_ITEM_TYPES.includes(i.type))
+    .filter(isFormOwned)
     .map(i => i.toObject());     // includes _id
 }
 
@@ -208,15 +234,60 @@ function currentFormItems(actor) {
  * the clamped-off damage). Healing while floored reduces true damage through `value`
  * as normal, so the invariant holds without ever touching the flag in-form.
  */
-function damageStateOf(actor) {
+export function damageStateOf(actor) {
   const h = actor.system?.health ?? {};
   const maxBase = Number(h.maxBase ?? h.max ?? 0);
   const lethal = Math.max(0, Number(h.lethal ?? 0));
   const max = Math.max(0, maxBase - lethal);
   const value = Number(h.value ?? 0);
   const excess = Math.max(0, Number(actor.flags?.openlegend?.formHpExcess ?? 0));
-  return { damage: Math.max(0, max - value) + excess, lethal };
+  return { damage: Math.max(0, max - value) + excess, lethal, value };
 }
+
+/**
+ * Re-express damage taken against the max HP the actor has NOW: the second half of
+ * any change of shape (an Alternate Form switch, a Shapeshift starting or ending),
+ * run once the new max HP is in place. `state` is {@link damageStateOf} as read
+ * BEFORE the change.
+ *
+ * A change that would drop HP below `floor` sets it to `floor` instead, and the
+ * damage hidden by that is banked in flags.openlegend.formHpExcess, so changing
+ * back does not refund it: true damage = (max − value) + excess, and the excess
+ * shrinks by itself as the character heals (healing raises `value` first).
+ * @param {Actor} actor
+ * @param {{damage: number, lethal: number}} state
+ * @param {object} [opts]
+ * @param {number} [opts.floor=1]  The lowest HP the change may leave.
+ * @returns {Promise<void>}
+ */
+export async function carryDamage(actor, state, { floor = 1 } = {}) {
+  const health = actor.system?.health ?? {};
+  const maxBase = Number(health.maxBase ?? health.max ?? 0);
+  const carriedLethal = Math.min(Math.max(0, Number(state?.lethal ?? 0)), maxBase);
+  const newMax = Math.max(0, maxBase - carriedLethal);
+  const rawValue = newMax - Math.max(0, Number(state?.damage ?? 0));
+  const newValue = Math.max(floor, rawValue);
+  const excess = Math.max(0, newValue - rawValue);
+  const unchanged = (Number(health.value ?? 0) === newValue)
+    && (Math.max(0, Number(health.lethal ?? 0)) === carriedLethal)
+    && (Math.max(0, Number(actor.flags?.openlegend?.formHpExcess ?? 0)) === excess);
+  if ( unchanged ) return;
+  await actor.update({
+    "system.health.value": newValue,
+    "system.health.lethal": carriedLethal,
+    "flags.openlegend.formHpExcess": excess
+  });
+}
+
+/**
+ * Token flag: the look a token had before it took a BORROWED shape (the Shapeshift
+ * boon, see module/shapeshift.mjs), which it gets back when the Shapeshift ends.
+ * While it is set, the token wears the borrowed shape and a change of form leaves
+ * that alone: the form's image and settings are written into this remembered look
+ * instead (see {@link applyFormToToken}), so the token comes out of the Shapeshift
+ * looking like the form its actor is in by then.
+ */
+export const BORROWED_LOOK_FLAG = "shapeshiftPrior";
 
 /**
  * The actor's stored forms, guaranteeing a Main Character entry at index 0 that
@@ -368,8 +439,9 @@ export async function switchToForm(actor, targetId, { syncToken = true } = {}) {
   const { damage, lethal } = damageStateOf(actor);
 
   // 3) Replace the form-owned items (feats, actions, perks, flaws): delete the
-  //    current ones, recreate the target's.
-  const removeIds = actor.items.filter(i => SWAP_ITEM_TYPES.includes(i.type)).map(i => i.id);
+  //    current ones, recreate the target's. Actions borrowed with a Shapeshift
+  //    are not the form's: they stay, whatever form the actor is in.
+  const removeIds = actor.items.filter(isFormOwned).map(i => i.id);
   if ( removeIds.length ) await actor.deleteEmbeddedDocuments("Item", removeIds);
   const addItems = foundry.utils.deepClone(target.items ?? []);
   // keepId: restore each item with its stored _id so external references (macros,
@@ -414,22 +486,17 @@ export async function switchToForm(actor, targetId, { syncToken = true } = {}) {
   //    the damage hidden by that floor is remembered (formHpExcess), so switching
   //    back doesn't refund it: true damage = (max − value) + excess, and the excess
   //    shrinks naturally as the character heals (healing raises `value` first).
-  const maxBase = Number(actor.system?.health?.maxBase ?? actor.system?.health?.max ?? 0);
-  const carriedLethal = Math.min(lethal, maxBase);
-  const newMax = Math.max(0, maxBase - carriedLethal);
-  const rawValue = newMax - damage;
-  const newValue = Math.max(1, rawValue);
-  const excess = Math.max(0, newValue - rawValue);
-  await actor.update({
-    "system.health.value": newValue,
-    "system.health.lethal": carriedLethal,
-    "flags.openlegend.formHpExcess": excess
-  });
+  await carryDamage(actor, { damage, lethal });
 
   // 6) The token becomes the new form: its token image and its name. Here rather
   //    than in the caller, so every way of changing form (Transform, deleting the
   //    active form, a macro) leaves the token matching the form the actor is in.
   if ( syncToken ) await applyFormToToken(actor);
+
+  // 7) Tell whoever cares that this actor is now another form: a Shapeshift it is
+  //    under stays on, and re-fits itself to the form's own scores and feats.
+  //    Called on this client only, the one that made the switch.
+  Hooks.callAll("openlegend.formSwitched", actor, { from: activeId, to: targetId });
 
   actor.sheet?.render(false);
   return true;
@@ -767,7 +834,7 @@ export function formTokenLook(actor, formId) {
  * @param {string} [prefix]   Path prefix of the keys ("prototypeToken." on an actor update).
  * @returns {object}          Flat update data.
  */
-function tokenLookChanges(look, prefix = "") {
+export function tokenLookChanges(look, prefix = "") {
   const l = normalizeTokenLook(look);
   const changes = {
     [`${prefix}width`]: l.width,
@@ -868,6 +935,11 @@ function tokenNameChanges(token, form, prefix = "") {
  * prototype token (so tokens placed later match too). Runs on every form switch,
  * and from the sheet's "Apply to token" button. Defaults to the ACTIVE form; pass
  * formId for another (the sheet passes the previewed form while one is displayed).
+ *
+ * A token wearing a BORROWED shape (the Shapeshift boon) keeps that shape's image
+ * and settings: the form's go to the look the token remembers as its own
+ * ({@link BORROWED_LOOK_FLAG}) and show once the Shapeshift ends. Only its name
+ * follows the form straight away.
  * @param {Actor} actor
  * @param {object} [opts]
  * @param {string|null} [opts.formId]
@@ -899,19 +971,35 @@ export async function applyFormToToken(actor, { formId = null, image = true, nam
   // Placed token documents on the active scene.
   const tokens = (actor.getActiveTokens?.(true, true) ?? [])
     .filter(t => t.parent === canvas?.scene);
+  let borrowed = 0;
   for ( const t of tokens ) {
-    const changes = {
-      ...(name ? tokenNameChanges(t, form) : {}),
-      ...(hasLook ? tokenLookChanges(form.token) : {})
-    };
-    if ( src ) changes["texture.src"] = src;
+    const changes = name ? tokenNameChanges(t, form) : {};
+    const remembered = t.flags?.openlegend?.[BORROWED_LOOK_FLAG];
+    if ( remembered ) {
+      // The token wears a borrowed shape (Shapeshift) and keeps it. The form's
+      // image and settings become the look it remembers as its own, the one it
+      // gets back when the Shapeshift ends. Its name is not borrowed: it follows
+      // the form at once, as always.
+      const own = hasLook ? normalizeTokenLook({ ...remembered, ...form.token }) : {};
+      if ( src ) own.src = src;
+      if ( !foundry.utils.isEmpty(own) ) changes[`flags.openlegend.${BORROWED_LOOK_FLAG}`] = own;
+      borrowed++;
+    } else {
+      if ( hasLook ) Object.assign(changes, tokenLookChanges(form.token));
+      if ( src ) changes["texture.src"] = src;
+    }
     if ( !foundry.utils.isEmpty(changes) ) await t.update(changes);
   }
 
   if ( notify ) {
-    ui.notifications?.info(tokens.length
-      ? `Updated ${tokens.length} token${tokens.length === 1 ? "" : "s"} to ${form.name}.`
-      : `Prototype token updated to ${form.name} (no token on this scene).`);
+    if ( borrowed ) {
+      const shape = actor.system?.shapeshift?.formName || "the borrowed shape";
+      ui.notifications?.info(`${actor.name} is shapeshifted: its token keeps the look of ${shape}, and takes ${form.name}'s when the Shapeshift ends.`);
+    } else {
+      ui.notifications?.info(tokens.length
+        ? `Updated ${tokens.length} token${tokens.length === 1 ? "" : "s"} to ${form.name}.`
+        : `Prototype token updated to ${form.name} (no token on this scene).`);
+    }
   }
   return true;
 }
@@ -1018,7 +1106,7 @@ export function previewActorForForm(actor, form) {
   // needs write access) shows the actor's, which is what it will be given.
   const shared = form.perksFlaws ? [] : PERK_FLAW_TYPES;
   const items = actor.items
-    .filter(i => !SWAP_ITEM_TYPES.includes(i.type) || shared.includes(i.type))
+    .filter(i => !isFormOwned(i) || shared.includes(i.type))
     .map(i => i.toObject())
     .concat(foundry.utils.deepClone(form.items ?? []));
   const updates = { items };

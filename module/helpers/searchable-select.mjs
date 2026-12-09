@@ -6,6 +6,10 @@
  * code reading or listening to the select is unaffected. <optgroup> labels are
  * kept as headings in the list.
  *
+ * The box carries a chevron at its right end (drawn in CSS on its wrapper), so it
+ * reads as a select box rather than a plain text field; the wrapper has the class
+ * `is-open` while the list is shown.
+ *
  * The list is attached to <body> and positioned over the page beneath the box
  * (above it when there is no room below), so it neither pushes the surrounding
  * layout nor gets clipped by a window's scrolling content.
@@ -110,6 +114,7 @@ export function searchableSelect(select, { placeholder = "Type to search…", co
       list.append(none);
     }
     if ( !isOpen() ) {
+      wrap.classList.add("is-open");          // turns the chevron over
       document.body.append(list);
       document.addEventListener("pointerdown", onOutside, true);
       document.addEventListener("scroll", onOutside, true);
@@ -124,6 +129,7 @@ export function searchableSelect(select, { placeholder = "Type to search…", co
   };
 
   const close = () => {
+    wrap.classList.remove("is-open");
     list.remove();
     document.removeEventListener("pointerdown", onOutside, true);
     document.removeEventListener("scroll", onOutside, true);
