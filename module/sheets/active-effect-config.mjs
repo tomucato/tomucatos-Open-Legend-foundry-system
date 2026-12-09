@@ -39,7 +39,7 @@ const { ActiveEffectConfig } = foundry.applications.sheets;
  *      (see EFFECTS.PROMPT_SUBJECT_KEY). Rows offering the same set share one
  *      answer; a row with another set is asked about when its Level is reached.
  *
- * Every dropdown on the tab is a searchable box (helpers/searchable-select.mjs).
+ * Every dropdown of the sheet is a searchable box (helpers/searchable-select.mjs).
  *
  * The application phase is still assigned automatically from the subject: flat
  * changes to values recomputed in prepareDerivedData (defenses, max HP) get the
@@ -47,11 +47,15 @@ const { ActiveEffectConfig } = foundry.applications.sheets;
  */
 export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
 
-  /** @override Keep the per-row Modifier flag array aligned when rows are added/removed. */
+  /**
+   * @override Keep the per-row Modifier flag array aligned when rows are added/removed.
+   * The sheet wears the system's dialog style: `ol-defense-report` is its palette
+   * and `ol-dialog` its rows and boxes (see "Dialogs" in css/openlegend.css).
+   */
   static DEFAULT_OPTIONS = {
-    classes: ["ol-effect-config"],
+    classes: ["ol-defense-report", "ol-dialog", "ol-effect-config"],
     window: { resizable: true },
-    position: { width: 620 },
+    position: { width: 660 },
     actions: {
       addChange: OpenLegendActiveEffectConfig.#onAddChange,
       deleteChange: OpenLegendActiveEffectConfig.#onDeleteChange,
@@ -352,6 +356,10 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       searchableSelect(row.querySelector("select[data-action-select]"));
       searchableSelect(row.querySelector('select[name*=".changeModes."]'));
       searchableSelect(row.querySelector("select[data-prompt-add]"), { placeholder: "Add a group or a subject…" });
+    }
+    // The dropdowns of the other tabs (duration units, expiry, icon display) too.
+    for ( const select of this.element.querySelectorAll(".tab:not(.changes) select") ) {
+      searchableSelect(select, { allowEmpty: true });
     }
   }
 

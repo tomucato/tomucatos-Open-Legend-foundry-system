@@ -10,6 +10,7 @@
  */
 import * as Forms from "../forms.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
 const escape = text => foundry.utils.escapeHTML?.(String(text ?? "")) ?? String(text ?? "");
 
@@ -90,8 +91,7 @@ export async function openFormTokenConfig(actor, formId) {
       </div>
     </div>`;
 
-  const { DialogV2 } = foundry.applications.api;
-  const picked = await DialogV2.wait({
+  const picked = await OpenLegendDialog.wait({
     window: { title: `${form.name} — Token Settings`, icon: "fa-solid fa-gear" },
     classes: ["openlegend", "ol-defense-report", "ol-form-token-config"],
     // A set width, so the hints wrap instead of stretching the dialog.

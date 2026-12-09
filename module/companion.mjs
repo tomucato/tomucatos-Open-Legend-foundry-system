@@ -22,6 +22,7 @@
  */
 
 import * as Forms from "./forms.mjs";
+import { OpenLegendDialog } from "./helpers/dialog.mjs";
 
 /** The compendium base name of the Companion feat. */
 export const COMPANION_FEAT = "Companion (I - III)";
@@ -351,7 +352,7 @@ export async function adoptCompanion(parent, companion, { formId = null } = {}) 
         ui.notifications?.warn(`${companion.name} is ${names}'s companion. Ask the GM to move it.`);
         return null;
       }
-      const ok = await foundry.applications.api.DialogV2.confirm({
+      const ok = await OpenLegendDialog.confirm({
         window: { title: "Move Companion" },
         content: `<p><strong>${esc(companion.name)}</strong> is <strong>${esc(names)}</strong>'s companion.</p>
           <p>Making it <strong>${esc(parent.name)}</strong>'s companion removes the Companion feat from <strong>${esc(names)}</strong>. The companion itself is kept as it is.</p>
@@ -457,9 +458,11 @@ export async function settleCompanionOnFeatRemoval(parent, companion) {
   const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
   const name = esc(companion.name);
   const canDelete = !!companion.canUserModify?.(game.user, "delete");
-  const choice = await foundry.applications.api.DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: "Remove Companion Feat" },
     classes: ["openlegend"],
+    // Three buttons: room for each label on one line.
+    position: { width: 540 },
     content: `<p>The <strong>Companion</strong> feat for <strong>${name}</strong> will be removed from <strong>${esc(parent?.name)}</strong>.</p>
       <p>Do you also want to delete <strong>${name}</strong> itself: its sheet, attributes, feats and token? Deleting it cannot be undone.</p>
       <p>If you keep it, <strong>${name}</strong> stays in the Actors sidebar exactly as it is, and can be dropped on a sheet to be a companion again.</p>

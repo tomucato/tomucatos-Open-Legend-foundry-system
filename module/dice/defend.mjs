@@ -22,8 +22,8 @@
  */
 import { openRollDialog, actorRollModifiers } from "./roll-dialog.mjs";
 import { renderApplyAimButtons, renderInterruptButton } from "./action-roll.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
-const { DialogV2 } = foundry.applications.api;
 
 /* -------------------------------------------- */
 
@@ -177,7 +177,7 @@ export async function openDefendDialog(message) {
     }
   };
 
-  const choice = await DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: "Interrupt — Defend" },
     classes: ["openlegend", "ol-defend-dialog-app"],
     content,

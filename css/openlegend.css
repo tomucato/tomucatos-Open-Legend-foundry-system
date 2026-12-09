@@ -1608,11 +1608,13 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
    we add the Level column for 6) — overriding `ol > li` to `grid` instead
    fights core's <ol> grid and the columns never line up. */
 .application.ol-effect-config {
-  min-width: 620px;
+  min-width: 660px;
 }
 .application.ol-effect-config .tab.changes header,
 .application.ol-effect-config .tab.changes ol {
-  grid-template-columns: 10rem 7rem 8rem 4.5rem 3.5rem 1.5rem;
+  /* The Subject column takes the room that is left, so the grid is as wide as
+     the tab whatever the width of the window. */
+  grid-template-columns: minmax(10rem, 1fr) 7rem 9.75rem 4.5rem 3.5rem 1.5rem;
 }
 .application.ol-effect-config .tab.changes .action select,
 .application.ol-effect-config .tab.changes .modifier select,
@@ -1631,11 +1633,14 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   opacity: 0.45;
   cursor: not-allowed;
 }
-/* The Power Level field sits above the grid, outside its columns. */
-.application.ol-effect-config .tab.changes .ol-effect-pl {
-  display: block;
+/* The Stacking and Power Level fields sit above the grid, outside its columns:
+   a row each, the label on the left and a small box at the right end. */
+.application.ol-effect-config .tab.changes .ol-effect-stacking > .form-fields,
+.application.ol-effect-config .tab.changes .ol-effect-pl > .form-fields {
+  justify-content: flex-end;
 }
 .application.ol-effect-config .tab.changes .ol-effect-pl input {
+  flex: 0 0 5rem;
   width: 5rem;
 }
 /* Every dropdown of a change row is a searchable box (searchable-select.mjs):
@@ -1662,7 +1667,7 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   gap: 6px 8px;
   margin: 2px 0 10px;
   padding: 6px 8px;
-  border-left: 3px solid var(--color-warm-2, #c9593f);
+  border-left: 3px solid var(--ol-gold, #c2922b);
   border-radius: 0 4px 4px 0;
   background: rgba(127, 127, 127, 0.12);
 }
@@ -1685,9 +1690,10 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   align-items: center;
   gap: 6px;
   padding: 1px 8px;
-  border: 1px solid rgba(127, 127, 127, 0.55);
+  border: 1px solid var(--ol-gold, rgba(127, 127, 127, 0.55));
   border-radius: 999px;
-  background: rgba(127, 127, 127, 0.18);
+  background: rgba(194, 146, 43, 0.14);
+  color: var(--ol-ink, inherit);
   font-size: var(--font-size-12, 12px);
   line-height: 1.6;
   white-space: nowrap;
@@ -1718,6 +1724,184 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 .application.ol-effect-config .ol-prompt-choice a {
   margin-left: 8px;
   cursor: pointer;
+}
+
+/* ---- Dialogs (module/helpers/dialog.mjs) -------------------------------- */
+/* Every dialog of the system is an OpenLegendDialog and carries `ol-dialog`
+   beside `ol-defense-report`, which gives it the palette (parchment, or dark
+   with the Dark Theme setting), the purple title bar and the purple-and-gold
+   buttons (see "Defense breakdown dialog" below). The rules here lay out what a
+   dialog is made of, the way the Shapeshift dialog first did: one row per
+   choice with its label on the left, rows that keep clear of each other, boxes
+   in the palette's colours. They come BEFORE the rules of the individual
+   dialogs, so that those can still say otherwise. */
+.application.ol-dialog {
+  min-width: 380px;
+}
+/* A dialog given no width of its own would be as wide as its longest sentence. */
+.application.dialog.ol-dialog {
+  max-width: min(560px, 96vw);
+}
+.application.ol-dialog .dialog-content > p:first-child,
+.application.ol-dialog .dialog-content > div > p:first-child {
+  margin-top: 0;
+}
+.application.ol-dialog .form-group {
+  margin: 0 0 12px;
+  gap: 4px 10px;
+}
+.application.ol-dialog .form-group > label {
+  flex: 0 0 9.5rem;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-dialog .form-group > label .units {
+  font-weight: 400;
+  opacity: 0.75;
+}
+.application.ol-dialog .form-fields {
+  gap: 8px;
+}
+.application.ol-dialog .form-fields > label {
+  flex: 0 0 auto;
+  color: var(--ol-ink);
+}
+.application.ol-dialog .form-fields > label.checkbox {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ol-ink);
+}
+.application.ol-dialog input[type="number"],
+.application.ol-dialog input[type="text"],
+.application.ol-dialog input[type="search"],
+.application.ol-dialog select,
+.application.ol-dialog textarea {
+  color: var(--ol-ink);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--ol-gold);
+}
+.application.ol-dialog input::placeholder,
+.application.ol-dialog textarea::placeholder {
+  color: var(--ol-ink);
+  opacity: 0.5;
+}
+.application.ol-dialog input[type="number"] {
+  text-align: center;
+}
+.application.ol-dialog .hint {
+  margin: 2px 0 0;
+  color: var(--ol-ink);
+  opacity: 0.75;
+}
+.application.ol-dialog a:not(.ol-plain) {
+  color: var(--ol-heading);
+}
+/* Every button of a dialog, in its footer or in its content, is the purple and
+   gold one. A − / + stepper keeps a look of its own, and so do bare icon controls
+   and the buttons inside Foundry's own widgets (text editor, pickers). */
+.application.ol-dialog .window-content button:not(.ol-step, .ol-step-btn, .inline-control, .icon):not(:where(prose-mirror, file-picker, color-picker, range-picker, multi-select, string-tags) *) {
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+  border: 1px solid var(--ol-gold);
+  color: #fff;
+}
+.application.ol-dialog .window-content button:not(.ol-step, .ol-step-btn, .inline-control, .icon):not(:where(prose-mirror, file-picker, color-picker, range-picker, multi-select, string-tags) *):hover {
+  background: var(--ol-purple-light);
+  box-shadow: 0 0 6px rgba(194, 146, 43, 0.55);
+}
+.application.ol-dialog .window-content button:not(.ol-step, .ol-step-btn, .inline-control, .icon):not(:where(prose-mirror, file-picker, color-picker, range-picker, multi-select, string-tags) *):disabled {
+  opacity: 0.5;
+  box-shadow: none;
+}
+.application.ol-dialog .window-content button:not(.ol-step, .ol-step-btn, .inline-control, .icon):not(:where(prose-mirror, file-picker, color-picker, range-picker, multi-select, string-tags) *) i {
+  color: var(--ol-gold-light);
+}
+/* Foundry gives every <dt> a black drop shadow, made for light text on a dark
+   window: on the palette's own colours it only smears the labels. */
+.application.ol-dialog dl dt {
+  text-shadow: none;
+}
+/* Tick boxes and radio buttons. Foundry draws them as a font glyph coloured and
+   weighted by these variables, and its own colour for an unticked one is close
+   to the dialog's background in the dark theme, where the box all but
+   disappears. Gold on both palettes: an outline while empty (the glyph's
+   regular weight), filled once set (its solid weight). */
+.application.ol-dialog input[type="checkbox"],
+.application.ol-dialog input[type="radio"] {
+  --checkbox-font-weight: 400;
+  --checkbox-background-color: var(--ol-gold);
+  --checkbox-checked-color: var(--ol-gold);
+  --checkbox-checkmark-color: transparent;
+  flex: 0 0 auto;
+}
+.application.ol-dialog input[type="checkbox"]:checked::after,
+.application.ol-dialog input[type="radio"]:checked::after {
+  font-weight: 900;
+}
+.application.ol-dialog label:has(> input:disabled) {
+  opacity: 0.55;
+}
+
+/* ---- Active Effect sheet (sheets/active-effect-config.mjs) --------------- */
+/* The sheet carries `ol-dialog` too, so its rows, boxes, tick boxes and Submit
+   button are the shared ones above. Here are the parts a dialog does not have:
+   the picture and name on top, the tabs, the framed groups of the Duration tab
+   and the grid of change rows. */
+.application.ol-effect-config .sheet-header.img-name img {
+  border: 1px solid var(--ol-gold);
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.12);
+}
+.application.ol-effect-config .sheet-header.img-name input[name="name"] {
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-effect-config nav.sheet-tabs {
+  border-top: 1px solid rgba(194, 146, 43, 0.55);
+  border-bottom: 1px solid var(--ol-gold);
+}
+.application.ol-effect-config nav.sheet-tabs > a {
+  color: var(--ol-ink);
+  opacity: 0.7;
+  text-shadow: none;
+}
+.application.ol-effect-config nav.sheet-tabs > a:hover,
+.application.ol-effect-config nav.sheet-tabs > a.active {
+  color: var(--ol-heading);
+  opacity: 1;
+  text-shadow: none;
+}
+.application.ol-effect-config nav.sheet-tabs > a.active {
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--ol-gold);
+}
+.application.ol-effect-config fieldset {
+  border: 1px solid rgba(194, 146, 43, 0.55);
+  border-radius: 6px;
+}
+.application.ol-effect-config legend {
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-effect-config .form-group > .label {
+  flex: 0 0 9.5rem;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-effect-config .tab.changes > header {
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-effect-config .inline-control {
+  color: var(--ol-heading);
+}
+.application.ol-effect-config .inline-control:hover {
+  color: var(--ol-gold);
+}
+/* Foundry's colour picker paints its own dark box behind the text field. */
+.application.ol-dialog color-picker {
+  background: transparent;
 }
 
 /* ---- "Choose what the effect affects" dialog (dialogs/effect-prompts.mjs) -- */
@@ -5461,7 +5645,7 @@ button.ol-defend-punish.is-applied { opacity: 0.6; cursor: default; }
   gap: 12px;
   margin-top: 8px;
 }
-.ol-rest-dialog .ol-rest-field label { font-weight: 600; }
+.ol-rest-dialog .ol-rest-field label { font-weight: 700; color: var(--ol-heading); }
 .ol-rest-dialog .ol-rest-field input { width: 80px; text-align: center; }
 .ol-rest-dialog .ol-rest-summary {
   margin-top: 12px;
@@ -5821,8 +6005,9 @@ button.ol-defend-punish.is-applied { opacity: 0.6; cursor: default; }
 .ol-damage-types-config .ol-dt-remove { flex: 0 0 auto; cursor: pointer; color: #b03a3a; }
 .ol-damage-types-config .ol-dt-empty { opacity: 0.6; font-style: italic; }
 .ol-damage-types-config .ol-dt-add-fields { display: flex; gap: 6px; align-items: center; }
-.ol-damage-types-config .ol-dt-add-fields select { flex: 0 0 26%; }
-.ol-damage-types-config .ol-dt-add-fields input { flex: 1 1 auto; }
+.ol-damage-types-config .ol-dt-add-fields select,
+.ol-damage-types-config .ol-dt-add-fields > .ol-search-select { flex: 0 0 26%; }
+.ol-damage-types-config .ol-dt-add-fields > input { flex: 1 1 0; min-width: 0; }
 .ol-damage-types-config .ol-dt-add-btn { flex: 0 0 auto; white-space: nowrap; }
 
 /* ---- Locked sheets & tabs (read-only view) ------------------------------ */
@@ -6521,6 +6706,14 @@ body.ol-dark-theme button.ol-undo-bane {
 /* Searchable select (module/helpers/searchable-select.mjs): a text box over a
    hidden <select>. Its list of matches is attached to <body> and floats over the
    page (positioned by the helper), so it never pushes the layout. */
+/* The <select> behind a searchable box stays in the page as the source of truth,
+   out of sight. */
+select.ol-search-select-source {
+  display: none !important;
+}
+.ol-search-select[hidden] {
+  display: none;
+}
 .ol-search-select {
   position: relative;
   flex: 1;
@@ -6582,6 +6775,10 @@ body.ol-dark-theme button.ol-undo-bane {
 .ol-search-select-list li.active {
   background: var(--color-warm-2, #c9593f);
   color: #fff;
+}
+.ol-search-select-list li.ol-search-select-disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 .ol-search-select-list li.ol-search-select-group,
 .ol-search-select-list li.ol-search-select-none {
@@ -6657,46 +6854,14 @@ body.ol-dark-theme button.ol-undo-bane {
   margin: 4px 0;
 }
 
-/* The grant dialog: one row per choice with its label on the left, then what the
-   form gives and what to rule on. Rows keep clear of each other, of the intro
-   above and of the buttons below; it follows the dialog's parchment / dark
-   palette (the dialog also carries `ol-defense-report`). */
+/* The grant dialog. Its rows, boxes and tick boxes are the shared dialog style
+   (`.ol-dialog`, far above): here is only what is its own — what the form gives,
+   and what to rule on. */
 .application.ol-shapeshift-dialog .ol-shapeshift-intro {
   margin: 0 0 14px;
 }
-.application.ol-shapeshift-dialog .form-group {
-  margin: 0 0 12px;
-  gap: 4px 10px;
-}
-.application.ol-shapeshift-dialog .form-group > label {
-  flex: 0 0 9.5rem;
-  color: var(--ol-heading);
-  font-weight: 700;
-}
-.application.ol-shapeshift-dialog .form-fields {
-  gap: 8px;
-}
-.application.ol-shapeshift-dialog .form-fields > label.checkbox {
-  flex: 1 1 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ol-ink);
-}
-.application.ol-shapeshift-dialog input[type="number"],
-.application.ol-shapeshift-dialog input[type="text"] {
-  color: var(--ol-ink);
-  background: rgba(127, 127, 127, 0.12);
-  border: 1px solid var(--ol-gold);
-}
 .application.ol-shapeshift-dialog input[type="number"] {
   flex: 0 0 5rem;
-  text-align: center;
-}
-.application.ol-shapeshift-dialog .hint {
-  margin: 2px 0 0;
-  color: var(--ol-ink);
-  opacity: 0.75;
 }
 /* A power level or Alteration score the invocation already decided. */
 .application.ol-shapeshift-dialog .ol-shapeshift-fixed {
@@ -6727,9 +6892,6 @@ body.ol-dark-theme button.ol-undo-bane {
   margin: 0;
   font-weight: 700;
   color: var(--ol-heading);
-  /* Foundry gives every <dt> a black drop shadow, made for light text on a dark
-     window: under these labels it only smears them. */
-  text-shadow: none;
 }
 .application.ol-shapeshift-dialog .ol-shapeshift-preview dd {
   margin: 0;
@@ -6835,26 +6997,6 @@ body.ol-dark-theme button.ol-undo-bane {
 }
 .openlegend.sheet .ol-shapeshift-tag i {
   font-size: 9px;
-}
-/* Tick boxes and radio buttons of the grant dialog. Foundry draws them as a font
-   glyph coloured and weighted by these variables, and its own colour for an
-   unticked one is close to the dialog's background in the dark theme, where the
-   box all but disappeared. Gold on both palettes: an outline while empty (the
-   glyph's regular weight), filled once set (its solid weight). */
-.application.ol-shapeshift-dialog input[type="checkbox"],
-.application.ol-shapeshift-dialog input[type="radio"] {
-  --checkbox-font-weight: 400;
-  --checkbox-background-color: var(--ol-gold);
-  --checkbox-checked-color: var(--ol-gold);
-  --checkbox-checkmark-color: transparent;
-  flex: 0 0 auto;
-}
-.application.ol-shapeshift-dialog input[type="checkbox"]:checked::after,
-.application.ol-shapeshift-dialog input[type="radio"]:checked::after {
-  font-weight: 900;
-}
-.application.ol-shapeshift-dialog label.checkbox:has(input:disabled) {
-  opacity: 0.55;
 }
 /* The "also take its actions" row of the grant dialog: the tick box and its text
    sit together on the left of the fields column. */

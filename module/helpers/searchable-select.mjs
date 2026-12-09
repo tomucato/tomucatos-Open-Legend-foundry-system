@@ -25,12 +25,18 @@
  * @param {string} [options.placeholder]     Placeholder of the search box.
  * @param {boolean} [options.commitExact]    Select an option as soon as the typed
  *                                           text equals its label (e.g. a number).
+ * @param {boolean} [options.allowEmpty]     List the option without a value too
+ *                                           ("— None —"), so it can be picked
+ *                                           again. Left out by default: there it
+ *                                           is a prompt, not a choice.
  * @returns {HTMLInputElement|null}  The search box, or null if already enhanced.
  */
-export function searchableSelect(select, { placeholder = "Type to search…", commitExact = false } = {}) {
+export function searchableSelect(select, { placeholder = "Type to search…", commitExact = false, allowEmpty = false } = {}) {
   if ( !select || select.dataset.olSearchable ) return null;
   select.dataset.olSearchable = "1";
-  select.hidden = true;
+  // Hidden by a class, not by `hidden`: code that shows or hides the select
+  // itself still can, and the box follows it (see followShown below).
+  select.classList.add("ol-search-select-source");
 
   const wrap = document.createElement("div");
   wrap.className = "ol-search-select";
@@ -45,8 +51,19 @@ export function searchableSelect(select, { placeholder = "Type to search…", co
   select.after(wrap);
   const isOpen = () => list.isConnected;
 
-  const labelOf = option => option?.textContent.trim() ?? "";
-  const showSelected = () => { input.value = select.value ? labelOf(select.selectedOptions[0]) : ""; };
+  // An option's label. With `allowEmpty`, the option that has neither a value nor a
+  // label (Foundry's blank "none" choice) reads as a dash, so it can be seen and picked.
+  const labelOf = option => {
+    const text = option?.textContent.trim() ?? "";
+    return (allowEmpty && option && !option.value && (text === "")) ? "—" : text;
+  };
+  // The options that can be listed: those with a value, and with `allowEmpty` the
+  // one without.
+  const listed = option => !!option && !option.hidden && (allowEmpty || !!option.value);
+  const showSelected = () => {
+    const option = select.selectedOptions[0];
+    input.value = listed(option) ? labelOf(option) : "";
+  };
   let matches = [];     // the options listed, in order
   let active = -1;      // index of the highlighted one
   let typing = false;   // true while committing an exact match of the typed text
@@ -82,17 +99,19 @@ export function searchableSelect(select, { placeholder = "Type to search…", co
   /** List the options matching `query` (all of them when it is empty). */
   const open = (query = "") => {
     const q = query.trim().toLowerCase();
-    const found = [...select.options].filter(o => o.value && labelOf(o).toLowerCase().includes(q));
+    const found = [...select.options].filter(o => listed(o) && labelOf(o).toLowerCase().includes(q));
     // Labels starting with the text come before those merely containing it. Options
     // stay under their <optgroup> heading, so two groups offering the same label
     // (a fantasy and a modern "Sniper") can be told apart while searching.
     const starts = o => (labelOf(o).toLowerCase().startsWith(q) ? 0 : 1);
     const groups = [...select.querySelectorAll("optgroup")];
     const groupOf = o => groups.indexOf(o.parentElement);
-    matches = q ? found.sort((a, b) => (groupOf(a) - groupOf(b)) || (starts(a) - starts(b))) : found;
+    const shown = q ? found.sort((a, b) => (groupOf(a) - groupOf(b)) || (starts(a) - starts(b))) : found;
+    // A disabled option stays in the list, greyed out, and cannot be picked.
+    matches = shown.filter(o => !o.disabled);
     list.replaceChildren();
     let group = null;
-    matches.forEach((option, index) => {
+    shown.forEach(option => {
       const parent = option.parentElement;
       const heading = (parent?.tagName === "OPTGROUP") ? parent.label : null;
       if ( heading && (heading !== group) ) {
@@ -103,11 +122,12 @@ export function searchableSelect(select, { placeholder = "Type to search…", co
       }
       group = heading;
       const li = document.createElement("li");
-      li.dataset.index = index;
+      if ( option.disabled ) li.className = "ol-search-select-disabled";
+      else li.dataset.index = matches.indexOf(option);
       li.textContent = labelOf(option);
       list.append(li);
     });
-    if ( !matches.length ) {
+    if ( !shown.length ) {
       const none = document.createElement("li");
       none.className = "ol-search-select-none";
       none.textContent = "No match";
@@ -198,13 +218,35 @@ export function searchableSelect(select, { placeholder = "Type to search…", co
   });
   // Reflect a value set from outside — but not our own while the user is typing.
   select.addEventListener("change", () => { if ( !typing ) showSelected(); });
+  // Code that fills the select in later, or sets its value without a "change"
+  // event, is followed too: the box must never show an option that is not the
+  // selected one.
+  const follow = () => { if ( !typing && (document.activeElement !== input) ) showSelected(); };
+  new MutationObserver(follow).observe(select, { childList: true, subtree: true, characterData: true });
+  for ( const property of ["value", "selectedIndex"] ) {
+    const native = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, property);
+    if ( !native?.set ) continue;
+    Object.defineProperty(select, property, {
+      configurable: true,
+      get() { return native.get.call(this); },
+      set(value) { native.set.call(this, value); follow(); }
+    });
+  }
   // Follow the select being disabled or enabled from outside.
   const followDisabled = () => {
     input.disabled = select.disabled;
     if ( select.disabled && isOpen() ) close();
   };
-  new MutationObserver(followDisabled).observe(select, { attributes: true, attributeFilter: ["disabled"] });
+  // And being hidden or shown: by its `hidden` attribute or its inline `display`.
+  const followShown = () => {
+    wrap.hidden = select.hidden;
+    wrap.style.display = select.style.display;
+    if ( (select.hidden || (select.style.display === "none")) && isOpen() ) close();
+  };
+  new MutationObserver(() => { followDisabled(); followShown(); })
+    .observe(select, { attributes: true, attributeFilter: ["disabled", "hidden", "style"] });
   followDisabled();
+  followShown();
 
   showSelected();
   return input;

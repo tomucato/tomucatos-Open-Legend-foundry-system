@@ -22,6 +22,7 @@ import { generateNpc, npcGeneratorDialog, addNpcGeneratorButton } from "./module
 import { registerSummonSettings, ensureSummonFolders, fileNewMinion, wireSummonHandles, userSummonFolder, OpenLegendSummonFolderConfig } from "./module/summons.mjs";
 import { registerShapeshiftSettings, ensureShapeshiftFolders, registerShapeshiftHooks, userShapeshiftFolder, shapeshiftForms, endShapeshift, shapeshiftSettled, OpenLegendShapeshiftFolderConfig } from "./module/shapeshift.mjs";
 import { registerMacroSyncSetting, syncSystemMacros } from "./module/macro-sync.mjs";
+import { OpenLegendDialog } from "./module/helpers/dialog.mjs";
 
 Hooks.once('init', async function() {
   console.log("OpenLegend | Initializing Open Legend RPG System");
@@ -479,6 +480,22 @@ Hooks.once("ready", () => {
 });
 Hooks.on("createUser", () => ensureShapeshiftFolders());
 registerShapeshiftHooks();
+
+/* -------------------------------------------- */
+/*  Dialogs                                     */
+/* -------------------------------------------- */
+
+/**
+ * Every dialog of the system is an OpenLegendDialog (module/helpers/dialog.mjs),
+ * which gives them one look. The system's macros open theirs with Foundry's own
+ * DialogV2 and the `openlegend` class: those are given the same look as they
+ * render. The class is exposed for macros and modules that want it outright.
+ */
+Hooks.on("renderDialogV2", (app, element) => OpenLegendDialog.adopt(app, element));
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  game.openlegend.Dialog = OpenLegendDialog;
+});
 
 /**
  * A macro imported from the system's Macros compendium (or dragged onto a

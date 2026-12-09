@@ -10,6 +10,7 @@
  */
 import { searchableSelect } from "../helpers/searchable-select.mjs";
 import { missOptionsOverride, missOptionsDefault, normalizeMissOverride } from "../miss-options.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
 const escape = text => foundry.utils.escapeHTML?.(String(text ?? "")) ?? String(text ?? "");
 
@@ -104,8 +105,7 @@ export async function openActorConfig(actor) {
       </div>`;
   }).join("");
 
-  const { DialogV2 } = foundry.applications.api;
-  const picked = await DialogV2.wait({
+  const picked = await OpenLegendDialog.wait({
     window: { title: `${actor.name} — Configure OPL`, icon: "fa-solid fa-sliders" },
     classes: ["openlegend", "ol-defense-report", "ol-actor-config"],
     // A set width, so the hints wrap instead of stretching the dialog.

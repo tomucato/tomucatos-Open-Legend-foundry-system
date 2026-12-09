@@ -17,6 +17,7 @@
  */
 
 import { autoTargetForRegion } from "./template-target.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
 /**
  * Set while a cone is ghosting (see previewAreaTemplate): a callback that flips
@@ -808,8 +809,7 @@ let _lastConeFt = 30;
  */
 async function placeOLConeFromControl() {
   if ( !canvas?.ready ) return;
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.input({
+  const result = await OpenLegendDialog.input({
     window: { title: "Place OL Cone", icon: "fa-solid icon-fa-cone" },
     content: `<p>Cone length (feet), in 5' steps:</p>
       <input type="number" name="ft" min="5" step="5" value="${_lastConeFt}" autofocus>`,

@@ -8,6 +8,7 @@ import { searchableSelect } from "../helpers/searchable-select.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { resolveEffectPrompts, hasReachedPrompts, effectActsOnActor } from "../dialogs/effect-prompts.mjs";
 import { endShapeshift } from "../shapeshift.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -312,13 +313,12 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const item = (this.#previewedForm()?.items ?? []).find(i => i._id === itemId);
     if ( !item ) return;
     const base = item.system?.baseName || item.name;
-    const { DialogV2 } = foundry.applications.api;
 
     if ( (item.type === "feat") && (base === Forms.ALTERNATE_FORM_FEAT) ) {
       const linkedId = item.flags?.openlegend?.formId
         || (actor.flags?.openlegend?.forms ?? []).find(f => f.featId === itemId)?.id;
       const formName = (linkedId ? Forms.getForms(actor).find(f => f.id === linkedId)?.name : null) ?? "its linked form";
-      const ok = await DialogV2.confirm({
+      const ok = await OpenLegendDialog.confirm({
         window: { title: "Remove Alternate Form" },
         content: `<p>Removing this <strong>Alternate Form</strong> feat will delete <strong>${formName}</strong> — its attributes, feats, actions, and images.</p>
           <p>Your other forms and feats are unaffected. This cannot be undone.</p>
@@ -2524,8 +2524,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         ${Array.from({ length: picks }, (_, i) => `<div class="form-group">${field(i)}</div>`).join("")}
       </div>`;
 
-    const { DialogV2 } = foundry.applications.api;
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: `${doc.name} — ${label || "Choice"}` },
       classes: ["openlegend"],
       content,
@@ -2620,8 +2619,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         <p class="hint">Advantage equal to this feat's tier applies to a damaging attack with that damage type, or with a weapon of that base type.</p>
       </div>`;
 
-    const { DialogV2 } = foundry.applications.api;
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: `${doc.name} — Specialization` },
       classes: ["openlegend"],
       content,
@@ -2707,8 +2705,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         <p class="hint">Range is doubled for a ranged attack with that weapon (any of its base type), or whose damage type matches the chosen attack type.</p>
       </div>`;
 
-    const { DialogV2 } = foundry.applications.api;
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: `${doc.name} — Selection` },
       classes: ["openlegend"],
       content,
@@ -2793,8 +2790,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         <p class="hint">Attacks with this weapon &amp; attribute treat the attribute as one greater for attribute dice. All other attacks (any weapon, bane, or damaging) suffer disadvantage 1.</p>
       </div>`;
 
-    const { DialogV2 } = foundry.applications.api;
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: `${doc.name} — Focus` },
       classes: ["openlegend"],
       content,
@@ -2877,8 +2873,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         <p class="hint">The chosen attribute is treated as one greater for attribute dice on action rolls only (the score is unchanged for everything else).</p>
       </div>`;
 
-    const { DialogV2 } = foundry.applications.api;
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: `${doc.name} — Focus` },
       classes: ["openlegend"],
       content,
@@ -2929,14 +2924,13 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           <select name="primary"><option value="">—</option>${opts}</select>
         </div>
         <div class="form-group">
-          <label>Dependent (weaker — its rolls/stats may use the primary)</label>
+          <label>Dependent (weaker)</label>
           <select name="dependent"><option value="">—</option>${opts}</select>
         </div>
-        <p class="hint">Tier 1: secondary stats + non-attack/defend/invocation rolls. Tier 2 adds attack/defend rolls and bane/boon invocations. The dependent attribute can still be rolled at its own score from the sheet.</p>
+        <p class="hint">The dependent attribute's rolls and stats may use the primary's score. Tier 1: secondary stats + non-attack/defend/invocation rolls. Tier 2 adds attack/defend rolls and bane/boon invocations. The dependent attribute can still be rolled at its own score from the sheet.</p>
       </div>`;
 
-    const { DialogV2 } = foundry.applications.api;
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: `${doc.name} — Substitution` },
       classes: ["openlegend"],
       content,
@@ -3017,7 +3011,6 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         <p class="hint" data-ba-hint></p>
       </div>`;
 
-    const { DialogV2 } = foundry.applications.api;
     const updateHint = root => {
       const bi = Number(root.querySelector('select[name="boon"]')?.value);
       const b = boons[bi];
@@ -3051,7 +3044,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       updateHint(root);
     };
 
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: `${doc.name} — Boon Access` },
       classes: ["openlegend"],
       content,
@@ -3170,7 +3163,6 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   async #createInvocationActionFromDrop(item) {
     const kind = item.type;                       // "bane" | "boon"
     const cfg = CONFIG.OPENLEGEND ?? {};
-    const { DialogV2 } = foundry.applications.api;
     const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
 
     // Bane/boon documents list invoking attributes as capitalized LABELS; map
@@ -3203,7 +3195,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       const scoreRows = candidates.length
         ? candidates.map(c => `<li><strong>${esc(c.label)}</strong>: ${c.score}</li>`).join("")
         : `<li><em>None of this ${kind}'s attributes are known to this actor.</em></li>`;
-      await DialogV2.prompt({
+      await OpenLegendDialog.prompt({
         window: { title: "Attribute Requirement Not Met" },
         classes: ["openlegend"],
         content: `
@@ -3442,7 +3434,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const form = formId ? Forms.getForms(this.actor).find(f => f.id === formId) : null;
     const formName = form?.name ?? "its linked form";
 
-    const ok = await foundry.applications.api.DialogV2.confirm({
+    const ok = await OpenLegendDialog.confirm({
       window: { title: "Remove Alternate Form" },
       content: `<p>Removing this <strong>Alternate Form</strong> feat will delete <strong>${formName}</strong> — its attributes, feats, actions, and images.</p>
         <p>Your other forms and feats are unaffected. This cannot be undone.</p>
@@ -3562,7 +3554,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const id = target.closest("[data-form-id]")?.dataset.formId;
     if ( !id || (id === Forms.MAIN_FORM_ID) ) return;
     const name = Forms.getForms(actor).find(f => f.id === id)?.name ?? "this form";
-    const ok = await foundry.applications.api.DialogV2.confirm({
+    const ok = await OpenLegendDialog.confirm({
       window: { title: "Delete Form" },
       content: `<p>Delete the alternate form <strong>${name}</strong> and its <strong>Alternate Form</strong> feat? Its stored attributes, feats, and actions will be lost. Other forms are unaffected.</p>`,
       rejectClose: false, modal: true
@@ -3593,7 +3585,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const id = target.closest("[data-form-id]")?.dataset.formId;
     if ( !id ) return;
     const current = Forms.getForms(this.document).find(f => f.id === id)?.name ?? "";
-    const name = await foundry.applications.api.DialogV2.prompt({
+    const name = await OpenLegendDialog.prompt({
       window: { title: "Rename Form" },
       content: `<input type="text" name="formName" value="${current}" style="width:100%;" autofocus/>`,
       ok: { label: "Rename", callback: (ev, button) => button.form.elements.formName.value },
@@ -4010,8 +4002,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const data = this.#statReportData(target.dataset.stat, target.dataset.key);
     if ( !data ) return;
 
-    const { DialogV2 } = foundry.applications.api;
-    DialogV2.wait({
+    OpenLegendDialog.wait({
       window: { title: `${data.label} — Breakdown` },
       classes: ["openlegend", "ol-defense-report"],
       content: OpenLegendActorSheet.#breakdownHtml(data),
@@ -4034,8 +4025,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const shift = actor.system?.shapeshift;
     if ( !shift ) return;
     const esc = s => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "");
-    const { DialogV2 } = foundry.applications.api;
-    const ok = await DialogV2.confirm({
+    const ok = await OpenLegendDialog.confirm({
       window: { title: "End Shapeshift" },
       content: `<p>End the Shapeshift of <strong>${esc(actor.name)}</strong>?</p>
         <p>The boon is removed: attributes, speed, max HP and token go back to normal, and the damage taken carries over. Turning into <strong>${esc(shift.formName || "the form")}</strong> again takes a new invocation.</p>`,
@@ -4079,8 +4069,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         <p class="hint">${hint}</p>
       </div>` : "";
 
-    const { DialogV2 } = foundry.applications.api;
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: "Speed" },
       classes: ["openlegend", "ol-defense-report", "ol-speed-config"],
       // A set width, so the hint under the field wraps instead of stretching the dialog.
@@ -4268,8 +4257,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         <p class="ol-picker-empty hint" hidden>No match.</p>
       </div>`;
 
-    const { DialogV2 } = foundry.applications.api;
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: `Add ${label}` },
       classes: ["openlegend", "ol-item-picker-app"],
       position: { width: 460 },
@@ -4384,7 +4372,6 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const isWeapon = (item.type === "weapon");
 
     const cfg = CONFIG.OPENLEGEND ?? {};
-    const { DialogV2 } = foundry.applications.api;
     const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
 
     // Weapon-only options: a Damaging attack, listed weapon banes, Defend interrupt.
@@ -4431,7 +4418,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       return;
     }
 
-    const choice = await DialogV2.wait({
+    const choice = await OpenLegendDialog.wait({
       window: { title: "Generate Action" },
       classes: ["openlegend"],
       content,
@@ -4499,7 +4486,6 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
     const cfg = CONFIG.OPENLEGEND ?? {};
     const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
-    const { DialogV2 } = foundry.applications.api;
 
     // The item's listed boons (a name + a value > 0). No boons → nothing to invoke;
     // warn and DO NOT consume the item.
@@ -4515,7 +4501,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       const rows = boons.map((b, i) =>
         `<label class="ol-gen-row"><input type="radio" name="boonPick" value="${i}" ${i === 0 ? "checked" : ""}/> <i class="fas fa-hands-holding"></i> ${esc(b.name)} <span class="ol-gen-tag">✨ ${b.powerLevel}</span></label>`
       ).join("");
-      const idx = await DialogV2.wait({
+      const idx = await OpenLegendDialog.wait({
         window: { title: "Consume — Choose a Boon" },
         classes: ["openlegend"],
         content: `<div class="ol-generate-action"><p>Invoke which boon from <strong>${esc(item.name)}</strong>? The item is consumed afterward.</p>${rows}</div>`,
@@ -4714,8 +4700,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
    */
   async #promptWeaponGrip(item) {
     const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
-    const { DialogV2 } = foundry.applications.api;
-    const result = await DialogV2.wait({
+    const result = await OpenLegendDialog.wait({
       window: { title: `Equip ${item.name}` },
       classes: ["openlegend"],
       content: `<div class="ol-weapon-grip"><p>${esc(item.name)} is versatile — how do you want to wield it?</p></div>`,

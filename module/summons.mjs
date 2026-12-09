@@ -17,6 +17,8 @@
  *    shared with them.
  */
 
+import { searchableSelect } from "./helpers/searchable-select.mjs";
+
 const SYSTEM_ID = "tomucatos-open-legend-rpg-system";
 
 /** World setting: the id of the "Summoned Monsters" parent folder (created once). */
@@ -225,7 +227,7 @@ export class OpenLegendSummonFolderConfig extends HandlebarsApplicationMixin(App
   /** @override */
   static DEFAULT_OPTIONS = {
     id: "openlegend-summon-folder-config",
-    classes: ["openlegend", "ol-summon-folder-config"],
+    classes: ["openlegend", "ol-defense-report", "ol-dialog", "ol-summon-folder-config"],
     tag: "form",
     window: { title: "Summoned Monsters Folder", icon: "fas fa-ghost", contentClasses: ["standard-form"] },
     position: { width: 480 },
@@ -274,6 +276,12 @@ export class OpenLegendSummonFolderConfig extends HandlebarsApplicationMixin(App
         };
       })
     };
+  }
+
+  /** @override — the folder pickers are searchable boxes ("— None —" included). */
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    for ( const select of this.element.querySelectorAll("select") ) searchableSelect(select, { allowEmpty: true });
   }
 
   /** Save each row's folder on its user (a player can only write their own). */

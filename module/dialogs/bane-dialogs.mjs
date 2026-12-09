@@ -1,5 +1,6 @@
 import {numberGuard} from "../../module/helpers/utils.mjs"
 import {buildFormula} from "../dice/roll-dialog.mjs"
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 /**
  * Dialogs for bane side-effects, split out of action-roll.mjs to keep that file
  * manageable.
@@ -35,12 +36,7 @@ export async function promptNullifyRemoval(actor, banePl){
 
   }).join("");
 
-  const { DialogV2 } = foundry.applications.api;
-  if ( !DialogV2 ) {
-    ui.notifications?.error("Nullify: the dialog API is unavailable in this Foundry version.");
-    return;
-  }
-    const chosenBoonId= await DialogV2.wait({
+    const chosenBoonId= await OpenLegendDialog.wait({
         window:{title:`Nullify - ${actor.name}`},
         content:`
         <p><strong>Nullify</strong> (PL ${pl}) may cancel one boon on <strong>${escape(actor.name)}</strong> of ${pl} PL or lower.</p>
@@ -313,8 +309,7 @@ export async function promptRestorationDispel(actor, boonPl, rollCtx = null) {
         <input type="checkbox" name="dispel" value="${e.id}" checked/>
         <span>${escape(e.flags.openlegend.fromBane)} (PL ${banePlOf(e)}) — CR ${highCr(e)} ✓</span>
       </label>`).join("");
-    const { DialogV2 } = foundry.applications.api;
-    const choice = await DialogV2.wait({
+    const choice = await OpenLegendDialog.wait({
       window: { title: `Restoration - ${actor.name}` },
       content: `
         <p><strong>Restoration</strong> (PL ${pl}) also reached ${beatable.length} bane(s) <em>above</em> PL ${pl}

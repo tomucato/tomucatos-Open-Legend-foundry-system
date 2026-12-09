@@ -5,6 +5,7 @@ import { promptNullifyRemoval, promptRestorationDispel } from "../dialogs/bane-d
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { missOptionsEnabled } from "../miss-options.mjs";
 import { resolveEffectDataPrompts } from "../dialogs/effect-prompts.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
 /**
  * The advantage an attack gains from a weapon's Deadly Extraordinary property:
@@ -2106,8 +2107,7 @@ export async function attackBaneDialog({ actorUuid, tokenUuid, attrScore, total,
       </div>
     </div>`;
 
-  const { DialogV2 } = foundry.applications.api;
-  const baneId = await DialogV2.wait({
+  const baneId = await OpenLegendDialog.wait({
     window: { title: "Apply a Bane (margin 10)" },
     classes: ["openlegend"],
     content,
@@ -2306,8 +2306,7 @@ export async function missEffectBaneDialog({ tokenUuid, name = "the target", act
       </div>
     </div>`;
 
-  const { DialogV2 } = foundry.applications.api;
-  const baneId = await DialogV2.wait({
+  const baneId = await OpenLegendDialog.wait({
     window: { title: "Inflict a Bane (miss)" },
     classes: ["openlegend"],
     content,
@@ -3602,8 +3601,7 @@ async function promptProvokerToken(afflicted) {
   }
   const options = candidates.map((t, i) =>
     `<option value="${esc(t.document.uuid)}"${i === 0 ? " selected" : ""}>${esc(t.name)}</option>`).join("");
-  const { DialogV2 } = foundry.applications.api;
-  const picked = await DialogV2.wait({
+  const picked = await OpenLegendDialog.wait({
     window: { title: `Provoked — who provokes ${afflicted.name}?` },
     classes: ["openlegend"],
     content: `
@@ -3631,11 +3629,10 @@ async function promptProvokerToken(afflicted) {
  */
 async function promptDetectionType(boonName) {
   const types = CONFIG.OPENLEGEND?.detectionTypes ?? {};
-  const { DialogV2 } = foundry.applications.api;
   const options = Object.entries(types)
     .map(([k, t], i) => `<option value="${k}"${i === 0 ? " selected" : ""}>${t.label}</option>`)
     .join("");
-  const key = await DialogV2.wait({
+  const key = await OpenLegendDialog.wait({
     window: { title: `${boonName} — sensed phenomenon` },
     content: `
       <p><strong>${boonName}</strong> attunes the target's senses to one phenomenon.</p>
@@ -3677,8 +3674,7 @@ async function promptVisibilityAllowList(actor, boonName, current = null) {
       <input type="checkbox" name="seer" value="${u.id}" ${preselected(u) ? "checked" : ""}/>
       <span>${esc(u.name)}${u.character ? ` (${esc(u.character.name)})` : ""}</span>
     </label>`).join("");
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: `${boonName} — who can see ${actor.name}?` },
     content: `
       <p><strong>${esc(actor.name)}</strong> turns hard to see. Check the players whose clients should STILL show the token (the GM always sees it).</p>
@@ -3720,8 +3716,7 @@ async function promptInvocationPowerLevel(item) {
     return `<option value="${l}"${l === min ? " selected" : ""}>PL ${l}${t ? ` — ${escape(t).slice(0, 80)}` : ""}</option>`;
   }).join("");
 
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: `Invoke ${item.name}` },
     content: `
       <p>Apply <strong>${escape(item.name)}</strong> at which power level?</p>
@@ -3761,8 +3756,7 @@ async function promptDamageTypeSubject(itemName) {
     .sort((a, b) => String(a[1]).localeCompare(String(b[1])))
     .map(([key, label]) => `<option value="${escape(key)}">${escape(label)}</option>`)
     .join("");
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: `${itemName} — Choose Damage Type` },
     content: `
       <p>Which type of attack does <strong>${escape(itemName)}</strong> resist? The bearer's defenses rise against attacks of this type.</p>
@@ -3832,8 +3826,7 @@ async function promptBarrierProperties(boon, actor, powerLevel) {
        </div>`
     : "";
 
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: `${boon.name} — Choose ${maxCount} Propert${maxCount === 1 ? "y" : "ies"} (PL ${pl})` },
     content: `
       <p>Choose <strong>${maxCount}</strong> propert${maxCount === 1 ? "y" : "ies"} for the barrier:</p>
@@ -5249,7 +5242,6 @@ function resistFailNote(count) {
  */
 export async function resistBanesDialog(actor) {
   if ( !actor ) return;
-  const { DialogV2 } = foundry.applications.api;
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
 
   const banes = actor.effects
@@ -5287,7 +5279,7 @@ export async function resistBanesDialog(actor) {
       <ul class="ol-resist-list">${rows}</ul>
     </div>`;
 
-  const choice = await DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: `Resist Banes — ${actor.name}` },
     classes: ["openlegend"],
     content,
@@ -5466,7 +5458,6 @@ export async function groupResistBanes(tokens = []) {
  * @returns {Promise<void>}
  */
 export async function groupLethalRest(tokens = []) {
-  const { DialogV2 } = foundry.applications.api;
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
 
   const actors = [];
@@ -5480,7 +5471,7 @@ export async function groupLethalRest(tokens = []) {
   }
 
   const names = actors.map(a => esc(a.tokenName)).join(", ");
-  const choice = await DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: `Rest — ${actors.length} creature${actors.length === 1 ? "" : "s"}` },
     classes: ["openlegend"],
     position: { width: 400 },
@@ -5616,7 +5607,6 @@ export async function createHospitalerMacro(data, slot) {
  */
 export async function lethalRestDialog(actor) {
   if ( !actor ) return;
-  const { DialogV2 } = foundry.applications.api;
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
 
   const lethal = Math.max(0, Math.floor(Number(actor.system?.health?.lethal ?? 0)));
@@ -5676,7 +5666,7 @@ export async function lethalRestDialog(actor) {
     if ( healEl ) healEl.textContent = `${healed}${days > 1 ? ` (${perDay}/day × ${days})` : ""}`;
   };
 
-  const choice = await DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: `Heal Lethal — ${actor.name}` },
     classes: ["openlegend"],
     position: { width: 380 },

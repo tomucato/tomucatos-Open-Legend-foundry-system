@@ -15,6 +15,7 @@
  */
 import { pendingPrompts, choicesWith, promptRows } from "../helpers/effect-prompts.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
 const escape = text => foundry.utils.escapeHTML?.(String(text ?? "")) ?? String(text ?? "");
 
@@ -82,8 +83,7 @@ export async function promptEffectSubjects({ name, actorName = "", requests }) {
   const what = (requests.length === 1) ? nouns[0] : "Subjects";
   const on = actorName ? ` on <strong>${escape(actorName)}</strong>` : "";
 
-  const { DialogV2 } = foundry.applications.api;
-  const picked = await DialogV2.wait({
+  const picked = await OpenLegendDialog.wait({
     window: { title: `${name} — Choose ${what}` },
     classes: ["openlegend", "ol-effect-prompt"],
     position: { width: 420 },

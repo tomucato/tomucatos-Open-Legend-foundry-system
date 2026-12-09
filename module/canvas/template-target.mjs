@@ -16,6 +16,7 @@
  * module/canvas/aura.mjs.
  */
 
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 const SETTING = "templateAutoTarget";
 
 /** The world setting key for the feature toggle. */
@@ -113,13 +114,12 @@ async function promptAndTarget(doc, user) {
   const { friends, foes, all } = classifyTouched(doc, user);
   if ( !all.length ) return;   // nothing under the area — no prompt
 
-  const { DialogV2 } = foundry.applications.api;
   const btn = (action, label, icon, list) => ({
     action, label: `${label} (${list.length})`, icon,
     disabled: list.length === 0,
     callback: () => action
   });
-  const choice = await DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: "Target Tokens in Area", icon: "fas fa-bullseye" },
     content: `<p>Target which tokens covered by this area?</p>`,
     buttons: [

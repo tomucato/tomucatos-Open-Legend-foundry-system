@@ -49,6 +49,7 @@
  */
 import { tokenLookOf, tokenLookChanges, damageStateOf, carryDamage, BORROWED_LOOK_FLAG, BORROWED_ITEM_FLAG, isBorrowedItem } from "./forms.mjs";
 import { searchableSelect } from "./helpers/searchable-select.mjs";
+import { OpenLegendDialog } from "./helpers/dialog.mjs";
 
 const SYSTEM_ID = "tomucatos-open-legend-rpg-system";
 
@@ -650,8 +651,7 @@ async function promptShapeshift({ target, boon, forms, powerLevel = null, altera
     };
   };
 
-  const { DialogV2 } = foundry.applications.api;
-  const picked = await DialogV2.wait({
+  const picked = await OpenLegendDialog.wait({
     window: { title: `${boon.name} — ${target.name}`, icon: "fa-solid fa-paw" },
     classes: ["openlegend", "ol-defense-report", "ol-shapeshift-dialog"],
     // A set width, so the hints and warnings wrap instead of stretching the dialog.
@@ -922,8 +922,7 @@ async function refit(actor, alterationPick = null) {
 async function promptAlterationChoice(actor, choice) {
   const radio = (value, label) => `
         <label class="checkbox"><input type="radio" name="alterationPick" value="${value}"${choice.pick === value ? " checked" : ""}/> <span>${escape(label)}</span></label>`;
-  const { DialogV2 } = foundry.applications.api;
-  const picked = await DialogV2.wait({
+  const picked = await OpenLegendDialog.wait({
     window: { title: `Shapeshift — ${actor.name}`, icon: "fa-solid fa-paw" },
     classes: ["openlegend", "ol-defense-report", "ol-shapeshift-dialog"],
     position: { width: 460 },
@@ -1212,7 +1211,7 @@ export class OpenLegendShapeshiftFolderConfig extends HandlebarsApplicationMixin
   /** @override */
   static DEFAULT_OPTIONS = {
     id: "openlegend-shapeshift-folder-config",
-    classes: ["openlegend", "ol-shapeshift-folder-config"],
+    classes: ["openlegend", "ol-defense-report", "ol-dialog", "ol-shapeshift-folder-config"],
     tag: "form",
     window: { title: "Shapeshift Forms Folder", icon: "fas fa-paw", contentClasses: ["standard-form"] },
     position: { width: 480 },
