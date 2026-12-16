@@ -26,6 +26,13 @@
           {{#each featPicker.options as |opt|}}
           <option value="{{opt.uuid}}">{{opt.name}}</option>
           {{/each}}
+          {{#if featPicker.gmOptions.length}}
+          <optgroup label="GM Feats">
+            {{#each featPicker.gmOptions as |opt|}}
+            <option value="{{opt.uuid}}">{{opt.name}}</option>
+            {{/each}}
+          </optgroup>
+          {{/if}}
         </select>
       </div>
     </div>

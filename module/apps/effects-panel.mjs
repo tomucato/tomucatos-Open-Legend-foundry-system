@@ -149,6 +149,8 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
         img: effect.img,
         kind,
         disabled: effect.disabled,
+        // Hidden from the players (all, or all but those ticked): said to the GM.
+        hidden: !!game.user?.isGM && !!effect.isHidden,
         // Potent is a bane-only toggle (target resists at disadvantage 1).
         isBane: kind === "bane",
         potent: !!fl.potent,

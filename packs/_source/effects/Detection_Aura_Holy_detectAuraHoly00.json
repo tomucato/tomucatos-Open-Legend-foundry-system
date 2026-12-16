@@ -14,7 +14,7 @@
             "img": "icons/svg/angel.svg",
             "disabled": false,
             "transfer": false,
-            "showIcon": 0,
+            "showIcon": 2,
             "description": "<p>Radiates Holy. Perceived only through the Detection (Holy) boon (or by the GM).</p>",
             "system": {
                 "changes": []
@@ -24,7 +24,9 @@
                     "detectionAura": "holy",
                     "fromEffectItem": "Detection Aura (Holy)",
                     "changeLevels": [],
-                    "changeModes": []
+                    "changeModes": [],
+                    "hidden": true,
+                    "visibleTo": []
                 }
             }
         }

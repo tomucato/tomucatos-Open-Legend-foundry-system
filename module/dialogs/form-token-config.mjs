@@ -7,6 +7,10 @@
  * The values live in the form entry (`token`, see module/forms.mjs). They reach
  * the token when the character transforms into the form, from "Apply to token",
  * and at once when the form is the one the character is in.
+ *
+ * The dialog itself ({@link promptTokenLook}) only asks: the Quick form tab of
+ * the Shapeshift / Polymorph dialog uses it too, for the look a token takes with
+ * a shape that has no sheet (module/shapeshift.mjs).
  */
 import * as Forms from "../forms.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
@@ -26,9 +30,33 @@ const FIT_LABELS = { fill: "Fill", contain: "Contain", cover: "Cover", width: "F
 export async function openFormTokenConfig(actor, formId) {
   const form = Forms.getForms(actor).find(f => f.id === formId);
   if ( !form ) return false;
-  const look = Forms.formTokenLook(actor, formId);
-  // The actor's and the form's ids keep the field ids apart when two are open.
-  const id = key => `ol-form-token-${actor.id}-${formId}-${key}`;
+  const picked = await promptTokenLook({
+    name: form.name,
+    look: Forms.formTokenLook(actor, formId),
+    intro: `How the token of <strong>${escape(form.name)}</strong> looks. Each form keeps
+      its own settings; the token takes them when the character transforms into the form.`,
+    // The actor's and the form's ids keep the field ids apart when two are open.
+    key: `${actor.id}-${formId}`
+  });
+  if ( !picked ) return false;
+  return Forms.setFormTokenLook(actor, formId, picked);
+}
+
+/**
+ * Ask for token settings: size, image fit mode, anchor, scale, mirroring and
+ * opacity. Nothing is stored here.
+ * @param {object} config
+ * @param {string} config.name      Whose token it is, for the title.
+ * @param {object} config.look      The settings to start from (see Forms.normalizeTokenLook).
+ * @param {string} config.intro     The line above the fields (HTML).
+ * @param {string} [config.key]     Keeps the field ids apart when two are open.
+ * @param {string} [config.save]    The label of the confirming button.
+ * @returns {Promise<object|null>}  The settings as typed (not yet normalized), or
+ *   null when the dialog was dismissed.
+ */
+export async function promptTokenLook({ name, look, intro, key = foundry.utils.randomID(), save = "Save" }) {
+  look = Forms.normalizeTokenLook(look);
+  const id = field => `ol-form-token-${key}-${field}`;
   const fitOptions = Forms.TOKEN_FIT_MODES.map(mode =>
     `<option value="${mode}"${mode === look.fit ? " selected" : ""}>${FIT_LABELS[mode] ?? mode}</option>`).join("");
 
@@ -39,8 +67,7 @@ export async function openFormTokenConfig(actor, formId) {
         <input id="${id("depth")}" type="number" name="depth" value="${look.depth}" min="0" step="0.5"/>` : "";
 
   const content = `
-    <p class="ol-form-token-config-intro">How the token of <strong>${escape(form.name)}</strong> looks. Each form keeps
-      its own settings; the token takes them when the character transforms into the form.</p>
+    <p class="ol-form-token-config-intro">${intro}</p>
     <div class="form-group">
       <label>Size <span class="units">(grid spaces)</span></label>
       <div class="form-fields">
@@ -92,7 +119,7 @@ export async function openFormTokenConfig(actor, formId) {
     </div>`;
 
   const picked = await OpenLegendDialog.wait({
-    window: { title: `${form.name} — Token Settings`, icon: "fa-solid fa-gear" },
+    window: { title: `${name} — Token Settings`, icon: "fa-solid fa-gear" },
     classes: ["openlegend", "ol-defense-report", "ol-form-token-config"],
     // A set width, so the hints wrap instead of stretching the dialog.
     position: { width: 440 },
@@ -101,7 +128,7 @@ export async function openFormTokenConfig(actor, formId) {
     render: (event, dialog) => searchableSelect(dialog.element.querySelector('select[name="fit"]')),
     buttons: [
       // An object, so the answer can never be mistaken for a button's name.
-      { action: "save", label: "Save", icon: "fas fa-floppy-disk", default: true,
+      { action: "save", label: save, icon: "fas fa-floppy-disk", default: true,
         callback: (event, button) => {
           const fields = button.form.elements;
           const picked = {
@@ -118,6 +145,5 @@ export async function openFormTokenConfig(actor, formId) {
       { action: "cancel", label: "Cancel", icon: "fas fa-xmark", callback: () => null }
     ]
   });
-  if ( !picked || (typeof picked !== "object") ) return false;
-  return Forms.setFormTokenLook(actor, formId, picked);
+  return (picked && (typeof picked === "object")) ? picked : null;
 }

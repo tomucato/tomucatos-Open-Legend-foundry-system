@@ -1,3 +1,4 @@
 .env
 DEPLOYMENT.md
 CLAUDE.md
+dist/

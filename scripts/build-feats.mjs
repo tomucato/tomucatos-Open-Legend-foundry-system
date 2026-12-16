@@ -30,12 +30,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { packIds, reportChangedIds } from "./lib/pack-ids.mjs";
 const { ClassicLevel } = await import(process.env.CLASSIC_LEVEL_PATH ?? "classic-level");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM_ROOT = path.resolve(__dirname, "..");
 const API = "https://openlegend.heromuster.com/api/feats";
 const PACK = "feats";
+/** The ids the entries have now: an entry keeps its id when it is rebuilt. */
+const IDS = packIds(PACK);
 const IMG = "icons/svg/upgrade.svg";
 
 /** Deterministic 16-char id (shared convention with the other builders). */
@@ -181,7 +184,7 @@ function baseName(name) {
 
 function makeFeat(raw) {
   const name = String(raw.name ?? "").trim();
-  const _id = stableId(`feat:${name}`);
+  const _id = IDS.get(name) ?? stableId(`feat:${name}`);
   const tags = Array.isArray(raw.tags) ? raw.tags.slice() : [];
   const choice = CHOICES[baseName(name)] ?? null;
 
@@ -281,7 +284,7 @@ async function main() {
   console.log("Add the pack to system.json and restart Foundry to see it.");
 }
 
-main().catch(err => {
+main().then(reportChangedIds).catch(err => {
   console.error("Feat build failed:", err);
   process.exit(1);
 });

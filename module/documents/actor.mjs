@@ -3,6 +3,32 @@ import { shapeshiftEffect } from "../shapeshift.mjs";
 
 export class OpenLegendActor extends Actor {
   /**
+   * The actor types whose climb / fly / swim speeds can be set by hand (the Speed
+   * tile's gear): the Simple Build sheets, where a creature simply flies at 60'
+   * without owning the Flying feat.
+   * @type {string[]}
+   */
+  static SPEED_OVERRIDE_TYPES = ["npc", "boss"];
+
+  /** Whether this actor's climb / fly / swim speeds can be set by hand. */
+  get hasSpeedOverrides() {
+    return OpenLegendActor.SPEED_OVERRIDE_TYPES.includes(this.type);
+  }
+
+  /**
+   * The climb / fly / swim speed set by hand on this actor
+   * (`system.speed.override.<mode>`, in feet), or 0 when none is: the box is
+   * empty, holds 0, or the actor's type cannot have one.
+   * @param {"climb"|"fly"|"swim"} mode
+   * @returns {number}
+   */
+  speedOverride(mode) {
+    if ( !this.hasSpeedOverrides ) return 0;
+    const feet = Number(this.system?.speed?.override?.[mode]);
+    return (Number.isFinite(feet) && (feet > 0)) ? Math.ceil(feet) : 0;
+  }
+
+  /**
    * @override
    * prepareData runs the full data-preparation cycle (base then derived).
    */
@@ -41,6 +67,10 @@ export class OpenLegendActor extends Actor {
       effectId: effect.id,
       formName: String(shift.formName ?? ""),
       formUuid: String(shift.formUuid ?? ""),
+      // Which transformation this is: the Shapeshift boon, or the Polymorph bane.
+      kind: (shift.kind === "polymorph") ? "polymorph" : "shapeshift",
+      // A quick form (scores typed into the dialog): it gives attributes only.
+      quick: !!shift.quick,
       powerLevel: Math.max(0, Math.floor(Number(shift.powerLevel) || 0)),
       alteration: Math.max(0, Math.floor(Number(shift.alteration) || 0)),
       attributes,
@@ -308,7 +338,7 @@ export class OpenLegendActor extends Actor {
     // Shapeshift: the borrowed scores were laid over the actor's own in
     // prepareBaseData; they get their own row, ahead of what Active Effects add.
     const shift = sys.shapeshift ?? null;
-    const shiftLabel = shift ? `Shapeshift (${shift.formName || "new form"})` : "";
+    const shiftLabel = shift ? `${(shift.kind === "polymorph") ? "Polymorph" : "Shapeshift"} (${shift.formName || "new form"})` : "";
     sys.attributeBreakdown = {};
     for ( const [key, attr] of Object.entries(attrs) ) {
       const base = Math.floor(Number(srcAttrs[key]?.value ?? 0));
@@ -657,8 +687,10 @@ export class OpenLegendActor extends Actor {
       const spd = Math.max(0, Math.ceil(Number(shift.speed.value) || 0));
       sys.speed.value = spd;
       sys.speedBreakdown = [{ label: "Base", value: base }, { label: shiftLabel, value: spd - base }];
+      sys.speed.modeSource = {};
       for ( const mode of ["climb", "fly", "swim"] ) {
         sys.speed[mode] = Math.max(0, Math.ceil(Number(shift.speed[mode]) || 0));
+        sys.speed.modeSource[mode] = sys.speed[mode] ? "shapeshift" : "";
       }
     } else if ( sys.speed ) {
       const base = Number(this._source?.system?.speed?.value ?? sys.speed.value ?? 0);
@@ -695,9 +727,20 @@ export class OpenLegendActor extends Actor {
       // Climbing / Flying / Swimming feats: a climb / fly / swim speed equal to the
       // (final, effective) speed. Derived each prepare; 0 when the feat isn't owned
       // (the sheet hides it).
-      sys.speed.climb = (CONFIG.OPENLEGEND?.hasClimbSpeed?.(this)) ? ceil : 0;
-      sys.speed.fly = (CONFIG.OPENLEGEND?.hasFlySpeed?.(this)) ? ceil : 0;
-      sys.speed.swim = (CONFIG.OPENLEGEND?.hasSwimSpeed?.(this)) ? ceil : 0;
+      // An NPC or boss can have any of them set by hand instead (see
+      // speedOverride): that number is used as typed, feat or no feat.
+      // `speed.modeSource` says where each came from, for the sheet.
+      const feats = {
+        climb: !!CONFIG.OPENLEGEND?.hasClimbSpeed?.(this),
+        fly: !!CONFIG.OPENLEGEND?.hasFlySpeed?.(this),
+        swim: !!CONFIG.OPENLEGEND?.hasSwimSpeed?.(this)
+      };
+      sys.speed.modeSource = {};
+      for ( const mode of ["climb", "fly", "swim"] ) {
+        const set = this.speedOverride(mode);
+        sys.speed[mode] = set || (feats[mode] ? ceil : 0);
+        sys.speed.modeSource[mode] = set ? "override" : (feats[mode] ? "feat" : "");
+      }
     }
 
     // Initiative is derived from Agility (overridable later).

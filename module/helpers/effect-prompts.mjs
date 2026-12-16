@@ -23,7 +23,7 @@ function sourceOf(effect) {
 }
 
 /**
- * The set a user-picked row offers, as tokens. A row saved with the pre-1.2.1
+ * The set a user-picked row offers, as tokens. A row saved with the pre-1.3.0
  * placeholder carries no set and means "any attribute".
  * @param {object} flags   The effect's flags.openlegend.
  * @param {string} key     The row's stored key.
@@ -142,11 +142,11 @@ export function choicesWith(effect, answers = {}, fills = {}) {
 }
 
 /* -------------------------------------------- */
-/*  Data saved before 1.2.1                      */
+/*  Data saved before 1.3.0                      */
 /* -------------------------------------------- */
 
 /**
- * Bring one effect's stored data from the pre-1.2.1 "pick an attribute" shape
+ * Bring one effect's stored data from the pre-1.3.0 "pick an attribute" shape
  * (Bolster) to user-picked rows. Returns the fields to write, or null when the
  * effect needs nothing.
  *

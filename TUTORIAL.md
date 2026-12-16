@@ -153,7 +153,8 @@ Invoke through a boon action. On success, **Grant** buttons/chips apply the boon
 - **Resistance** — prompts for a damage type; raises the bearer's defenses vs. that type (+3/+6/+9 by PL, immune at PL 9).
 - **Restoration** — instantaneous cure. Pick a **ceiling PL** on the action; after rolling, choose the level to apply from the card. All banes of PL ≤ your chosen level are cured **outright** (you don't need to have aimed high enough for the tougher banes to still clear these). The roll card lists **every** bane above your ceiling with its dispel CR (20 + 2 × PL) — the ones your roll met are marked ✓ (offered for dispel when granting, no extra roll), the ones it fell short of are shown ✗ so you can see the CR you'd have needed. **Fatigued special rules:** only one level is removed per Restoration (all levels if PL ≥ 7), and the target then can't benefit from Restoration-vs-Fatigued again for 24 hours (a marker effect the GM removes manually when time has passed).
 - **Bolster** — prompts for the attribute it bolsters; the advantage on that attribute's rolls then follows the boon's power level (1 / 2 / 3 at PL 3 / 6 / 8) without asking again.
-- **Shapeshift** — the target takes the shape of an NPC or character sheet from your **Shapeshift Forms** folder (one per user in the Actors sidebar; change it under system settings → *Shapeshift Forms Folder*). Granting it opens a dialog to pick the form; from an action's chat card the power level and the invoker's Alteration score are already set, otherwise you choose them. While it lasts the target uses the form's Agility, Fortitude, Might and Perception (and its extraordinary attributes from PL 7), its speed and the movement modes the power level grants, its max HP when the form is an NPC sheet, and its token image and settings. Damage taken carries over. The dialog warns, without refusing, when the form is stronger than the Alteration score allows or when a movement mode is not (fully) gained. Tick **Also take the new form's actions** in the dialog to borrow its actions (and the weapons they use) too: they appear on the Actions tab with a *Shapeshift* mark and go when the boon does. **Remove the boon and everything is back to normal**; a shapeshifted sheet shows a bar with an **End** button for that. On a Shapeshift action's sheet you can assign the form to offer first.
+- **Shapeshift** — the target takes the shape of an NPC or character sheet from your **Shapeshift Forms** folder (one per user in the Actors sidebar; change it under system settings → *Shapeshift Forms Folder*). Granting it opens a dialog to pick the form; from an action's chat card the power level and the invoker's Alteration score are already set, otherwise you choose them. While it lasts the target uses the form's Agility, Fortitude, Might and Perception (and its extraordinary attributes from PL 7), its speed and the movement modes the power level grants, its max HP when the form is an NPC sheet, and its token image and settings. Damage taken carries over. The dialog warns, without refusing, when the form is stronger than the Alteration score allows or when a movement mode is not (fully) gained. No sheet for the shape? Switch the dialog's **New Form** row to its **Quick form** tab (it is the one shown when the folder is empty) and type in a name and the form's attribute scores; the tab shown when you confirm is the form taken, and a quick form changes the attributes only, so speed and token stay the target's own. Tick **Also take the new form's actions** in the dialog to borrow its actions (and the weapons they use) too: they appear on the Actions tab with a *Shapeshift* mark and go when the boon does. **Remove the boon and everything is back to normal**; a shapeshifted sheet shows a bar with an **End** button for that. On a Shapeshift action's sheet you can assign the form to offer first.
+- **Polymorph** (bane) — works like Shapeshift turned on an enemy: applying it opens the same dialog (a form from your **Shapeshift Forms** folder, or one typed in on the **Quick form** tab), with power levels 5, 6, 8 and 9. The target uses the form's Agility, Fortitude, Might and Perception, but none of its own scores drops by more than 2 / 3 / 5 / 7 at those levels; extraordinary attributes are untouched. No climb, fly or swim speed is gained. Max HP follows the new Fortitude, damage taken carries over, and the token takes the form's look. It all ends with the bane (a resist, the card's **Undo**, or the GM's **End** button on the sheet's bar).
 - **Aura** — becomes a *live aura* that runs itself; see the dedicated section below.
 - **Barrier** — choose its properties at grant; a Damaging barrier gets its own damage roll button.
 - **Boon Focus** — single-target invocations of your focused boon *auto-succeed* with no roll; multi-target gets advantage by tier.
@@ -190,6 +191,12 @@ Area actions attach a **drag-to-place handle** to their chat card. Drop it on th
 
 With **Auto-Target Area** enabled (Settings), committing a template prompts *Friends / Foes / All* and targets the covered tokens for you — ready for the action roll.
 
+### Hidden effects
+
+An effect's sheet (Details tab) has a **Hidden** tick box, for the GM. A hidden effect still applies, but only the GM sees it: its icon on the token and in the Effects Panel, and its row on the sheet's Effects tab, are not there for the players. Ticking it opens a **Shown To** row with a tick box per player: the ticked players see the effect as well. The GM's own view marks a hidden effect with a *Hidden* tag (sheet) and a crossed-eye badge (Effects Panel).
+
+Set it on the effect of a bane, a boon or an Effect item and it comes along every time that is applied.
+
 ## 9. The Effects Panel
 
 A floating column of icons in the top-right of the canvas shows every active condition/effect on your selected token (or assigned character): hover for a description card and its mechanical changes, click to step a stacking condition's level, right-click to remove. Toggle it per-user in Settings ("Show Effects Panel").
@@ -222,7 +229,7 @@ A floating column of icons in the top-right of the canvas shows every active con
 
 **The Effects compendium** (GM utility effects — drop on tokens):
 
-- **Detection Aura (Holy/Unholy/Life/Death/Magic)** — invisible-to-players markers that make a token radiate a phenomenon. The GM sees a colored glow; players see it only while bearing a matching Detection boon.
+- **Detection Aura (Holy/Unholy/Life/Death/Magic)** — invisible-to-players markers that make a token radiate a phenomenon. The GM sees a colored glow; players see it only while bearing a matching Detection boon. The marker is a [hidden effect](#hidden-effects): its icon shows to the GM only.
 - **Nullify Boon Cancelation** — applied automatically by Nullify; blocks re-granting the canceled boon for 1 minute.
 - **Restoration Fatigue Immunity** — applied automatically when Restoration reduces Fatigued; blocks further Restoration-vs-Fatigued until you remove it (24h in-world).
 
@@ -231,7 +238,7 @@ A floating column of icons in the top-right of the canvas shows every active con
 | ![The Effects compendium](docs/images/effects-compendium.png) | ![Detection Aura glow on a token](docs/images/detection-aura-glow.png) |
 | *The Effects compendium — drag a marker onto a token.* | *The glow a Detection Aura adds — visible to the GM and to players bearing a matching Detection boon.* |
 
-**Compendiums** also include: Banes, Boons, Feats, Perks, Flaws, Weapons, Armor, Extraordinary Items, and Macros (below).
+**Compendiums** also include: Banes, Boons, Feats, GM Feats (GM only — see section 13), Perks, Flaws, Weapons, Armor, Extraordinary Items, and Macros (below).
 
 ### The Macros compendium
 
@@ -285,6 +292,14 @@ These feats work on their own once on your sheet — no manual bookkeeping:
 | Resilient | Advantage 1 on all resist rolls (offsets Potent). |
 | Two Weapon Brute | Dual-wield grip bonuses on the roll dialog. |
 | Vicious Strike | Natural 20 → explosion re-rolls made with advantage. |
+
+**GM feats.** The **GM Feats** compendium holds feats available only to GMs. Players do not see it; a GM also finds its feats at the end of a sheet's **+ Add a feat…** list, under a *GM Feats* heading. They cost no feat points, and each can be taken again for another bane or damage type.
+
+| GM feat | Automation |
+|---|---|
+| Superior Bane Focus | Advantage 3 on attacks inflicting the chosen bane; a damaging attack that deals any damage shows a button named after the bane (e.g. **Blinded (PL 5)**) on each damaged target's row of the attack card — click it to inflict the bane, whatever the margin and without a roll against the bane's defense. The bane is also first, and preselected, in the **+ Bane** picker. The attribute used for the attack does not limit it: the bane is applied at the highest power level the creature's best invoking attribute reaches. |
+| Bane Resistance | Tier 1: attacks inflicting the chosen bane resolve vs. +5 defense. Tier 2: immune — the bane cannot be applied by any means. |
+| Damage Resistance | Choose Precise or Forceful: matching (Precision / Force) attacks resolve vs. +3/6/9 defense (tier 4: immune). |
 
 ## 14. Handy habits
 

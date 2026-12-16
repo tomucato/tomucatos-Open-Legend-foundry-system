@@ -721,7 +721,9 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
   _prepareItemEffects(context) {
     const describe = CONFIG.OPENLEGEND?.describeChange ?? (c => ({ subject: c.key, detail: c.value }));
 
-    context.effectRows = this.item.effects.contents.map(e => {
+    // A hidden effect is listed for those who may see it only; the GM's row says so.
+    const seen = this.item.effects.contents.filter(e => e.canBeSeenBy?.(game.user) ?? true);
+    context.effectRows = seen.map(e => {
       const levels = e.flags?.openlegend?.changeLevels ?? [];
       const modes = e.flags?.openlegend?.changeModes ?? [];
       return {
@@ -729,6 +731,7 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
         name: e.name,
         img: e.img,
         disabled: e.disabled,
+        hidden: !!game.user?.isGM && !!e.isHidden,
         changes: (e.system?.changes ?? []).map((c, i) => {
           const d = describe({ ...c, modifierType: modes[i] });
           return {

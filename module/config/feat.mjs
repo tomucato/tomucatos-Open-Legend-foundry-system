@@ -44,6 +44,10 @@ FEATS.featCostForTier = function(costPerTier = [], tier = 0) {
 FEATS.featChoices = {
   energy: ["Fire", "Cold", "Lightning", "Acid", "Poison"],
   mode: ["Area", "Ranged", "Melee"],
+  // Damage Resistance (GM feat): the two physical kinds of damage, named after
+  // the weapon property that deals them. A strict list — see
+  // RESIST.DAMAGE_RESISTANCE_CHOICES for the damage types each one covers.
+  physical: ["Precise", "Forceful"],
   // Craft Mundane Item: a non-exhaustive list of crafts/professions the player can
   // pick from OR write their own (the feat is "just bookkeeping" — the GM
   // adjudicates what each craft can make). Listed in `open` so free text is allowed.
@@ -58,6 +62,14 @@ FEATS.featChoices = {
   ],
   open: ["weapon", "energy", "text", "craft", "knowledge"]
 };
+
+/**
+ * The compendium of feats available only to GMs (Superior Bane Focus, Bane
+ * Resistance, Damage Resistance). system.json hides it from players; the Feats
+ * tab offers its feats, under their own heading, to whoever can see it.
+ * @type {string}
+ */
+FEATS.GM_FEATS_PACK = "tomucatos-open-legend-rpg-system.gm-feats";
 
 /**
  * The compendium base name of the Craft Mundane Item feat (multi-take). Each copy
@@ -456,23 +468,35 @@ FEATS.longshotRangeMultiplier = function(actor, { weapon = null, damageType = ""
 FEATS.BANE_FOCUS_BASE = "Bane Focus";
 
 /**
- * Advantage from Bane Focus for a bane attack inflicting `baneName`: the feat
- * grants advantage 2 on a bane attack roll to inflict its chosen bane. Multiple
- * Bane Focus feats are independent (one bane each); a given bane attack matches at
- * most one, so the bonus is a flat 2 (not summed across feats).
+ * The focus feat that helps a bane attack inflicting `baneName`, with the
+ * advantage it grants on the bane attack roll: Superior Bane Focus (GM feat,
+ * advantage 3) when the actor has it for this bane, else Bane Focus (advantage
+ * 2). The two are not summed, and neither are several copies: each copy names
+ * one bane, so a bane attack matches one feat.
  * @param {Actor} actor
  * @param {string} baneName  The bane the action inflicts (action's system.baneName).
- * @returns {number}  2 when an owned Bane Focus targets this bane, else 0.
+ * @returns {{advantage: number, label: string, superior: boolean}|null}  null
+ *          when the actor has neither feat for this bane.
+ */
+FEATS.baneFocus = function(actor, baneName) {
+  const target = String(baneName ?? "").trim().toLowerCase();
+  if ( !target ) return null;
+  if ( FEATS.superiorBaneFocusNames(actor).has(target) ) {
+    return { advantage: FEATS.SUPERIOR_BANE_FOCUS_ADVANTAGE, label: "Superior Bane Focus", superior: true };
+  }
+  if ( FEATS.baneFocusNames(actor).has(target) ) return { advantage: 2, label: "Bane Focus", superior: false };
+  return null;
+};
+
+/**
+ * Advantage on a bane attack roll to inflict `baneName` from the actor's focus
+ * feat for that bane (see {@link FEATS.baneFocus}).
+ * @param {Actor} actor
+ * @param {string} baneName  The bane the action inflicts (action's system.baneName).
+ * @returns {number}  3 with Superior Bane Focus, 2 with Bane Focus, else 0.
  */
 FEATS.baneFocusAdvantage = function(actor, baneName) {
-  const base = FEATS.BANE_FOCUS_BASE;
-  const target = String(baneName ?? "").trim().toLowerCase();
-  if ( !target ) return 0;
-  for ( const feat of (actor?.items ?? []) ) {
-    if ( (feat.type !== "feat") || ((feat.system?.baseName || feat.name) !== base) ) continue;
-    if ( String(feat.system?.choice?.value ?? "").trim().toLowerCase() === target ) return 2;
-  }
-  return 0;
+  return FEATS.baneFocus(actor, baneName)?.advantage ?? 0;
 };
 
 /**
@@ -492,6 +516,124 @@ FEATS.baneFocusNames = function(actor) {
     if ( name ) out.add(name);
   }
   return out;
+};
+
+/**
+ * The compendium base name of the Superior Bane Focus feat (GM Feats pack;
+ * multi-take, each copy picks a bane via the generic bane choice, stored in
+ * `system.choice.value`). For its bane: advantage 3 on a bane attack to inflict
+ * it, and a damaging attack that deals any damage may inflict it automatically.
+ * @type {string}
+ */
+FEATS.SUPERIOR_BANE_FOCUS_BASE = "Superior Bane Focus";
+
+/** Advantage Superior Bane Focus grants on a bane attack roll for its bane. */
+FEATS.SUPERIOR_BANE_FOCUS_ADVANTAGE = 3;
+
+/**
+ * The set of bane names the actor has Superior Bane Focus on (lowercased). On a
+ * damaging attack that deals any damage, one of them may be inflicted
+ * automatically: no margin over the defense is needed, and the roll does not
+ * have to meet the bane's own defense (see the margin rider in action-roll.mjs).
+ * @param {Actor} actor
+ * @returns {Set<string>}  Lowercased bane names (empty if none owned).
+ */
+FEATS.superiorBaneFocusNames = function(actor) {
+  const base = FEATS.SUPERIOR_BANE_FOCUS_BASE;
+  const out = new Set();
+  for ( const feat of (actor?.items ?? []) ) {
+    if ( (feat.type !== "feat") || ((feat.system?.baseName || feat.name) !== base) ) continue;
+    const name = String(feat.system?.choice?.value ?? "").trim().toLowerCase();
+    if ( name ) out.add(name);
+  }
+  return out;
+};
+
+/**
+ * The power-level cap for a Superior Bane Focus bane added to a damaging attack.
+ * The feat inflicts its bane whenever the attack deals damage, so the bane is NOT
+ * held to the score of the attribute used for the attack (the usual margin-rider
+ * cap). It is invoked at the best level the creature can reach: the higher of
+ * the attack's score and the creature's best score among the bane's attacking
+ * attributes — and never below the bane's own lowest level, so the feat's bane is
+ * always available.
+ * @param {Actor} actor         The attacker.
+ * @param {Item} bane           The bane document (its `system.attacks` list the
+ *                              attributes that can invoke it, by label).
+ * @param {number} attackScore  The attack attribute's (or invoking item's) score.
+ * @param {number} [minPl]      The bane's lowest power level.
+ * @returns {number}
+ */
+FEATS.superiorBaneCap = function(actor, bane, attackScore, minPl = 0) {
+  const keyByLabel = {};
+  for ( const [key, label] of Object.entries(STATS.attributeLabels ?? {}) ) {
+    keyByLabel[String(label).trim().toLowerCase()] = key;
+  }
+  let best = Math.max(0, Math.floor(Number(attackScore) || 0));
+  for ( const attack of (bane?.system?.attacks ?? []) ) {
+    const key = keyByLabel[String(attack?.attackingAttribute ?? "").trim().toLowerCase()];
+    if ( !key ) continue;
+    const score = Math.floor(Number(actor?.system?.attributes?.[key]?.value) || 0);
+    if ( score > best ) best = score;
+  }
+  return Math.max(best, Math.floor(Number(minPl) || 0));
+};
+
+/**
+ * The lowest margin over the target's defense at which a damaging attack by this
+ * actor may also inflict a bane, going by its focus feats: 0 with a Superior Bane
+ * Focus (any hit deals damage), 5 with a Bane Focus, else the usual 10. The bane
+ * picker then decides which banes qualify at the margin the attack reached.
+ * @param {Actor} actor
+ * @returns {number}
+ */
+FEATS.minBaneRiderMargin = function(actor) {
+  if ( FEATS.superiorBaneFocusNames(actor).size ) return 0;
+  return FEATS.baneFocusNames(actor).size ? 5 : 10;
+};
+
+/**
+ * The compendium base name of the Bane Resistance feat (GM Feats pack;
+ * multi-take, maxTier 2, each copy picks a bane via the generic bane choice,
+ * stored in `system.choice.value`). Tier 1: +5 to the defense against the chosen
+ * bane. Tier 2: immune to it.
+ * @type {string}
+ */
+FEATS.BANE_RESISTANCE_BASE = "Bane Resistance (I - II)";
+
+/** The defense bonus Bane Resistance Tier 1 gives against its bane. */
+FEATS.BANE_RESISTANCE_DEFENSE_BONUS = 5;
+
+/**
+ * The Bane Resistance an actor has against a bane. Scans the owned Bane
+ * Resistance feats whose chosen bane is `baneName` (case-insensitive), taking the
+ * HIGHEST tier. Tier 1 → +5 to the defense an attack inflicting that bane is
+ * rolled against; Tier 2 → immunity (the bane cannot be applied at all — see
+ * applyBaneToActor). Returns null when no copy names this bane.
+ * @param {Actor} actor
+ * @param {string} baneName
+ * @returns {{tier: number, defenseBonus: number, immune: boolean, label: string}|null}
+ */
+FEATS.baneResistance = function(actor, baneName) {
+  const base = FEATS.BANE_RESISTANCE_BASE;
+  const target = String(baneName ?? "").trim().toLowerCase();
+  if ( !target ) return null;
+  let best = 0;
+  let label = "";
+  for ( const feat of (actor?.items ?? []) ) {
+    if ( (feat.type !== "feat") || ((feat.system?.baseName || feat.name) !== base) ) continue;
+    const chosen = String(feat.system?.choice?.value ?? "").trim();
+    if ( chosen.toLowerCase() !== target ) continue;
+    const tier = Math.max(1, Math.min(2, Math.floor(Number(feat.system?.purchasedTier) || 1)));
+    if ( tier > best ) { best = tier; label = chosen; }
+  }
+  if ( best <= 0 ) return null;
+  return {
+    tier: best,
+    defenseBonus: (best >= 2) ? 0 : FEATS.BANE_RESISTANCE_DEFENSE_BONUS,
+    immune: best >= 2,
+    label
+  };
 };
 
 /**

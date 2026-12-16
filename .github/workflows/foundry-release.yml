@@ -1,6 +1,10 @@
 name: Foundry VTT Release
 
-# Publishes to the Foundry VTT Package Release API when a version tag is pushed.
+# When a version tag is pushed:
+#   1. builds system.zip and system.json and attaches them to the GitHub
+#      release for that tag (created here if it does not exist yet). Foundry
+#      installs from these files, which is what makes GitHub count downloads;
+#   2. publishes the version to the Foundry VTT Package Release API.
 # Requires the repository secret FOUNDRY_RELEASE_TOKEN (the "Package Release
 # Token" from the package's page on foundryvtt.com).
 on:
@@ -13,6 +17,10 @@ on:
         description: 'Dry run only (validate without publishing)'
         type: boolean
         default: true
+
+# Needed to create the GitHub release and upload its files.
+permissions:
+  contents: write
 
 jobs:
   release:
@@ -32,6 +40,29 @@ jobs:
           if [ "$TAG_VERSION" != "$MANIFEST_VERSION" ]; then
             echo "Tag $GITHUB_REF_NAME does not match system.json version $MANIFEST_VERSION" >&2
             exit 1
+          fi
+
+      - name: Build system.zip and system.json
+        run: node scripts/build-release.mjs
+
+      # Before the Foundry steps: the manifest URL sent to Foundry is the
+      # system.json attached here.
+      - name: Attach files to the GitHub release
+        if: github.event_name == 'push' || inputs.dry_run == false
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(node -p "JSON.parse(require('fs').readFileSync('system.json','utf8')).version")"
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/system.zip dist/system.json --clobber
+          else
+            # Release notes: this version's section of the changelog.
+            awk -v heading="## [$VERSION]" \
+              'index($0, heading) == 1 { found = 1; next } /^## \[/ { found = 0 } found' \
+              CHANGELOG.md > dist/notes.md
+            gh release create "$TAG" dist/system.zip dist/system.json \
+              --title "$TAG" --notes-file dist/notes.md --verify-tag --latest
           fi
 
       - name: Dry run

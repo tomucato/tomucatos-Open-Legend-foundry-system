@@ -35,12 +35,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { packIds, reportChangedIds } from "./lib/pack-ids.mjs";
 const { ClassicLevel } = await import(process.env.CLASSIC_LEVEL_PATH ?? "classic-level");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM_ROOT = path.resolve(__dirname, "..");
 const API = "https://openlegend.heromuster.com/api/boons";
 const PACK = "boons";
+/** The ids the entries have now: an entry keeps its id when it is rebuilt. */
+const IDS = packIds(PACK);
 const IMG = "icons/svg/aura.svg";
 
 /**
@@ -277,7 +280,7 @@ function buildActiveEffects(name, gameEffects, img, minPower) {
 }
 
 function makeBoon(name, b) {
-  const _id = stableId(`boon:${name}`);
+  const _id = IDS.get(name) ?? stableId(`boon:${name}`);
   // Invoking attribute(s): prefer validAttributes, fall back to attribute.
   const attrSrc = Array.isArray(b.validAttributes) && b.validAttributes.length
     ? b.validAttributes
@@ -360,7 +363,7 @@ async function main() {
   console.log("Add the pack to system.json and restart Foundry to see it.");
 }
 
-main().catch(err => {
+main().then(reportChangedIds).catch(err => {
   console.error("Boon build failed:", err);
   process.exit(1);
 });

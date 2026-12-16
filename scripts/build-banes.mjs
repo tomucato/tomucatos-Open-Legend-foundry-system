@@ -30,12 +30,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { packIds, reportChangedIds } from "./lib/pack-ids.mjs";
 const { ClassicLevel } = await import(process.env.CLASSIC_LEVEL_PATH ?? "classic-level");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM_ROOT = path.resolve(__dirname, "..");
 const API = "https://openlegend.heromuster.com/api/banes";
 const PACK = "banes";
+/** The ids the entries have now: an entry keeps its id when it is rebuilt. */
+const IDS = packIds(PACK);
 const IMG = "icons/svg/terror.svg";
 
 /** Deterministic 16-char id (shared convention with the other builders). */
@@ -243,7 +246,7 @@ function buildActiveEffects(name, gameEffects, img, minPower) {
 }
 
 function makeBane(name, b) {
-  const _id = stableId(`bane:${name}`);
+  const _id = IDS.get(name) ?? stableId(`bane:${name}`);
   const attacks = parseAttacks(b.attack);
   const tags = Array.isArray(b.tags) ? b.tags.slice() : [];
   const power = Array.isArray(b.power) ? b.power.slice() : [];
@@ -323,7 +326,7 @@ async function main() {
   console.log("Add the pack to system.json and restart Foundry to see it.");
 }
 
-main().catch(err => {
+main().then(reportChangedIds).catch(err => {
   console.error("Bane build failed:", err);
   process.exit(1);
 });

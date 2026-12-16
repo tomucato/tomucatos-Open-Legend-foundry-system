@@ -1,0 +1,79 @@
+{
+  "_id": "J2zseqMb0dEBf5KC",
+  "name": "Damage Resistance (I - IV)",
+  "type": "feat",
+  "img": "icons/svg/upgrade.svg",
+  "system": {
+    "description": "",
+    "effect": "Choose either Precise or Forceful and gain the following benefits:\n<ul>\n<li><strong>Tier 1</strong> - Your defense scores are increased by 3 against the chosen damage type.</li>\n<li><strong>Tier 2</strong> - Your defense scores are increased by 6 against the chosen damage type.</li>\n<li><strong>Tier 3</strong> - Your defense scores are increased by 9 against the chosen damage type.</li>\n<li><strong>Tier 4</strong> - You are immune to damage and harmful effects from the chosen damage type.</li>\n</ul>",
+    "special": "Available only to GMs. In addition to purchasing multiple tiers of this feat, you may take this feat a second time and select the other damage type.",
+    "tags": [
+      "GM Only",
+      "Passive",
+      "Defense"
+    ],
+    "cost": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "maxTier": 4,
+    "tiers": [
+      {
+        "tier": 1,
+        "cost": 0,
+        "prerequisites": {
+          "attribute": [],
+          "feats": [],
+          "other": [],
+          "hasNone": true
+        }
+      },
+      {
+        "tier": 2,
+        "cost": 0,
+        "prerequisites": {
+          "attribute": [],
+          "feats": [],
+          "other": [],
+          "hasNone": true
+        }
+      },
+      {
+        "tier": 3,
+        "cost": 0,
+        "prerequisites": {
+          "attribute": [],
+          "feats": [],
+          "other": [],
+          "hasNone": true
+        }
+      },
+      {
+        "tier": 4,
+        "cost": 0,
+        "prerequisites": {
+          "attribute": [],
+          "feats": [],
+          "other": [],
+          "hasNone": true
+        }
+      }
+    ],
+    "purchasedTier": 0,
+    "choice": {
+      "type": "physical",
+      "label": "Damage type",
+      "count": 1,
+      "value": ""
+    },
+    "multi": true,
+    "baseName": "Damage Resistance (I - IV)"
+  },
+  "effects": [],
+  "flags": {},
+  "_stats": {
+    "systemId": "tomucatos-open-legend-rpg-system"
+  }
+}

@@ -15,7 +15,7 @@ import { processAuras, refreshAuraDrawings, clearAuraRoundTracking, removeAuraGr
 import { TEMPLATE_AUTOTARGET_SETTING } from "./module/canvas/template-target.mjs";
 import { previewAreaTemplate, registerAreaRegionQuery, registerOLConeControl, registerConeKeybinding } from "./module/canvas/template-preview.mjs";
 import * as Companion from "./module/companion.mjs";
-import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld, migrateEffectPrompts, migrateFormHitPoints, migrateFormDefenseValues, migrateFormPerksFlaws } from "./module/migration.mjs";
+import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld, migrateEffectPrompts, migrateHiddenEffects, migrateFormHitPoints, migrateFormDefenseValues, migrateFormPerksFlaws } from "./module/migration.mjs";
 import { registerEffectPromptHooks } from "./module/dialogs/effect-prompts.mjs";
 import { OpenLegendPrerequisiteReview } from "./module/apps/prerequisite-review.mjs";
 import { generateNpc, npcGeneratorDialog, addNpcGeneratorButton } from "./module/apps/npc-generator.mjs";
@@ -23,6 +23,7 @@ import { registerSummonSettings, ensureSummonFolders, fileNewMinion, wireSummonH
 import { registerShapeshiftSettings, ensureShapeshiftFolders, registerShapeshiftHooks, userShapeshiftFolder, shapeshiftForms, endShapeshift, shapeshiftSettled, OpenLegendShapeshiftFolderConfig } from "./module/shapeshift.mjs";
 import { registerMacroSyncSetting, syncSystemMacros } from "./module/macro-sync.mjs";
 import { OpenLegendDialog } from "./module/helpers/dialog.mjs";
+import { registerRelinking, relinkWorld, relinkWorldIfNeeded } from "./module/relink.mjs";
 
 Hooks.once('init', async function() {
   console.log("OpenLegend | Initializing Open Legend RPG System");
@@ -288,6 +289,9 @@ Hooks.once('init', async function() {
 
   // How far this world's data has been migrated (see module/migration.mjs).
   registerMigrationSetting(OPENLEGEND.SYSTEM_ID);
+
+  // Links to compendium entries that have another id now (see module/relink.mjs).
+  registerRelinking(OPENLEGEND.SYSTEM_ID);
 
   // GM-side handler that creates an area Region on request from a non-GM placer
   // (see previewAreaTemplate). Registered here so CONFIG.queries is ready before
@@ -1027,7 +1031,11 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
       ev.preventDefault();
       btn.disabled = true;
       const { tokenUuid, baneUuid, powerLevel, potent } = btn.dataset;
-      await applyBaneByTokenUuid(tokenUuid, baneUuid, Number(powerLevel), potent === "1");
+      // Who invoked it (the card's speaker): Polymorph offers that player's forms.
+      const speaker = message?.speaker ?? {};
+      const invokerUuid = (speaker.scene && speaker.token) ? `Scene.${speaker.scene}.Token.${speaker.token}`
+        : (speaker.actor ? `Actor.${speaker.actor}` : "");
+      await applyBaneByTokenUuid(tokenUuid, baneUuid, Number(powerLevel), potent === "1", { invokerUuid });
       btn.classList.add("is-applied");
       // Keep the pristine label so the afflicted card's Undo can restore it.
       btn.dataset.origHtml = btn.innerHTML;
@@ -1266,7 +1274,8 @@ Hooks.once("ready", async () => {
  * module/migration.mjs), e.g. owned copies of feats whose prerequisites were
  * corrected in the compendium. Also exposed as game.openlegend.migrateWorld()
  * (feat prerequisites), game.openlegend.migrateEffectPrompts() (effects whose
- * subject the user picks), game.openlegend.migrateFormHitPoints() and
+ * subject the user picks), game.openlegend.migrateHiddenEffects() (effects set
+ * to never show their icon become Hidden), game.openlegend.migrateFormHitPoints() and
  * .migrateFormDefenseValues() (a max HP and defenses for each form of an NPC),
  * and .migrateFormPerksFlaws() (each alternate form's own perks and flaws) for
  * a manual re-run. Feats the update cannot safely
@@ -1277,6 +1286,7 @@ Hooks.once("ready", async () => {
   game.openlegend ??= {};
   game.openlegend.migrateWorld = migrateWorld;
   game.openlegend.migrateEffectPrompts = migrateEffectPrompts;
+  game.openlegend.migrateHiddenEffects = migrateHiddenEffects;
   game.openlegend.migrateFormHitPoints = migrateFormHitPoints;
   game.openlegend.migrateFormDefenseValues = migrateFormDefenseValues;
   game.openlegend.migrateFormPerksFlaws = migrateFormPerksFlaws;
@@ -1290,5 +1300,12 @@ Hooks.once("ready", async () => {
     });
   } catch ( err ) {
     console.error("OpenLegend | World migration failed:", err);
+  }
+  // After the migration, whose steps may rewrite the same items.
+  game.openlegend.relinkWorld = () => relinkWorld(OPENLEGEND.SYSTEM_ID);
+  try {
+    await relinkWorldIfNeeded(OPENLEGEND.SYSTEM_ID);
+  } catch ( err ) {
+    console.error("OpenLegend | Relinking the world failed:", err);
   }
 });

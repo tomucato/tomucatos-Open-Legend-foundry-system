@@ -101,7 +101,12 @@
                     }
                 },
                 "speed": {
-                    "value": 30
+                    "value": 30,
+                    "override": {
+                        "climb": null,
+                        "fly": null,
+                        "swim": null
+                    }
                 },
                 "initiative": {
                     "value": 0

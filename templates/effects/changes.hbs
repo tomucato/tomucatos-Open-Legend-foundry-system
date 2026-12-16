@@ -1,24 +1,26 @@
 {{!-- The Changes tab. Mirrors core changes.hbs plus: the effect's current
       Power Level (which level's rows apply), and a Level column header for the
-      per-row level inputs (see change.hbs). --}}
+      per-row level inputs (see change.hbs). The help of a field is the tooltip
+      of the info icon beside its label (`ol-info-tip`), not a line under it. --}}
 <section class="tab changes{{#if tab.active}} active{{/if}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
     <div class="form-group ol-effect-stacking">
-        <label>Stacking condition</label>
+        <label>Stacking condition <i class="fas fa-circle-info ol-info-tip" data-tooltip-direction="UP" data-tooltip="A stacking condition (e.g. Fatigued) accrues LEVELS: re-applying the bane adds +1 level (capped at the highest row), and EVERY row at or below the current level applies (cumulative), not just the strongest. The field below then counts stacks, not power level."></i></label>
         <div class="form-fields">
             <input type="checkbox" name="flags.openlegend.stacking" {{checked stacking}}/>
         </div>
-        <p class="hint">A stacking condition (e.g. Fatigued) accrues LEVELS: re-applying the bane adds +1 level (capped at the highest row), and EVERY row at or below the current level applies (cumulative), not just the strongest. The field below then counts stacks, not power level.</p>
     </div>
     <div class="form-group ol-effect-pl">
-        <label>{{#if stacking}}Stack Level{{else}}Starting Power Level{{/if}}</label>
+        <label>{{#if stacking}}Stack Level{{else}}Starting Power Level{{/if}} <i class="fas fa-circle-info ol-info-tip" data-tooltip-direction="UP" data-tooltip="{{#if stacking}}Rows apply cumulatively while this stack level reaches their Level.{{else}}Rows with a Level apply only while this power level reaches it — for each key, the strongest unlocked row wins. Level 0 rows always apply.{{/if}}"></i></label>
         <div class="form-fields">
             <input type="number" name="flags.openlegend.{{#if stacking}}stackLevel{{else}}powerLevel{{/if}}" value="{{currentLevel}}" min="0" step="1"/>
         </div>
-        <p class="hint">{{#if stacking}}Rows apply cumulatively while this stack level reaches their Level.{{else}}Rows with a Level apply only while this power level reaches it — for each key, the strongest unlocked row wins. Level 0 rows always apply.{{/if}}</p>
     </div>
-    <p class="hint ol-effect-prompt-hint">Pick <strong>Ask the user…</strong> as a Subject to let whoever puts this effect on a character choose it, from the groups and subjects you list under the row. Rows offering the same choice share one answer at every level; a row offering a different choice asks again when the effect reaches its Level.</p>
+    {{!-- The grid is one scrolling box: in a window narrower than its columns
+          the header and the rows move sideways together (the fields above stay
+          put), and down a long list the header stays on top. --}}
+    <div class="ol-effect-changes-scroll">
     <header>
-        <div class="key">Subject</div>
+        <div class="key">Subject <i class="fas fa-circle-info ol-info-tip" data-tooltip-direction="UP" data-tooltip-html="Pick &lt;strong&gt;Ask the user…&lt;/strong&gt; as a Subject to let whoever puts this effect on a character choose it, from the groups and subjects you list under the row. Rows offering the same choice share one answer at every level; a row offering a different choice asks again when the effect reaches its Level."></i></div>
         <div class="action">Action</div>
         <div class="modifier">Modifier</div>
         <div class="value">Value</div>
@@ -27,9 +29,10 @@
             <button type="button" class="inline-control icon fa-regular fa-square-plus" data-action="addChange"></button>
         </div>
     </header>
-    <ol class="scrollable" data-changes>
+    <ol data-changes>
         {{#each changes as |change|}}
         {{{change}}}
         {{/each}}
     </ol>
+    </div>
 </section>

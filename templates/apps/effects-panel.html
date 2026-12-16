@@ -16,6 +16,7 @@
     <div class="ol-ep-icon" title="{{fx.name}}">
       <img src="{{fx.img}}" alt="{{fx.name}}" />
       {{#if fx.badge}}<span class="ol-ep-badge">{{fx.badge}}</span>{{/if}}
+      {{#if fx.hidden}}<span class="ol-ep-hidden" title="Hidden from the players"><i class="fas fa-eye-slash"></i></span>{{/if}}
     </div>
 
     {{!-- Hover card --}}
@@ -23,6 +24,7 @@
       <header class="ol-ep-card-head">
         <h4>{{fx.name}}</h4>
         {{#if fx.disabled}}<span class="ol-ep-card-suspended"><i class="fas fa-pause"></i> Suspended</span>{{/if}}
+        {{#if fx.hidden}}<span class="ol-ep-card-suspended"><i class="fas fa-eye-slash"></i> Hidden</span>{{/if}}
         {{#if fx.hasLevels}}<span class="ol-ep-card-level">{{fx.levelLabel}} {{fx.badge}}</span>{{/if}}
         {{#if fx.resistFails}}<span class="ol-ep-card-fails" title="Failed resist rolls against this application of the bane."><i class="fas fa-dice-d20"></i> Failed {{fx.resistFails}}×</span>{{/if}}
       </header>

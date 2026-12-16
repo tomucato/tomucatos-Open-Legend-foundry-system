@@ -76,7 +76,8 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     changes: {
       template: "systems/tomucatos-open-legend-rpg-system/templates/effects/changes.hbs",
       templates: ["systems/tomucatos-open-legend-rpg-system/templates/effects/change.hbs"],
-      scrollable: ["ol[data-changes]"]
+      // The header and the rows scroll as one box, sideways and down.
+      scrollable: [".ol-effect-changes-scroll"]
     }
   };
 
@@ -89,6 +90,16 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       const stacking = !!fl.stacking;
       partContext.stacking = stacking;
       partContext.currentLevel = Math.max(0, Math.floor(Number(stacking ? fl.stackLevel : fl.powerLevel) || 0));
+    }
+    // Details tab: Hidden, and the players a hidden effect still shows to. A
+    // GM's to decide: a player is not offered either.
+    if ( partId === "details" ) {
+      const shownTo = this.document.flags?.openlegend?.visibleTo;
+      partContext.canHide = !!game.user?.isGM;
+      partContext.hidden = !!this.document.isHidden;
+      partContext.players = game.users.filter(u => !u.isGM)
+        .map(u => ({ id: u.id, name: u.name, selected: Array.isArray(shownTo) && shownTo.includes(u.id) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
     }
     return partContext;
   }
@@ -109,7 +120,7 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
 
     // A subject the user picks ("Ask the user…"): the set it offers, and the
     // pick already made on an effect that is on a character. A row saved with
-    // the pre-1.2.1 placeholder shows (and is then saved) as the current one.
+    // the pre-1.3.0 placeholder shows (and is then saved) as the current one.
     const isPrompt = !!cfg.isPromptKey?.(change.key);
     const tokens = isPrompt ? promptTokensAt(fl, change.key, index) : [];
     if ( isPrompt ) change.key = cfg.PROMPT_SUBJECT_KEY;
@@ -190,6 +201,7 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
    */
   _processFormData(event, form, formData) {
     const submitData = super._processFormData(event, form, formData);
+    this.#processHidden(form, submitData);
     const fl = submitData.flags?.openlegend ?? {};
     const changes = submitData.system?.changes;
     const changeList = foundry.utils.isPlainObject(changes)
@@ -338,6 +350,28 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     super._onChangeForm(formConfig, event);
   }
 
+  /**
+   * Hidden and its "Shown To" boxes (Details tab): store the ticked players as
+   * `flags.openlegend.visibleTo`, and retire a "Show Icon: Never" saved before
+   * the toggle existed — once Hidden is stored for the effect it alone decides,
+   * so a GM who unticks it gets the icon back. Nothing is touched when the
+   * fields were not offered (a player's sheet).
+   * @param {HTMLFormElement} form
+   * @param {object} submitData   Mutated.
+   */
+  #processHidden(form, submitData) {
+    delete submitData.olVisibleTo;                       // the boxes' own name: not a field
+    const box = form?.querySelector('input[name="flags.openlegend.hidden"]');
+    if ( !box ) return;
+    submitData.flags ??= {};
+    submitData.flags.openlegend ??= {};
+    submitData.flags.openlegend.hidden = box.checked;
+    submitData.flags.openlegend.visibleTo = [...form.querySelectorAll('input[name="olVisibleTo"]:checked')].map(i => i.value);
+    if ( this.document._source.showIcon === CONST.ACTIVE_EFFECT_SHOW_ICON.NEVER ) {
+      submitData.showIcon = CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS;
+    }
+  }
+
   /* -------------------------------------------- */
   /*  Searchable boxes and user-picked rows        */
   /* -------------------------------------------- */
@@ -361,6 +395,10 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     for ( const select of this.element.querySelectorAll(".tab:not(.changes) select") ) {
       searchableSelect(select, { allowEmpty: true });
     }
+    // Hidden (Details tab): the "Shown To" players are offered only while it is ticked.
+    const hidden = this.element.querySelector('input[name="flags.openlegend.hidden"]');
+    const shownTo = this.element.querySelector(".ol-effect-visible-to");
+    if ( hidden && shownTo ) hidden.addEventListener("change", () => { shownTo.hidden = !hidden.checked; });
   }
 
   /**

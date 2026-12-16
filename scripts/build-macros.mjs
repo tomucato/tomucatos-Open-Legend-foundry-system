@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { reportChangedIds } from "./lib/pack-ids.mjs";
 const { ClassicLevel } = await import(process.env.CLASSIC_LEVEL_PATH ?? "classic-level");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -44,3 +45,5 @@ for ( const file of files ) {
 await batch.write();
 await db.close();
 console.log(`Built packs/macros — ${n} macro(s).`);
+
+await reportChangedIds();

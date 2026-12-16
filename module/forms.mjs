@@ -176,7 +176,39 @@ function currentProfile(actor) {
     profile.hpMax = storedHpMax(actor);
     profile.defenses = storedDefenses(actor);
   }
+  // Climb / fly / swim speeds set by hand (NPC and boss sheets) are the form's too:
+  // a dragon form flies, the human one does not.
+  if ( actor?.hasSpeedOverrides ) profile.speedModes = storedSpeedModes(actor);
   return profile;
+}
+
+/** The movement modes whose speed an NPC or boss sheet can set by hand. */
+export const SPEED_MODES = ["climb", "fly", "swim"];
+
+/** The actor's stored climb / fly / swim speeds set by hand (null = none) — the ACTIVE form's. */
+function storedSpeedModes(actor) {
+  const stored = actor?._source?.system?.speed?.override ?? actor?.system?.speed?.override ?? {};
+  return Object.fromEntries(SPEED_MODES.map(mode => [mode, speedModeValue(stored[mode])]));
+}
+
+/** A hand-set movement speed as stored: a whole number of feet, or null for none. */
+export function speedModeValue(value) {
+  const feet = Number(value);
+  return ((value === null) || (value === "") || !Number.isFinite(feet) || (feet <= 0)) ? null : Math.ceil(feet);
+}
+
+/**
+ * The updates that give an actor a form's hand-set climb / fly / swim speeds.
+ * A form saved before these existed has none stored, and had none: it clears
+ * them, rather than keeping those of the form the actor is leaving.
+ */
+function speedModeUpdates(actor, profile) {
+  const updates = {};
+  if ( !actor?.hasSpeedOverrides ) return updates;
+  for ( const mode of SPEED_MODES ) {
+    updates[`system.speed.override.${mode}`] = speedModeValue(profile?.speedModes?.[mode]);
+  }
+  return updates;
 }
 
 /**
@@ -462,6 +494,7 @@ export async function switchToForm(actor, targetId, { syncToken = true } = {}) {
   const profileUpdate = {};
   if ( profile.archetype !== undefined ) profileUpdate["system.archetype"] = profile.archetype;
   if ( profile.speed !== undefined ) profileUpdate["system.speed.value"] = Number(profile.speed) || 0;
+  Object.assign(profileUpdate, speedModeUpdates(actor, profile));
   // An NPC's max HP and defenses are set by hand, so the target form brings its
   // own. (One the form lacks stays as the actor has it, and is captured with the
   // form next time.)
@@ -531,6 +564,8 @@ export async function addForm(actor, { formName = "", switch: doSwitch = true, f
     profile.hpMax = storedHpMax(actor);
     profile.defenses = storedDefenses(actor);
   }
+  // Like its speed, a new form's climb / fly / swim speeds start from scratch: none.
+  if ( actor.hasSpeedOverrides ) profile.speedModes = Object.fromEntries(SPEED_MODES.map(mode => [mode, null]));
   const entry = {
     id, name: label, tier: 1, featId,
     img: actor.img,
@@ -1116,6 +1151,7 @@ export function previewActorForForm(actor, form) {
   const profile = form.profile ?? {};
   if ( profile.archetype !== undefined ) updates["system.archetype"] = profile.archetype;
   if ( profile.speed !== undefined ) updates["system.speed.value"] = Number(profile.speed) || 0;
+  Object.assign(updates, speedModeUpdates(actor, profile));
   if ( storesFormStats(actor) ) {            // an NPC form's own max HP and defenses
     const hpMax = formHpMax(form);
     if ( hpMax !== null ) updates["system.health.max"] = hpMax;

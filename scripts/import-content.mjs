@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { packIds, reportChangedIds } from "./lib/pack-ids.mjs";
 import { ClassicLevel } from "classic-level";
 
 /** The content packs to build. */
@@ -69,8 +70,9 @@ function stableId(str) {
 }
 
 /** Turn one [name, description] pair into a Foundry Item document object. */
-function makeDocument(type, img, name, description) {
-  const _id = stableId(`${type}:${name}`);
+function makeDocument(type, img, name, description, ids) {
+  // An entry keeps its id when it is imported again.
+  const _id = ids.get(name) ?? stableId(`${type}:${name}`);
   return {
     _id,
     name,
@@ -101,6 +103,7 @@ async function buildPack({ pack, type, api, img }) {
   const packDir = path.join(SYSTEM_ROOT, "packs", pack);
   const sourceDir = path.join(SYSTEM_ROOT, "packs", "_source", pack);
 
+  const ids = packIds(pack);
   // Reset output directories.
   fs.rmSync(packDir, { recursive: true, force: true });
   fs.mkdirSync(packDir, { recursive: true });
@@ -113,7 +116,7 @@ async function buildPack({ pack, type, api, img }) {
   await db.open();
   const batch = db.batch();
   for ( const [name, description] of entries ) {
-    const doc = makeDocument(type, img, name, description);
+    const doc = makeDocument(type, img, name, description, ids);
     batch.put(`!items!${doc._id}`, doc);
 
     const safe = name.replace(/[^a-z0-9]+/gi, "_");
@@ -136,7 +139,7 @@ async function main() {
   console.log("\nDone. Restart Foundry (or reload the world) to see the updated compendiums.");
 }
 
-main().catch(err => {
+main().then(reportChangedIds).catch(err => {
   console.error("Import failed:", err);
   process.exit(1);
 });

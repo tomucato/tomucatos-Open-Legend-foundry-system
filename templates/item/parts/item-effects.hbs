@@ -16,7 +16,7 @@
   <li class="bane-ae-row {{#if ae.disabled}}is-disabled{{/if}}" data-effect-id="{{ae.id}}">
     <img class="bane-ae-img" src="{{ae.img}}" alt=""/>
     <div class="bane-ae-main">
-      <span class="bane-ae-name">{{ae.name}}{{#if ae.disabled}} (disabled){{/if}}</span>
+      <span class="bane-ae-name">{{ae.name}}{{#if ae.disabled}} (disabled){{/if}} {{#if ae.hidden}}<span class="ol-hidden-tag" data-tooltip="Hidden: shown to the GM, and to the players ticked on the effect, only."><i class="fas fa-eye-slash"></i> Hidden</span>{{/if}}</span>
       {{#if ae.changes.length}}
       <ul class="bane-ae-changes">
         {{#each ae.changes as |ch|}}

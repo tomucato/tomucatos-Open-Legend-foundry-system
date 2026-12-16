@@ -311,8 +311,8 @@ async function rollDefend({ message, actor, action, target }) {
   const retarget = message?.flags?.openlegend?.actionResult?.retarget ?? {};
   const attackerActor = retarget.actorUuid ? await fromUuid(retarget.actorUuid) : null;
   const attackerActorDoc = attackerActor?.actor ?? attackerActor;
-  const hasBaneFocus = !!(cfg.baneFocusNames && attackerActorDoc && cfg.baneFocusNames(attackerActorDoc).size);
-  const minBaneMargin = hasBaneFocus ? 5 : 10;
+  // 10, 5 with a Bane Focus, or any damage with a Superior Bane Focus (GM feat).
+  const minBaneMargin = (cfg.minBaneRiderMargin && attackerActorDoc) ? cfg.minBaneRiderMargin(attackerActorDoc) : 10;
   const reMargin = isDamaging && hit ? (attackTotal - newDefense) : -Infinity;
   const canApplyBane = isDamaging && hit && !!retarget.actorUuid && (reMargin >= minBaneMargin);
 
@@ -342,6 +342,21 @@ async function rollDefend({ message, actor, action, target }) {
         + ` data-apply-id="${applyId}" data-token-uuid="${esc(target.tokenUuid)}" data-damage="${damage}"`
         + ` data-damage-type="${damageType}" data-tooltip="Apply ${damage}${damageType ? ` ${damageType}` : ""}">`
         + `<i class="fas fa-heart-crack"></i> ${damage}</button>`;
+      // Superior Bane Focus (attacker's GM feat): the attack still deals damage, so
+      // each of the feat's banes can still be inflicted automatically — the same
+      // named Apply button as on the attack card (the bane, its power level and
+      // the target's immunity were resolved there and ride on the target's row).
+      if ( damage > 0 ) {
+        for ( const sb of (target.superiorBanes ?? []) ) {
+          if ( !sb?.uuid ) continue;
+          const pl = sb.powerLevel ? ` (PL ${sb.powerLevel})` : "";
+          buttons += `<button type="button" class="ol-apply-bane ol-apply-mini ol-superior-bane"`
+            + ` data-token-uuid="${esc(target.tokenUuid)}" data-bane-uuid="${esc(sb.uuid)}"`
+            + ` data-power-level="${Number(sb.powerLevel) || 0}" data-potent="${sb.potent ? 1 : 0}"`
+            + ` data-tooltip="Superior Bane Focus: the attack still dealt damage — inflict ${esc(sb.name)}${pl} on ${esc(target.name)} automatically">`
+            + `<i class="fas fa-skull"></i> ${esc(sb.name)}${pl}</button>`;
+        }
+      }
       // "+ Bane" (margin rider): the still-hitting attack's margin over the RAISED
       // defense qualifies (10+, or 5+ for a Bane Focus bane). Opens the attacker's
       // bane picker — same control as the original attack card, re-gated on the
@@ -352,7 +367,7 @@ async function rollDefend({ message, actor, action, target }) {
         buttons += `<button type="button" class="ol-attack-bane ol-apply-mini"`
           + ` data-actor-uuid="${esc(retarget.actorUuid)}" data-token-uuid="${esc(target.tokenUuid)}"`
           + ` data-attr-score="${aScore}" data-attr-key="${esc(aKey)}" data-total="${attackTotal}" data-margin="${reMargin}"`
-          + ` data-tooltip="Margin ${reMargin}: apply a bane (PL ≤ ${aScore}; margin 10+, or 5+ for a Bane Focus bane)">`
+          + ` data-tooltip="Margin ${reMargin}: apply a bane (PL ≤ ${aScore}; margin 10+, or 5+ for a Bane Focus bane${minBaneMargin <= 0 ? ", or any damage for a Superior Bane Focus bane, which this PL limit does not apply to" : ""})">`
           + `<i class="fas fa-skull-crossbones"></i> + Bane</button>`;
       }
       apply = `<div class="ol-defend-apply">${buttons}</div>`;

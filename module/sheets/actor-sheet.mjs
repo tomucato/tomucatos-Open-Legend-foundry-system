@@ -232,6 +232,12 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       if ( attr ) { patch[`attributes.${attr[1]}.value`] = Number(v) || 0; continue; }
       if ( k === "system.archetype" ) { patch["profile.archetype"] = String(v ?? ""); continue; }
       if ( k === "system.speed.value" ) { patch["profile.speed"] = Number(v) || 0; continue; }
+      // A climb / fly / swim speed set by hand is the form's own, like its base speed.
+      const speedMode = k.match(/^system\.speed\.override\.([^.]+)$/);
+      if ( speedMode ) {
+        if ( Forms.SPEED_MODES.includes(speedMode[1]) ) patch[`profile.speedModes.${speedMode[1]}`] = Forms.speedModeValue(v);
+        continue;
+      }
       // An NPC's max HP and defenses belong to the form: they must never reach
       // the live actor, whose stored values are the ACTIVE form's. (Anything that
       // is not a number is dropped, leaving the form's value as it was.)
@@ -597,6 +603,10 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       climbSpeed: Number(this.actor.system.speed?.climb ?? 0),
       flySpeed: Number(this.actor.system.speed?.fly ?? 0),
       swimSpeed: Number(this.actor.system.speed?.swim ?? 0),
+      // Where each of those comes from, for its tooltip on the Speed tile.
+      climbSpeedHint: OpenLegendActorSheet.#speedModeHint(this.actor, "climb"),
+      flySpeedHint: OpenLegendActorSheet.#speedModeHint(this.actor, "fly"),
+      swimSpeedHint: OpenLegendActorSheet.#speedModeHint(this.actor, "swim"),
       // Hospitaler feat: surfaces an "Aid Ally" button among the quick actions.
       hasHospitaler: CONFIG.OPENLEGEND?.hasHospitaler?.(this.actor) ?? false,
       // Battle Trance feat: surfaces a toggle button among the quick actions.
@@ -1021,9 +1031,15 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     // level has reached), so the row offers to choose it — or to choose again.
     const canChoose = effect => effectActsOnActor(effect) && hasReachedPrompts(effect);
 
+    // A hidden effect is listed for those who may see it only (the GM, and the
+    // players ticked on it); the GM's row says that it is hidden.
+    const seen = effect => effect.canBeSeenBy?.(game.user) ?? true;
+    const marked = effect => !!game.user?.isGM && !!effect.isHidden;
+
     const conditions = [];
     const rows = [];
     for ( const effect of this.actor.effects ) {
+      if ( !seen(effect) ) continue;
       const sourceName = effect.flags?.openlegend?.fromBane ?? effect.flags?.openlegend?.fromBoon;
       const { pl, defined, stacking, canRaise, canLower } = levelData(effect);
 
@@ -1033,6 +1049,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           name: effect.name,
           img: effect.img,
           disabled: effect.disabled,
+          hidden: marked(effect),
           itemId: null,
           sourceName: "—",
           editable: true,
@@ -1087,6 +1104,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         kind,
         img: effect.img,
         disabled: effect.disabled,
+        hidden: marked(effect),
         expanded,
         // Potent is a bane-only marker (target resists at disadvantage 1).
         isBane: kind === "bane",
@@ -1111,12 +1129,14 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     for ( const item of this.actor.items ) {
       if ( (item.type === "bane") || (item.type === "boon") ) continue;
       for ( const effect of item.effects ) {
+        if ( !seen(effect) ) continue;
         const { pl, defined } = levelData(effect);
         rows.push({
           id: effect.id,
           name: effect.name,
           img: effect.img,
           disabled: effect.disabled,
+          hidden: marked(effect),
           itemId: item.id,
           sourceName: item.name,
           editable: false,
@@ -1210,21 +1230,40 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       .filter(([, value]) => value > 0)
       .map(([key, value]) => `${labels[key] ?? key} ${value}`);
     const zeroed = Object.values(shift.attributes ?? {}).filter(value => value === 0).length;
+    // A quick form sets no speed (and no max HP or token): those stay the actor's own.
     const speed = shift.speed ?? {};
-    const speeds = [`Speed ${Number(speed.value) || 0}'`];
+    const speeds = shift.speed ? [`Speed ${Number(speed.value) || 0}'`] : [];
     for ( const [mode, label] of [["climb", "Climb"], ["swim", "Swim"], ["fly", "Fly"]] ) {
       if ( Number(speed[mode]) > 0 ) speeds.push(`${label} ${speed[mode]}'`);
     }
+    if ( (shift.hpMax !== null) && (shift.hpMax !== undefined) ) speeds.push(`Max HP ${shift.hpMax}`);
     const formName = shift.formName || "another form";
+    // Polymorph (the bane) is the same bar with its own words, and only a GM ends
+    // it from here: the afflicted creature has to resist it.
+    const polymorph = shift.kind === "polymorph";
+    const until = polymorph ? "until the bane ends" : "until the boon is removed";
+    const borrowed = polymorph
+      ? `Agility, Fortitude, Might and Perception follow ${esc(formName)} ${until}, none lowered by more than the power level allows${shift.speed ? `; speed and token are ${esc(formName)}'s` : ""}. Damage taken carries over.`
+      : shift.speed
+      ? `The scores, speed, max HP and token are ${esc(formName)}'s ${until}. Damage taken carries over.`
+      : `The scores are ${esc(formName)}'s ${until}; speed and token stay ${esc(this.actor.name)}'s own. Damage taken carries over.`;
     const lines = [
-      `<strong class="ol-action-tip-title">Shapeshifted into ${esc(formName)}</strong>`,
-      `<span class="ol-action-tip-state">Power level ${shift.powerLevel}, Alteration ${shift.alteration}</span>`,
+      `<strong class="ol-action-tip-title">${polymorph ? "Polymorphed" : "Shapeshifted"} into ${esc(formName)}</strong>`,
+      `<span class="ol-action-tip-state">Power level ${shift.powerLevel}${polymorph ? "" : `, Alteration ${shift.alteration}`}</span>`,
       scores.length ? `<span class="ol-action-tip-text">${esc(scores.join(" · "))}</span>` : "",
       zeroed ? `<span class="ol-action-tip-text">${zeroed} other attribute${zeroed === 1 ? "" : "s"} at 0</span>` : "",
-      `<span class="ol-action-tip-text">${esc(speeds.join(" · "))}${(shift.hpMax !== null) ? ` · Max HP ${shift.hpMax}` : ""}</span>`,
-      `<span class="ol-action-tip-text">The scores, speed, max HP and token are ${esc(formName)}'s until the boon is removed. Damage taken carries over.</span>`
+      speeds.length ? `<span class="ol-action-tip-text">${esc(speeds.join(" · "))}</span>` : "",
+      `<span class="ol-action-tip-text">${borrowed}</span>`
     ];
-    return { formName, powerLevel: shift.powerLevel, tooltip: lines.join("") };
+    return {
+      formName,
+      powerLevel: shift.powerLevel,
+      tooltip: lines.join(""),
+      polymorph,
+      verb: polymorph ? "Polymorphed" : "Shapeshifted",
+      icon: polymorph ? "fa-frog" : "fa-paw",
+      canEnd: !polymorph || !!game.user?.isGM
+    };
   }
 
   /**
@@ -1269,8 +1308,11 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           const own = Math.max(0, Math.floor(Number(sourceAttrs[attrKey]?.value) || 0));
           row.shapeshifted = true;
           row.overMax = false;
-          row.shapeshiftHint = `Shapeshift: ${attr.label} ${shift.attributes[attrKey]} comes from ${shift.formName || "the new form"}. `
-            + `Its own ${attr.label} (${own}) is back when the boon is removed.`;
+          row.shapeshiftHint = (shift.kind === "polymorph")
+            ? `Polymorph: ${attr.label} ${shift.attributes[attrKey]} while turned into ${shift.formName || "the new form"}. `
+              + `Its own ${attr.label} (${own}) is back when the bane ends.`
+            : `Shapeshift: ${attr.label} ${shift.attributes[attrKey]} comes from ${shift.formName || "the new form"}. `
+              + `Its own ${attr.label} (${own}) is back when the boon is removed.`;
         }
         // Attribute Substitution: a second, LOCKED row for this dependent
         // attribute showing the substituted (primary) value + dice. No points,
@@ -1447,6 +1489,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       bane,
       boon,
       aura,
+      auraName: aura ? sys.auraRadiateName : "",
       auraKind,
       auraUuid,
       auraDrag,
@@ -1620,8 +1663,12 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     // On a secondary form, the Alternate Form feat is not selectable (it's a multi-take
     // feat, so it wouldn't otherwise be excluded by ownership).
     if ( onSecondaryForm ) exclude.push({ name: Forms.ALTERNATE_FORM_FEAT });
+    // The GM Feats compendium is hidden from players (system.json); its feats are
+    // listed under their own heading for whoever can see it.
+    const gmFeats = game.packs?.get(cfg.GM_FEATS_PACK);
     context.featPicker = {
-      options: await this._getCompendiumOptions("tomucatos-open-legend-rpg-system.feats", exclude, "feat")
+      options: await this._getCompendiumOptions("tomucatos-open-legend-rpg-system.feats", exclude, "feat"),
+      gmOptions: gmFeats?.visible ? await this._getCompendiumOptions(cfg.GM_FEATS_PACK, exclude) : []
     };
   }
 
@@ -2454,6 +2501,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         // GM added in settings — see OPENLEGEND.energyResistanceChoices.
         return cfg.energyResistanceChoices ? cfg.energyResistanceChoices() : (cfg.featChoices?.energy ?? []).slice();
       case "mode":
+      case "physical":
       case "craft":
       case "knowledge":
         return (cfg.featChoices?.[type] ?? []).slice();
@@ -3832,15 +3880,16 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
    * rules — the little book icon next to the invocation name in an action row.
    * @this {OpenLegendActorSheet}
    * @param {PointerEvent} event
-   * @param {HTMLElement} target  Carries data-uuid (the bane/boon's uuid).
+   * @param {HTMLElement} target  Carries data-uuid (the bane/boon's uuid),
+   *   data-kind ("bane" or "boon") and data-name.
    */
   static async #onOpenInvocation(event, target) {
     event.preventDefault();
     event.stopPropagation();
-    const uuid = target.dataset.uuid;
+    const { uuid, kind, name } = target.dataset;
     const doc = uuid ? await fromUuid(uuid).catch(() => null) : null;
     if ( !doc ) {
-      ui.notifications?.warn("Could not find that bane/boon to open.");
+      ui.notifications?.warn(`Could not find the ${kind || "bane/boon"}${name ? ` "${name}"` : ""} to open.`);
       return;
     }
     OpenLegendActorSheet.#openDocumentSheet(doc);
@@ -4015,7 +4064,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
    * The "End" button of the Shapeshift bar: after a confirmation, remove the
    * Shapeshift boon from the actor. Its own attributes, speed, max HP and token
    * come back, and the damage taken carries over. Always the real document, even
-   * while a form is previewed.
+   * while a form is previewed. The bar of a polymorphed actor has the button for
+   * a GM only: it lifts the Polymorph bane without a resist roll.
    * @this {OpenLegendActorSheet}
    * @param {PointerEvent} event
    */
@@ -4024,11 +4074,13 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const actor = this.document;
     const shift = actor.system?.shapeshift;
     if ( !shift ) return;
+    const polymorph = shift.kind === "polymorph";
+    if ( polymorph && !game.user?.isGM ) return;
     const esc = s => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "");
     const ok = await OpenLegendDialog.confirm({
-      window: { title: "End Shapeshift" },
-      content: `<p>End the Shapeshift of <strong>${esc(actor.name)}</strong>?</p>
-        <p>The boon is removed: attributes, speed, max HP and token go back to normal, and the damage taken carries over. Turning into <strong>${esc(shift.formName || "the form")}</strong> again takes a new invocation.</p>`,
+      window: { title: polymorph ? "End Polymorph" : "End Shapeshift" },
+      content: `<p>End the ${polymorph ? "Polymorph" : "Shapeshift"} of <strong>${esc(actor.name)}</strong>?</p>
+        <p>The ${polymorph ? "bane is removed without a resist roll" : "boon is removed"}: attributes, speed, max HP and token go back to normal, and the damage taken carries over. Turning into <strong>${esc(shift.formName || "the form")}</strong> again takes a new invocation.</p>`,
       rejectClose: false, modal: true
     }).catch(() => false);
     if ( ok ) await endShapeshift(actor);
@@ -4040,9 +4092,15 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
    * from. The sheet itself only ever shows the resulting number, so this is the
    * one place the base is changed.
    *
-   * The new base goes through the sheet's own submit path, so while an alternate
-   * form is previewed it lands in that form's stored snapshot (base speed is
-   * form-owned), exactly as the old input on the sheet did.
+   * On an NPC or boss sheet the dialog also has a box for each of the climb, fly
+   * and swim speeds: a number typed there is that creature's speed in that mode,
+   * whether or not it owns the Climbing / Flying / Swimming feat; an empty box
+   * leaves the mode to the feat (see OpenLegendActor#speedOverride).
+   *
+   * What is saved goes through the sheet's own submit path, so while an alternate
+   * form is previewed it lands in that form's stored snapshot (base speed and the
+   * hand-set movement modes are form-owned), exactly as the old input on the
+   * sheet did.
    * @this {OpenLegendActorSheet}
    * @param {PointerEvent} event
    */
@@ -4069,17 +4127,39 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         <p class="hint">${hint}</p>
       </div>` : "";
 
+    // Climb / fly / swim speeds set by hand: NPC and boss sheets only. The stored
+    // values are the previewed form's while previewing, like the base.
+    const modes = (editable && this.actor.hasSpeedOverrides) ? OpenLegendActorSheet.#SPEED_MODES : [];
+    const stored = this.actor._source?.system?.speed?.override ?? {};
+    const modeFields = modes.length ? `
+      <div class="ol-speed-modes">
+        <p class="ol-speed-modes-title">Movement mode overrides</p>${modes.map(mode => {
+          const feat = (this.actor.system.speed?.modeSource?.[mode.key] === "feat") || CONFIG.OPENLEGEND?.[mode.feat]?.(this.actor);
+          return `
+        <div class="form-group ol-speed-mode">
+          <label for="ol-speed-${mode.key}-input"><i class="${mode.icon}"></i> ${mode.label} speed</label>
+          <div class="form-fields">
+            <input id="ol-speed-${mode.key}-input" type="number" name="${mode.key}Speed" value="${Forms.speedModeValue(stored[mode.key]) ?? ""}" min="0" step="1" placeholder="${feat ? "feat" : "none"}"/>
+          </div>
+        </div>`;
+        }).join("")}
+        <p class="hint">Feet moved in that mode, whether or not the creature has the feat for it. Empty the box for none, or for the speed its ${modes.map(mode => mode.featName).join(" / ")} feat gives.</p>
+      </div>` : "";
+
     const result = await OpenLegendDialog.wait({
       window: { title: "Speed" },
       classes: ["openlegend", "ol-defense-report", "ol-speed-config"],
       // A set width, so the hint under the field wraps instead of stretching the dialog.
       position: { width: 380 },
-      content: `${OpenLegendActorSheet.#breakdownHtml(data)}${field}`,
+      content: `${OpenLegendActorSheet.#breakdownHtml(data)}${field}${modeFields}`,
       buttons: editable
         ? [
           // An object, so the answer can never be mistaken for a button's name.
           { action: "save", label: "Save", icon: "fas fa-floppy-disk", default: true,
-            callback: (ev, button) => ({ base: button.form.elements.baseSpeed.value }) },
+            callback: (ev, button) => ({
+              base: button.form.elements.baseSpeed.value,
+              modes: Object.fromEntries(modes.map(mode => [mode.key, button.form.elements[`${mode.key}Speed`]?.value ?? ""]))
+            }) },
           { action: "close", label: "Close", icon: "fas fa-xmark" }
         ]
         : [{ action: "close", label: "Close", icon: "fas fa-check", default: true }],
@@ -4087,10 +4167,39 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     });
     if ( !result || (typeof result !== "object") ) return;
 
+    const speed = {};
     const typed = String(result.base ?? "").trim();
     const next = (typed === "") ? standard : Math.max(0, Math.round(Number(typed)));
-    if ( (next === null) || !Number.isFinite(next) || (next === base) ) return;
-    await this._processSubmitData(event, this.form, { system: { speed: { value: next } } }, {});
+    if ( (next !== null) && Number.isFinite(next) && (next !== base) ) speed.value = next;
+    // Only the boxes that changed are saved; an emptied one goes back to none.
+    for ( const mode of modes ) {
+      const now = Forms.speedModeValue(String(result.modes?.[mode.key] ?? "").trim());
+      if ( now !== Forms.speedModeValue(stored[mode.key]) ) (speed.override ??= {})[mode.key] = now;
+    }
+    if ( foundry.utils.isEmpty(speed) ) return;
+    await this._processSubmitData(event, this.form, { system: { speed } }, {});
+  }
+
+  /** The movement modes an NPC or boss sheet can set a speed for, and the feat that gives each. */
+  static #SPEED_MODES = [
+    { key: "climb", label: "Climb", icon: "fas fa-person-hiking", feat: "hasClimbSpeed", featName: "Climbing" },
+    { key: "fly", label: "Fly", icon: "fas fa-feather", feat: "hasFlySpeed", featName: "Flying" },
+    { key: "swim", label: "Swim", icon: "fas fa-swimmer", feat: "hasSwimSpeed", featName: "Swimming" }
+  ];
+
+  /**
+   * The tooltip of a climb / fly / swim speed on the Speed tile: where it comes
+   * from (the feat, a number set by hand, or the shape borrowed with Shapeshift).
+   * @param {Actor} actor
+   * @param {"climb"|"fly"|"swim"} key
+   * @returns {string}
+   */
+  static #speedModeHint(actor, key) {
+    const mode = OpenLegendActorSheet.#SPEED_MODES.find(m => m.key === key);
+    const source = actor.system?.speed?.modeSource?.[key] ?? "feat";
+    if ( source === "override" ) return `${mode.label} speed: set by hand in the Speed settings (the gear).`;
+    if ( source === "shapeshift" ) return `${mode.label} speed: from the shape taken with Shapeshift.`;
+    return `${mode.label} speed (${mode.featName} feat): equal to your speed.`;
   }
 
   /**

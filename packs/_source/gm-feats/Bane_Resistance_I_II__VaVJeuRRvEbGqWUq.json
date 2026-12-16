@@ -1,0 +1,58 @@
+{
+  "_id": "VaVJeuRRvEbGqWUq",
+  "name": "Bane Resistance (I - II)",
+  "type": "feat",
+  "img": "icons/svg/upgrade.svg",
+  "system": {
+    "description": "",
+    "effect": "Choose a bane and gain the following benefits:\n<ul>\n<li><strong>Tier 1</strong> - Gain +5 to your defense against the chosen bane.</li>\n<li><strong>Tier 2</strong> - You are immune to the chosen bane.</li>\n</ul>",
+    "special": "Available only to GMs. In addition to purchasing multiple tiers of this feat, you may take this feat multiple times and select a new bane each time.",
+    "tags": [
+      "GM Only",
+      "Passive",
+      "Defense",
+      "Bane"
+    ],
+    "cost": [
+      0,
+      0
+    ],
+    "maxTier": 2,
+    "tiers": [
+      {
+        "tier": 1,
+        "cost": 0,
+        "prerequisites": {
+          "attribute": [],
+          "feats": [],
+          "other": [],
+          "hasNone": true
+        }
+      },
+      {
+        "tier": 2,
+        "cost": 0,
+        "prerequisites": {
+          "attribute": [],
+          "feats": [],
+          "other": [],
+          "hasNone": true
+        }
+      }
+    ],
+    "purchasedTier": 0,
+    "choice": {
+      "type": "bane",
+      "label": "Bane",
+      "count": 1,
+      "value": ""
+    },
+    "multi": true,
+    "baseName": "Bane Resistance (I - II)"
+  },
+  "effects": [],
+  "flags": {},
+  "_stats": {
+    "systemId": "tomucatos-open-legend-rpg-system"
+  }
+}
