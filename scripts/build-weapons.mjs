@@ -6,8 +6,8 @@
  *
  * Categories and properties are mapped to the structured keys defined in
  * module/config.mjs (weaponCategories / weaponProperties). Banes are stored as
- * {name, uuid} references into the openlegend.banes compendium (UUID computed
- * from the same deterministic id the banes builder uses).
+ * {name, uuid} references into the openlegend.banes compendium (with the
+ * ids the banes have in packs/_source/banes).
  *
  * Writes a ClassicLevel (LevelDB) pack at packs/weapons + _source/weapons JSON.
  * classic-level is imported from the local Foundry install.
@@ -17,11 +17,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { packIds, reportChangedIds } from "./lib/pack-ids.mjs";
 const { ClassicLevel } = await import(process.env.CLASSIC_LEVEL_PATH ?? "classic-level");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM_ROOT = path.resolve(__dirname, "..");
 const PACK = "weapons";
+/** The ids the entries have now: an entry keeps its id when it is rebuilt. */
+const IDS = packIds(PACK);
+const BANE_IDS = packIds("banes");
 const IMG = "icons/svg/sword.svg";
 
 /** Deterministic 16-char id (shared convention with the other builders). */
@@ -106,7 +110,9 @@ function splitProperties(s) {
 
 /** {name, uuid} reference into the banes compendium for a bane name. */
 function baneRef(name) {
-  return { name, uuid: `Compendium.tomucatos-open-legend-rpg-system.banes.Item.${stableId(`bane:${name}`)}` };
+  const id = BANE_IDS.get(name);
+  if ( !id ) throw new Error(`No bane named "${name}" in packs/_source/banes`);
+  return { name, uuid: `Compendium.tomucatos-open-legend-rpg-system.banes.Item.${id}` };
 }
 
 /**
@@ -144,7 +150,7 @@ const WEAPON_TABLE = [
 ];
 
 function makeWeapon(name, row) {
-  const _id = stableId(`weapon:${name}`);
+  const _id = IDS.get(name) ?? stableId(`weapon:${name}`);
   const categories = row.category.split(",").map(c => {
     const key = CATEGORY_KEY[c.trim()];
     if ( !key ) console.warn(`  ! unrecognized category "${c.trim()}"`);
@@ -216,7 +222,7 @@ async function main() {
   console.log("Add the pack to system.json and restart Foundry to see it.");
 }
 
-main().catch(err => {
+main().then(reportChangedIds).catch(err => {
   console.error("Weapon build failed:", err);
   process.exit(1);
 });

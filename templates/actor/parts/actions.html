@@ -31,6 +31,7 @@
           <span class="inv-col-name">
             <img src="{{item.img}}" title="{{item.name}}" width="22" height="22"/>
             <a class="item-name action-roll" data-action="actionRoll" title="Roll {{item.name}} ({{item.derived.attribute}})"><i class="fas fa-dice-d20 action-name-roll"></i> {{item.name}}</a>
+            {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-tag.hbs" item=item}}
           </span>
           <span class="inv-col-attr">{{item.derived.attribute}}{{#if item.derived.resolve}} <span class="action-row-resolve">{{item.derived.resolve}}</span>{{/if}}</span>
           <span class="inv-col-type">{{item.derived.target}}</span>
@@ -38,7 +39,7 @@
           <span class="inv-col-range inv-col-invoke">
             <span class="action-invoke-name" title="{{item.derived.invokeLabel}}">{{item.derived.invokeLabel}}</span>
             {{#if item.derived.invokeUuid}}
-            <a class="action-invoke-open" data-action="openInvocation" data-uuid="{{item.derived.invokeUuid}}" title="Open {{item.derived.invokeName}} to read its rules"><i class="fas fa-book-open"></i></a>
+            <a class="action-invoke-open" data-action="openInvocation" data-uuid="{{item.derived.invokeUuid}}" data-kind="{{item.derived.categoryKey}}" data-name="{{item.derived.invokeName}}" title="Open {{item.derived.invokeName}} to read its rules"><i class="fas fa-book-open"></i></a>
             {{/if}}
           </span>
           {{else}}
@@ -104,7 +105,7 @@
                   {{#if item.derived.auraDrag}}draggable="true" data-aura-drag="{{item.derived.auraDrag}}" title="Drag onto a token to apply {{item.derived.aura}}"{{/if}}>
               {{#if item.derived.auraDrag}}<i class="fas fa-grip-lines-vertical action-aura-grip"></i>{{/if}}
               <i class="fas fa-circle-notch"></i> Radiates: {{item.derived.aura}}
-              {{#if item.derived.auraUuid}}<a class="action-invoke-open" data-action="openInvocation" data-uuid="{{item.derived.auraUuid}}" title="Open {{item.derived.aura}} to read its rules"><i class="fas fa-book-open"></i></a>{{/if}}
+              {{#if item.derived.auraUuid}}<a class="action-invoke-open" data-action="openInvocation" data-uuid="{{item.derived.auraUuid}}" data-kind="{{item.derived.auraKind}}" data-name="{{item.derived.auraName}}" title="Open {{item.derived.aura}} to read its rules"><i class="fas fa-book-open"></i></a>{{/if}}
             </span>
           </div>
           {{/if}}

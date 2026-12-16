@@ -14,7 +14,7 @@
             "img": "icons/svg/skull.svg",
             "disabled": false,
             "transfer": false,
-            "showIcon": 0,
+            "showIcon": 2,
             "description": "<p>Radiates Death. Perceived only through the Detection (Death) boon (or by the GM).</p>",
             "system": {
                 "changes": []
@@ -24,7 +24,9 @@
                     "detectionAura": "death",
                     "fromEffectItem": "Detection Aura (Death)",
                     "changeLevels": [],
-                    "changeModes": []
+                    "changeModes": [],
+                    "hidden": true,
+                    "visibleTo": []
                 }
             }
         }

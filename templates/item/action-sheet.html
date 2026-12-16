@@ -172,6 +172,29 @@
   {{/if}}
   {{/if}}
 
+  {{#if showShapeshiftForm}}
+  <h3 class="form-section-title">Shapeshift Form</h3>
+  {{#if shapeshiftNoFolder}}
+  <p class="form-hint form-warn">No shapeshift forms folder is set. Choose one in the system settings (Shapeshift Forms Folder).</p>
+  {{else}}
+  {{#if shapeshiftNoForms}}
+  <p class="form-hint form-warn">Your shapeshift forms folder has no NPC or character sheet yet. File one in it to assign it here.</p>
+  {{/if}}
+  <div class="form-grid">
+    <div class="form-field form-field-wide">
+      <label>New Form</label>
+      <select class="action-shapeshift-form">
+        <option value="none" {{#unless shapeshiftAssigned}}selected{{/unless}}>Ask when the boon is granted</option>
+        {{#each shapeshiftForms as |o|}}
+        <option value="{{o.uuid}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>
+        {{/each}}
+      </select>
+    </div>
+  </div>
+  <p class="form-hint">The NPC or character sheet the target turns into. Granting the boon from this action's chat card offers this form first, with the power level the roll reached and this character's Alteration score; the target takes its attributes, speeds, max HP and token until the boon is removed. Leave it empty to choose the form each time.</p>
+  {{/if}}
+  {{/if}}
+
   {{#if (eq system.targets "area")}}
   <h3 class="form-section-title">Area</h3>
   <div class="form-grid">

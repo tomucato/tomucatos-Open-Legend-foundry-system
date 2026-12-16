@@ -23,6 +23,7 @@
  * Expendable Items" world setting.
  */
 import { selectableDocuments } from "../helpers/utils.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
 /** The item's usable bane grants, resolved to their compendium docs. */
 async function resolveGrants(item, cfg) {
@@ -99,7 +100,6 @@ function attrKeyForLabel(cfg, label) {
 export async function useExpendableItem(item, actor) {
   const cfg = CONFIG.OPENLEGEND ?? {};
   const esc = s => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "");
-  const { DialogV2 } = foundry.applications.api;
 
   const { banes } = await resolveGrants(item, cfg);
   const attrs = (item.system.extraordinaryAttributes ?? [])
@@ -201,7 +201,7 @@ export async function useExpendableItem(item, actor) {
       dialog, where your feats and dice modifiers apply as usual.</p>
     </div>`;
 
-  const choice = await DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: `Use ${item.name}`, icon: "fas fa-vial" },
     classes: ["openlegend", "ol-expend-use-app"],
     content,

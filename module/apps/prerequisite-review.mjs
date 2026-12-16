@@ -19,7 +19,7 @@ export class OpenLegendPrerequisiteReview extends HandlebarsApplicationMixin(App
   /** @override */
   static DEFAULT_OPTIONS = {
     id: "openlegend-prerequisite-review",
-    classes: ["openlegend", "ol-prerequisite-review"],
+    classes: ["openlegend", "ol-defense-report", "ol-dialog", "ol-prerequisite-review"],
     window: { title: "Review Feat Prerequisites", icon: "fas fa-list-check", resizable: true, contentClasses: ["standard-form"] },
     position: { width: 680, height: 700 },
     actions: {

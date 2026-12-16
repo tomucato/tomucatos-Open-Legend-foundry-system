@@ -1,0 +1,49 @@
+{
+  "_id": "syzaC8uWYiJlEi8Q",
+  "name": "Superior Bane Focus",
+  "type": "feat",
+  "img": "icons/svg/upgrade.svg",
+  "system": {
+    "description": "",
+    "effect": "Pick a bane you can invoke. Whenever a damaging attack deals any damage, you may automatically inflict that bane. When making a bane attack to inflict the chosen bane, you gain advantage 3 on the bane attack roll.",
+    "special": "Available only to GMs. You may take this feat multiple times. Each time you do, choose a different bane.",
+    "tags": [
+      "GM Only",
+      "Passive",
+      "Combat",
+      "Bane"
+    ],
+    "cost": [
+      0
+    ],
+    "maxTier": 1,
+    "tiers": [
+      {
+        "tier": 1,
+        "cost": 0,
+        "prerequisites": {
+          "attribute": [],
+          "feats": [],
+          "other": [
+            "Ability to invoke the chosen bane"
+          ],
+          "hasNone": false
+        }
+      }
+    ],
+    "purchasedTier": 0,
+    "choice": {
+      "type": "bane",
+      "label": "Bane",
+      "count": 1,
+      "value": ""
+    },
+    "multi": true,
+    "baseName": "Superior Bane Focus"
+  },
+  "effects": [],
+  "flags": {},
+  "_stats": {
+    "systemId": "tomucatos-open-legend-rpg-system"
+  }
+}

@@ -1,0 +1,27 @@
+{{!-- The Speed tile of every actor sheet: the EFFECTIVE speed as a plain number
+      (base speed with feats, encumbrance, armor and active effects applied — the
+      number that matters at the table), with a gear that opens the Speed dialog:
+      how the number is worked out, and the base speed it starts from, which is
+      edited there instead of in an input on the sheet (see #onSpeedConfig).
+      Climb / fly / swim speeds (from a feat, set by hand on an NPC or boss, or
+      borrowed with Shapeshift) are listed under it, each with a tooltip saying which.
+      Expects `derived` from the sheet context and a `hint` (the tile's tooltip). --}}
+<div class="vital vital-speed" title="{{hint}}">
+  <label>Speed <a class="defense-report" data-action="speedConfig" title="Speed: how it is calculated, and the base speed" aria-label="Speed settings"><i class="fas fa-gear"></i></a></label>
+  <span class="derived">{{derived.speed}}</span>
+  {{#if derived.climbSpeed}}
+  <div class="vital-climb" title="{{derived.climbSpeedHint}}">
+    <i class="fas fa-person-hiking"></i> Climb {{derived.climbSpeed}}
+  </div>
+  {{/if}}
+  {{#if derived.flySpeed}}
+  <div class="vital-climb" title="{{derived.flySpeedHint}}">
+    <i class="fas fa-feather"></i> Fly {{derived.flySpeed}}
+  </div>
+  {{/if}}
+  {{#if derived.swimSpeed}}
+  <div class="vital-climb" title="{{derived.swimSpeedHint}}">
+    <i class="fas fa-swimmer"></i> Swim {{derived.swimSpeed}}
+  </div>
+  {{/if}}
+</div>

@@ -20,12 +20,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { packIds, reportChangedIds } from "./lib/pack-ids.mjs";
 const { ClassicLevel } = await import(process.env.CLASSIC_LEVEL_PATH ?? "classic-level");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM_ROOT = path.resolve(__dirname, "..");
 const SYSTEM_ID = "tomucatos-open-legend-rpg-system";
 const PACK = "mounts";
+/** The ids the entries have now: an entry keeps its id when it is rebuilt. */
+const IDS = packIds(PACK);
 const FEATS_SOURCE = path.join(SYSTEM_ROOT, "packs", "_source", "feats");
 
 /** Resolve "Immune" in the table: stored as defenseImmune.<key> = true. */
@@ -222,7 +225,7 @@ function describe(row) {
 
 /** Build one mount Actor document (with its embedded feat) from a name + row. */
 function makeMount(name, row, feats) {
-  const _id = stableId(`mount:${name}`);
+  const _id = IDS.get(name) ?? stableId(`mount:${name}`);
   const attributes = {};
   for ( const key of ATTRIBUTES ) attributes[key] = { value: row.attributes[key] ?? 0, label: cap(key) };
   const [guard, toughness, resolve] = row.defenses;
@@ -303,7 +306,7 @@ async function main() {
   console.log(`\n[${PACK}] Wrote ${docs.length} mounts to packs/${PACK}.`);
 }
 
-main().catch(err => {
+main().then(reportChangedIds).catch(err => {
   console.error("Mounts build failed:", err);
   process.exit(1);
 });

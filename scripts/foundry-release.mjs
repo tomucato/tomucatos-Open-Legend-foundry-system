@@ -11,8 +11,9 @@
  *   --version <x.y.z>    Override the version (defaults to system.json "version")
  *
  * The token is the "Package Release Token" from the package's page on
- * foundryvtt.com. The git tag v<version> must already be pushed, because the
- * release manifest URL points at that tag.
+ * foundryvtt.com. The GitHub release v<version> must already exist with
+ * system.json and system.zip attached (see scripts/build-release.mjs), because
+ * the release manifest URL points at that system.json.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -43,8 +44,9 @@ const payload = {
   ...(dryRun && { 'dry-run': true }),
   release: {
     version,
-    // Must be a version-specific manifest URL, not the main branch one.
-    manifest: `https://raw.githubusercontent.com/${REPO}/v${version}/system.json`,
+    // Must be a version-specific manifest URL: the system.json attached to this
+    // version's GitHub release (built by scripts/build-release.mjs).
+    manifest: `https://github.com/${REPO}/releases/download/v${version}/system.json`,
     notes: `https://github.com/${REPO}/blob/v${version}/CHANGELOG.md`,
     compatibility: {
       minimum: String(system.compatibility.minimum),

@@ -10,9 +10,14 @@
  * before that release (see STEPS): never again afterwards, and not when a later
  * release adds a step of its own.
  *
- * This module deliberately imports nothing, so the pure helpers can be run
- * outside Foundry.
+ * This module imports nothing that needs Foundry to load (only the pure
+ * helpers/effect-prompts.mjs and helpers/effect-hidden.mjs, and forms.mjs, which
+ * touches Foundry only when its functions run), so the pure helpers can be run
+ * outside it.
  */
+import { migratePromptEffect } from "./helpers/effect-prompts.mjs";
+import { hiddenFromShowIcon, migrateHiddenEffect } from "./helpers/effect-hidden.mjs";
+import { activeFormId, ensureFormPerksFlaws, PERK_FLAW_TYPES } from "./forms.mjs";
 
 const SETTING = "dataVersion";
 
@@ -335,6 +340,414 @@ export async function findFeatsToReview() {
   return found;
 }
 
+/* -------------------------------------------- */
+/*  Effects whose subject the user picks         */
+/* -------------------------------------------- */
+
+/*
+ * Up to 1.2.0 one boon, Bolster, let the user pick the subject of its effect:
+ * its rows carried a placeholder key that was overwritten with the attribute
+ * picked when the boon was granted. Since 1.3.0 any change row can ask the user
+ * to pick from a set its author lists, and the pick is kept beside the row
+ * instead of replacing it (see helpers/effect-prompts.mjs). Bolster in the
+ * system compendium is already in the new shape; the step below converts the
+ * copies a world holds — boon items, and Bolster effects already on a character,
+ * which keep the attribute that was picked for them.
+ *
+ * Effects it cannot reach (a module's or a locked compendium's) keep working:
+ * the old placeholder is still read as "any attribute".
+ */
+
+/** The update bringing one effect document up to date, or null. */
+function promptEffectUpdate(effect) {
+  const migrated = migratePromptEffect(effect.toObject());
+  if ( !migrated ) return null;
+  return {
+    _id: effect.id,
+    "system.changes": migrated.changes,
+    "flags.openlegend.changePrompts": migrated.changePrompts,
+    "flags.openlegend.changeChoices": migrated.changeChoices,
+    "flags.openlegend.promptSubject": ""
+  };
+}
+
+/** Serialized effect data (an alternate form's stored items) brought up to date, or null. */
+function migrateStoredEffect(data) {
+  const migrated = migratePromptEffect(data);
+  if ( !migrated ) return null;
+  return {
+    ...data,
+    system: { ...data.system, changes: migrated.changes },
+    flags: {
+      ...data.flags,
+      openlegend: {
+        ...data.flags?.openlegend,
+        changePrompts: migrated.changePrompts,
+        changeChoices: migrated.changeChoices,
+        promptSubject: ""
+      }
+    }
+  };
+}
+
+/**
+ * Bring every Active Effect a world holds up to date: those of the sidebar
+ * items, of the actors (their own, their items', and the ones serialized with
+ * the items of their stored alternate forms), of the unlinked tokens on every
+ * scene, and of the world's own unlocked Item and Actor compendiums. What says
+ * that it is already current is not touched, so a step built on this is safe to
+ * run again.
+ * @param {object} how
+ * @param {(effect: ActiveEffect) => object|null} how.update  The update of one
+ *   effect document (with its `_id`), or null when it is current.
+ * @param {(data: object) => object|null} how.stored  Serialized effect data (an
+ *   alternate form's stored items) brought up to date, or null when it is.
+ * @param {string} how.lockedNote  Ends the console line about a locked
+ *   compendium: what becomes of the effects it could not reach.
+ * @returns {Promise<number>} How many effects were updated.
+ */
+async function migrateEffectsInWorld({ update, stored, lockedNote }) {
+  /** The effects embedded in one actor or item. */
+  const embedded = async parent => {
+    const updates = [...(parent.effects ?? [])].map(update).filter(Boolean);
+    // Flagged as a migration, so nobody is asked to pick a subject at login for an
+    // effect it leaves unanswered (see registerEffectPromptHooks).
+    if ( updates.length ) await parent.updateEmbeddedDocuments("ActiveEffect", updates, { openlegendMigration: true });
+    return updates.length;
+  };
+
+  /** An actor's own effects, its items' effects and its stored alternate forms. */
+  const ofActor = async actor => {
+    let count = await embedded(actor);
+    for ( const item of actor.items ) count += await embedded(item);
+
+    // Alternate forms keep serialized items (with their effects) in flags.openlegend.forms.
+    const forms = actor.flags?.openlegend?.forms;
+    if ( Array.isArray(forms) ) {
+      let changed = 0;
+      const next = forms.map(form => ({
+        ...form,
+        items: (form?.items ?? []).map(item => {
+          if ( !Array.isArray(item?.effects) ) return item;
+          let touched = false;
+          const effects = item.effects.map(effect => {
+            const migrated = (effect && (typeof effect === "object")) ? stored(effect) : null;
+            if ( !migrated ) return effect;
+            touched = true;
+            changed++;
+            return migrated;
+          });
+          return touched ? { ...item, effects } : item;
+        })
+      }));
+      if ( changed ) {
+        await actor.update({ "flags.openlegend.forms": next });
+        count += changed;
+      }
+    }
+    return count;
+  };
+
+  let count = 0;
+  const attempt = async (label, fn) => {
+    try { count += await fn(); }
+    catch ( err ) { console.error(`OpenLegend | Migration failed for ${label}:`, err); }
+  };
+
+  for ( const item of game.items ) {
+    await attempt(`item ${item.name}`, () => embedded(item));
+  }
+  for ( const actor of game.actors ) {
+    await attempt(`actor ${actor.name}`, () => ofActor(actor));
+  }
+  // After the actors: an unlinked token shows its actor's effects, and those are
+  // current by now, so only what the token holds of its own is written to it.
+  for ( const scene of game.scenes ) {
+    for ( const token of scene.tokens ) {
+      if ( token.actorLink || !token.actor ) continue;
+      await attempt(`token ${token.name} (${scene.name})`, () => ofActor(token.actor));
+    }
+  }
+  for ( const pack of game.packs ) {
+    if ( (pack.metadata.packageType !== "world") || !["Item", "Actor"].includes(pack.documentName) ) continue;
+    if ( pack.locked ) {
+      console.log(`OpenLegend | Compendium ${pack.collection} is locked and was not migrated; ${lockedNote}`);
+      continue;
+    }
+    await attempt(`compendium ${pack.collection}`, async () => {
+      let updated = 0;
+      for ( const doc of await pack.getDocuments() ) {
+        updated += await ((pack.documentName === "Actor") ? ofActor(doc) : embedded(doc));
+      }
+      return updated;
+    });
+  }
+  return count;
+}
+
+/**
+ * The 1.3.0 update of effects whose subject the user picks, over the whole
+ * world (see migrateEffectsInWorld for what that covers). Safe to run again:
+ * data that is already current is not touched.
+ * @returns {Promise<number>} How many effects were updated.
+ */
+export function migrateEffectPrompts() {
+  return migrateEffectsInWorld({
+    update: promptEffectUpdate,
+    stored: migrateStoredEffect,
+    lockedNote: "its effects keep working as they are."
+  });
+}
+
+/* -------------------------------------------- */
+/*  "Show Icon?: Never" becomes Hidden           */
+/* -------------------------------------------- */
+
+/*
+ * Up to 1.2.0 an Active Effect's sheet had Foundry's "Show Icon?" dropdown.
+ * Since 1.3.0 it has a Hidden tick box instead, with the players a hidden effect
+ * still shows to (see helpers/effect-hidden.mjs). The step below rewrites the
+ * effects a world holds that were saved with "Never" as Hidden ones: the GM sees
+ * them from now on, and can untick Hidden or tick players on their sheet; the
+ * players go on not seeing them. Effects saved with "If Temporary" or "Always"
+ * are left alone.
+ *
+ * The Detection Aura markers of the system's Effects compendium are in the new
+ * shape already. An effect the step cannot reach (a module's or a locked
+ * compendium's) keeps working: a stored Never is still read as hidden, and is
+ * rewritten when the effect is put on a character.
+ */
+
+/** The update bringing one effect document up to date, or null. */
+function hiddenEffectUpdate(effect) {
+  const next = hiddenFromShowIcon(effect.toObject());
+  if ( !next ) return null;
+  return {
+    _id: effect.id,
+    showIcon: next.showIcon,
+    "flags.openlegend.hidden": next.hidden,
+    "flags.openlegend.visibleTo": next.visibleTo
+  };
+}
+
+/**
+ * The 1.3.0 update of effects set to never show their icon, over the whole
+ * world (see migrateEffectsInWorld for what that covers). Safe to run again:
+ * data that is already current is not touched.
+ * @returns {Promise<number>} How many effects were updated.
+ */
+export function migrateHiddenEffects() {
+  return migrateEffectsInWorld({
+    update: hiddenEffectUpdate,
+    stored: migrateHiddenEffect,
+    lockedNote: "an effect of it set to never show its icon is still treated as hidden."
+  });
+}
+
+/* -------------------------------------------- */
+/*  NPC alternate forms: max HP and defenses     */
+/* -------------------------------------------- */
+
+/*
+ * An NPC's max HP and defenses are numbers the GM sets, not ones worked out
+ * from its attributes, so up to 1.2.0 all the forms of an NPC with the
+ * Alternate Form feat shared the one stored set. Since 1.3.0 each form keeps
+ * its own (`profile.hpMax` and `profile.defenses`, see module/forms.mjs). The
+ * two steps below give every form of an existing NPC the max HP and the
+ * defenses the NPC has now, so nothing changes until the GM sets a form's own.
+ *
+ * A form they cannot reach (in a locked or module compendium) keeps working:
+ * it takes the NPC's values as they are the first time the NPC transforms
+ * into it.
+ */
+
+const FORM_DEFENSES = ["guard", "toughness", "resolve"];
+
+/** An actor's stored max HP. */
+function storedHpMax(actor) {
+  return Math.max(0, Math.floor(Number(actor?._source?.system?.health?.max) || 0));
+}
+
+/** An actor's stored defenses, as { guard, toughness, resolve }. */
+function storedDefenses(actor) {
+  const out = {};
+  for ( const key of FORM_DEFENSES ) out[key] = Number(actor?._source?.system?.defenses?.[key]?.value) || 0;
+  return out;
+}
+
+const isNumber = value => (value !== undefined) && (value !== null) && (value !== "") && Number.isFinite(Number(value));
+
+/**
+ * Give the forms that have no max HP of their own the given one. Returns the
+ * new forms array, or null when nothing needs to change.
+ * @param {Array}  forms  An actor's `flags.openlegend.forms`.
+ * @param {number} hpMax  The actor's stored max HP.
+ */
+export function migrateFormHp(forms, hpMax) {
+  if ( !Array.isArray(forms) || !forms.length ) return null;
+  const max = Math.max(0, Math.floor(Number(hpMax) || 0));
+  let changed = false;
+  const next = forms.map(form => {
+    if ( !form || (typeof form !== "object") || isNumber(form.profile?.hpMax) ) return form;
+    changed = true;
+    return { ...form, profile: { ...form.profile, hpMax: max } };
+  });
+  return changed ? next : null;
+}
+
+/**
+ * Give the forms each defense they have no value of their own for. Returns the
+ * new forms array, or null when nothing needs to change.
+ * @param {Array}  forms     An actor's `flags.openlegend.forms`.
+ * @param {object} defenses  The actor's stored { guard, toughness, resolve }.
+ */
+export function migrateFormDefenses(forms, defenses) {
+  if ( !Array.isArray(forms) || !forms.length ) return null;
+  let changed = false;
+  const next = forms.map(form => {
+    if ( !form || (typeof form !== "object") ) return form;
+    const own = (form.profile?.defenses && (typeof form.profile.defenses === "object")) ? form.profile.defenses : {};
+    const missing = FORM_DEFENSES.filter(key => !isNumber(own[key]));
+    if ( !missing.length ) return form;
+    changed = true;
+    const filled = { ...own };
+    for ( const key of missing ) filled[key] = Number(defenses?.[key]) || 0;
+    return { ...form, profile: { ...form.profile, defenses: filled } };
+  });
+  return changed ? next : null;
+}
+
+/**
+ * Bring the alternate forms of every actor in the world up to date: unlinked
+ * tokens on every scene, actors, and the world's own unlocked Actor
+ * compendiums.
+ * @param {Function} migrate  async actor → how much was updated (0 = nothing).
+ * @param {Function} sharedOf actor → what its forms shared until now and
+ *   `migrate` hands out to each, to tell whether a token still has its actor's.
+ * @param {string}   lockedNote  What happens to an actor in a locked compendium.
+ * @returns {Promise<number>} The sum of what `migrate` returned.
+ */
+async function migrateFormsInWorld(migrate, sharedOf, lockedNote) {
+  let count = 0;
+  const attempt = async (label, fn) => {
+    try { count += await fn(); }
+    catch ( err ) { console.error(`OpenLegend | Migration failed for ${label}:`, err); }
+  };
+  // An unlinked token that still has exactly its actor's forms and values is
+  // left alone: updating the actor reaches it, and writing the forms onto the
+  // token would stop it following later changes to the actor's forms.
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const followsActor = token => {
+    const base = game.actors.get(token.actorId);
+    return !!base
+      && same(base._source?.flags?.openlegend?.forms, token.actor._source?.flags?.openlegend?.forms)
+      && same(sharedOf(base), sharedOf(token.actor));
+  };
+
+  // Tokens BEFORE actors: a token whose forms or values differ from its actor's
+  // (it transformed, or they were changed on the token) must get what IT has
+  // now, not what its actor's forms are about to be given.
+  for ( const scene of game.scenes ) {
+    for ( const token of scene.tokens ) {
+      if ( token.actorLink || !token.actor || followsActor(token) ) continue;
+      await attempt(`token ${token.name} (${scene.name})`, () => migrate(token.actor));
+    }
+  }
+  for ( const actor of game.actors ) {
+    await attempt(`actor ${actor.name}`, () => migrate(actor));
+  }
+  for ( const pack of game.packs ) {
+    if ( (pack.metadata.packageType !== "world") || (pack.documentName !== "Actor") ) continue;
+    if ( pack.locked ) {
+      console.log(`OpenLegend | Compendium ${pack.collection} is locked and was not migrated; ${lockedNote}`);
+      continue;
+    }
+    await attempt(`compendium ${pack.collection}`, async () => {
+      let updated = 0;
+      for ( const doc of await pack.getDocuments() ) updated += await migrate(doc);
+      return updated;
+    });
+  }
+  return count;
+}
+
+/**
+ * Bring the forms of every NPC in the world up to date.
+ * @param {Function} fill    (forms, actor) → the new forms array, or null.
+ * @param {Function} statOf  actor → the stored value `fill` hands out.
+ * @returns {Promise<number>} How many NPCs were updated.
+ */
+function migrateNpcForms(fill, statOf) {
+  return migrateFormsInWorld(async actor => {
+    if ( actor?.type !== "npc" ) return 0;
+    const next = fill(actor._source?.flags?.openlegend?.forms, actor);
+    if ( !next ) return 0;
+    await actor.update({ "flags.openlegend.forms": next });
+    return 1;
+  }, statOf, "an NPC's forms in it take the NPC's max HP and defenses the first time it transforms.");
+}
+
+/**
+ * The 1.3.0 update of NPCs with alternate forms: every form gets, as its own,
+ * the max HP its NPC has now. Safe to run again: a form that already has a max
+ * HP is not touched.
+ * @returns {Promise<number>} How many NPCs were updated.
+ */
+export function migrateFormHitPoints() {
+  return migrateNpcForms((forms, actor) => migrateFormHp(forms, storedHpMax(actor)), storedHpMax);
+}
+
+/**
+ * The 1.3.0 update of NPCs with alternate forms: every form gets, as its own,
+ * the Guard, Toughness and Resolve its NPC has now. Safe to run again: a
+ * defense a form already has is not touched.
+ * @returns {Promise<number>} How many NPCs were updated.
+ */
+export function migrateFormDefenseValues() {
+  return migrateNpcForms((forms, actor) => migrateFormDefenses(forms, storedDefenses(actor)), storedDefenses);
+}
+
+/* -------------------------------------------- */
+/*  Alternate forms: perks and flaws             */
+/* -------------------------------------------- */
+
+/*
+ * The Alternate Form feat makes each form a different character, with its own
+ * perks and flaws. Up to 1.2.0 an actor's perks and flaws stayed on it whatever
+ * form it was in; since 1.3.0 they belong to the form and are swapped with it,
+ * like its feats and actions (see module/forms.mjs). The step below gives every
+ * form of an existing character or NPC a copy of the perks and flaws the actor
+ * has now, so no form loses any; from then on each form's are changed on their
+ * own.
+ *
+ * An actor it cannot reach (in a locked or module compendium) is given the
+ * copies the first time another of its forms is viewed or transformed into.
+ */
+
+/**
+ * The 1.3.0 update of actors with alternate forms: every form gets its own copy
+ * of the perks and flaws its actor has now. Safe to run again: a form that
+ * already has its own is not touched.
+ * @returns {Promise<number>} How many perks and flaws were copied into forms.
+ */
+export function migrateFormPerksFlaws() {
+  // What a token must share with its actor to be left to follow it: its perks and
+  // flaws AND the form it is in. The copies go to the forms an actor is NOT in, so
+  // which forms get them depends on the active one. An unlinked token that
+  // transformed on the scene is in another form than its actor, and stores no forms
+  // of its own while they still match the actor's: given the actor's, the form it
+  // returns to would have no perks or flaws. Such a token gets its own instead.
+  const perksFlawsOf = actor => ({
+    active: activeFormId(actor),
+    items: (actor._source?.items ?? []).filter(i => PERK_FLAW_TYPES.includes(i?.type))
+  });
+  return migrateFormsInWorld(
+    async actor => (await ensureFormPerksFlaws(actor))?.copied ?? 0,
+    perksFlawsOf,
+    "the forms of an actor in it are given the actor's perks and flaws the first time another form is viewed or transformed into."
+  );
+}
+
 /** Register the world setting that records how far this world has migrated. */
 export function registerMigrationSetting(systemId) {
   game.settings.register(systemId, SETTING, {
@@ -384,6 +797,68 @@ const STEPS = [
       // nothing is converted: the feats it affects are shown to the GM instead.
       const review = await findFeatsToReview();
       if ( review.length ) onReview?.(review);
+    }
+  },
+  {
+    // Worlds last opened in 1.2.0 or earlier: copies of Bolster (and of any
+    // effect made from it) move to change rows whose subject the user picks.
+    version: 3,
+    release: "1.3.0",
+    run: migrateEffectPrompts,
+    async report(count) {
+      if ( count ) {
+        ui.notifications?.info(`Open Legend: updated ${count} effect${count === 1 ? "" : "s"} that let${count === 1 ? "s" : ""} you choose what ${count === 1 ? "it affects" : "they affect"} (such as Bolster) to the new format.`);
+      }
+      console.log(`OpenLegend | ${count} effect${count === 1 ? "" : "s"} with a chosen subject updated.`);
+    }
+  },
+  {
+    // Worlds last opened in 1.2.0 or earlier: every form of an NPC with alternate
+    // forms gets, as its own, the max HP the NPC has now.
+    version: 4,
+    release: "1.3.0",
+    run: migrateFormHitPoints,
+    async report(count) {
+      // The GM is told once, by the defenses step below.
+      console.log(`OpenLegend | ${count} NPC${count === 1 ? "" : "s"} with alternate forms given a max HP per form.`);
+    }
+  },
+  {
+    // The same for the defenses, which an NPC's forms shared as well.
+    version: 5,
+    release: "1.3.0",
+    run: migrateFormDefenseValues,
+    async report(count) {
+      if ( count ) {
+        ui.notifications?.info(`Open Legend: ${count} NPC${count === 1 ? "" : "s"} with alternate forms now ${count === 1 ? "has" : "have"} a max HP and defenses for each form. Every form keeps the values the NPC had; change a form's on its own tab.`);
+      }
+      console.log(`OpenLegend | ${count} NPC${count === 1 ? "" : "s"} with alternate forms given defenses per form.`);
+    }
+  },
+  {
+    // Worlds last opened in 1.2.0 or earlier: perks and flaws, which stayed on
+    // the actor whatever its form, are copied into each of its forms.
+    version: 6,
+    release: "1.3.0",
+    run: migrateFormPerksFlaws,
+    async report(count) {
+      if ( count ) {
+        ui.notifications?.info("Open Legend: perks and flaws now belong to each alternate form. Every form of your characters keeps the perks and flaws they had; change a form's on its own tab.");
+      }
+      console.log(`OpenLegend | ${count} perk${count === 1 ? "" : "s"} and flaw${count === 1 ? "" : "s"} copied into alternate forms.`);
+    }
+  },
+  {
+    // Worlds last opened in 1.2.0 or earlier: the "Show Icon?" dropdown of an
+    // effect's sheet is gone, and effects saved with "Never" become Hidden ones.
+    version: 7,
+    release: "1.3.0",
+    run: migrateHiddenEffects,
+    async report(count) {
+      if ( count ) {
+        ui.notifications?.info(`Open Legend: ${count} effect${count === 1 ? "" : "s"} set to never show ${count === 1 ? "its" : "their"} icon ${count === 1 ? "is" : "are"} now Hidden: you see ${count === 1 ? "it" : "them"}, the players do not. Untick "Hidden" on an effect's sheet to show it to everyone.`, { permanent: true });
+      }
+      console.log(`OpenLegend | ${count} effect${count === 1 ? "" : "s"} set to never show an icon made hidden.`);
     }
   }
 ];

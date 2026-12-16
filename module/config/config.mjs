@@ -10,6 +10,7 @@ import WEAPON from "./weapon.mjs";
 import BANE from "./bane.mjs";
 import BOON from "./boon.mjs";
 import FEATS from "./feat.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
 // This file's helpers/tables read shared data straight from the modules that own
 // it: STATS.* (attribute data), DAMAGE.* (damage-type catalog), WEAPON.* (weapon
@@ -401,11 +402,10 @@ CONFIG.pickItemArea = async function(item) {
 
   // Multiple extraordinary areas → let the user pick one.
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
-  const { DialogV2 } = foundry.applications.api;
   const rows = xtra.map((a, i) =>
     `<label class="ol-gen-row"><input type="radio" name="areaPick" value="${i}" ${i === 0 ? "checked" : ""}/> <i class="fas fa-draw-polygon"></i> ${esc(CONFIG.areaDefinitionLabel(a))}</label>`
   ).join("");
-  const idx = await DialogV2.wait({
+  const idx = await OpenLegendDialog.wait({
     window: { title: "Choose Area" },
     classes: ["openlegend"],
     content: `<div class="ol-generate-action"><p>${esc(item?.name ?? "This item")} lists multiple areas — choose one for this action:</p>${rows}</div>`,

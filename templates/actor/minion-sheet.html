@@ -1,3 +1,4 @@
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-bar.hbs"}}
 <header class="sheet-header">
   <div class="portrait">
     <img class="profile-img" src="{{actor.img}}" data-action="editImage" data-edit="img" title="{{actor.name}}" height="100" width="100"/>
@@ -19,9 +20,6 @@
         <select name="system.powerLevel" data-dtype="Number">
           {{selectOptions minionPowerLevels selected=system.powerLevel}}
         </select>
-      </div>
-      <div class="field field-miss-options" title="When this minion's attack misses, offer the miss choices on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10'. 'Default' follows the system setting.">
-        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs"}}
       </div>
     </div>
   </div>
@@ -48,16 +46,7 @@
         {{#if derived.healthMaxBase}}<span class="sep">/</span><span class="lethal-max">{{derived.healthMaxBase}}</span>{{/if}}
       </div>
     </div>
-    <div class="vital vital-speed" title="Base speed; armor/effect modifiers apply to the effective value.">
-      <label>Speed</label>
-      <div class="vital-speed-content">
-        <input type="text" name="system.speed.value" value="{{system.speed.value}}" data-dtype="Number"/>
-        {{#unless (eq derived.speed system.speed.value)}}
-        <span class="sep">&rarr;</span>
-        <span class="derived">{{derived.speed}}</span>
-        {{/unless}}
-      </div>
-    </div>
+    {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs" hint="Speed, with armor and active-effect modifiers applied. The gear shows how it is worked out and sets the base speed."}}
     <div class="vital vital-initiative" title="Roll initiative (1d20 + Agility dice). The minion acts on your initiative count.">
       <label>Initiative</label>
       <a class="initiative-roll" data-action="initiativeRoll" role="button">
@@ -86,19 +75,7 @@
   </div>
 </details>
 
-<details class="vitals actions-section" data-vitals="actions" {{#if vitalsOpen.actions}}open{{/if}}>
-  <summary class="vitals-title">Actions</summary>
-  <div class="vitals-row">
-    <div class="vital vital-resist vital-small" title="Resist (shake off) banes — 1d20, 10+ succeeds; a Potent bane rolls 2d20 and takes the lower.">
-      <label>Resist</label>
-      <a class="resist-banes" data-action="resistBanes" role="button" draggable="true">
-        <i class="fas fa-hand-fist"></i>
-        <span>Banes</span>
-      </a>
-    </div>
-  </div>
-</details>
-
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-section.hbs"}}
 {{> "templates/generic/tab-navigation.hbs" tabs=tabs}}
 
 <section class="sheet-body">
@@ -115,6 +92,9 @@
       <div class="attribute-category category-{{group.key}}">
         <h3 class="category-label">{{group.label}}</h3>
         {{#each group.attributes as |attr|}}
+        {{#if attr.shapeshifted}}
+        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/attribute-shapeshift.hbs" attr=attr}}
+        {{else}}
         <div class="attribute flexrow">
           <a class="attribute-roll" data-action="attributeRoll" data-attribute="{{attr.key}}" draggable="true" title="Roll {{attr.label}} (1d20{{#if attr.dice}} + {{attr.dice}}{{/if}}). Drag to the hotbar for a macro.">
             <i class="fas fa-dice-d20"></i> {{attr.label}}
@@ -122,6 +102,7 @@
           <span class="attribute-dice" title="Bonus dice granted by this attribute score">{{#if attr.dice}}{{attr.dice}}{{else}}&mdash;{{/if}}</span>
           <input type="number" min="0" max="10" step="1" name="system.attributes.{{attr.key}}.value" value="{{attr.value}}" data-dtype="Number"/>
         </div>
+        {{/if}}
         {{/each}}
       </div>
       {{/each}}
@@ -138,3 +119,5 @@
 
   {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/effects.html"}}
 </section>
+
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-menu.hbs"}}

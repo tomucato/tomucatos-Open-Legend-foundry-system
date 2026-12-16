@@ -1,0 +1,25 @@
+{{!-- Actions section: the actor's quick actions (Transform, Resist, Rest, feat
+      actions, companions) as labelled tiles in a collapsible panel under
+      Defenses. Drawn when the per-user "Sheet Actions" setting is "section";
+      action-menu.hbs draws the same entries as a floating menu otherwise. The
+      entries are built in the sheet's _prepareActionMenu. --}}
+{{#if actionMenu.section}}{{#if actionMenu.items.length}}
+<details class="vitals actions-section" data-vitals="actions" {{#if vitalsOpen.actions}}open{{/if}}>
+  <summary class="vitals-title">Actions</summary>
+  <div class="vitals-row" data-tooltip-class="ol-action-tooltip">
+    {{#each actionMenu.items as |entry|}}
+    <div class="vital vital-{{entry.key}} vital-small {{entry.state}}" data-tooltip-html="{{entry.tooltip}}">
+      <label>{{entry.tileLabel}}</label>
+      <a class="vital-action {{entry.cssClass}} {{entry.state}}" data-action="{{entry.action}}" role="button"
+         aria-label="{{entry.label}}"
+         {{#if entry.draggable}}draggable="true"{{/if}}
+         {{#each entry.dataset as |value key|}}data-{{key}}="{{value}}" {{/each}}>
+        <i class="fas {{entry.icon}}"></i>
+        <span>{{entry.tileText}}</span>
+      </a>
+    </div>
+    {{/each}}
+  </div>
+</details>
+
+{{/if}}{{/if}}

@@ -1,6 +1,7 @@
 /**
  * Open Legend RESISTANCE configuration: the damage-resistance layer that combines
- * the Energy Resistance FEAT and the Resistance BOON. Pulling this into its own
+ * the Energy Resistance FEAT, its physical counterpart the Damage Resistance GM
+ * FEAT, and the Resistance BOON. Pulling this into its own
  * module breaks what was a feat <-> damage import cycle: the feat side
  * (energyResistance) and the boon side (resistanceBoon) both live here, and this
  * file imports the damage catalog one-way (resistance -> damage -> stats). Nothing
@@ -88,6 +89,64 @@ RESIST.energyResistance = function(actor, damageTypeKey) {
 };
 
 /* -------------------------------------------- */
+/*  Damage Resistance (GM feat)                 */
+/* -------------------------------------------- */
+
+/**
+ * The compendium base name of the Damage Resistance feat (GM Feats pack;
+ * multi-take, maxTier 4). The physical counterpart of Energy Resistance: each
+ * copy picks Precise or Forceful (stored in `system.choice.value`), and its TIER
+ * raises the actor's defenses against that kind of damage by 3/6/9 (Tier 1–3) or
+ * grants IMMUNITY to it (Tier 4).
+ * @type {string}
+ */
+RESIST.DAMAGE_RESISTANCE_BASE = "Damage Resistance (I - IV)";
+
+/**
+ * The feat's two choices (lowercased) and the attribute whose damage types each
+ * one covers: Precise is the damage of Agility attacks (Precision), Forceful
+ * that of Might attacks (Force), plus any custom damage type the GM filed under
+ * that attribute — the same split {@link DAMAGE.isPhysicalDamageType} draws.
+ * @type {Record<string, string>}
+ */
+RESIST.DAMAGE_RESISTANCE_CHOICES = { precise: "agility", forceful: "might" };
+
+/**
+ * The Damage Resistance an actor has against a given PHYSICAL damage type. Scans
+ * owned Damage Resistance feats whose choice covers `damageTypeKey`, taking the
+ * HIGHEST tier. Tier 1–3 → a +3/+6/+9 defense bonus vs that type; Tier 4 →
+ * immunity. Returns null when no copy covers the type.
+ * @param {Actor} actor
+ * @param {string} damageTypeKey  The attack's damage type KEY (sys.damageType).
+ * @returns {{tier: number, defenseBonus: number, immune: boolean, label: string}|null}
+ */
+RESIST.physicalDamageResistance = function(actor, damageTypeKey) {
+  const base = RESIST.DAMAGE_RESISTANCE_BASE;
+  const target = String(damageTypeKey ?? "").trim().toLowerCase();
+  if ( !target ) return null;
+  const byAttribute = DAMAGE.allDamageTypesByAttribute();
+
+  let best = 0;
+  let label = "";
+  for ( const feat of (actor?.items ?? []) ) {
+    if ( (feat.type !== "feat") || ((feat.system?.baseName || feat.name) !== base) ) continue;
+    const chosen = String(feat.system?.choice?.value ?? "").trim();
+    const attribute = RESIST.DAMAGE_RESISTANCE_CHOICES[chosen.toLowerCase()];
+    if ( !attribute ) continue;
+    if ( !(byAttribute[attribute] ?? []).some(key => String(key).toLowerCase() === target) ) continue;
+    const tier = Math.max(1, Math.min(4, Math.floor(Number(feat.system?.purchasedTier) || 1)));
+    if ( tier > best ) { best = tier; label = chosen; }
+  }
+  if ( best <= 0 ) return null;
+  return {
+    tier: best,
+    defenseBonus: (best >= 4) ? 0 : (best * 3),   // T1→3, T2→6, T3→9
+    immune: best >= 4,
+    label
+  };
+};
+
+/* -------------------------------------------- */
 /*  Resistance (boon)                           */
 /* -------------------------------------------- */
 
@@ -152,28 +211,35 @@ RESIST.resistanceBoon = function(actor, damageTypeKey) {
 
 /**
  * The BEST resistance an actor has against a damage type, combining the Energy
- * Resistance feat ({@link RESIST.energyResistance}) and the Resistance boon
- * ({@link RESIST.resistanceBoon}). Returns the stronger of the two: immunity wins;
- * otherwise the larger defense bonus. The `source` field names which one applied
- * ("feat" | "boon"). Returns null when neither applies.
+ * Resistance feat ({@link RESIST.energyResistance}), the Damage Resistance GM feat
+ * ({@link RESIST.physicalDamageResistance}) and the Resistance boon
+ * ({@link RESIST.resistanceBoon}). They do not add up: immunity wins (a feat's
+ * named before the boon's); otherwise the largest defense bonus (the boon's on a
+ * tie). The `source` field names which one applied ("feat" for Energy
+ * Resistance | "damage-feat" for Damage Resistance | "boon"). Returns null when
+ * none applies.
  * @param {Actor} actor
  * @param {string} damageTypeKey
  * @returns {{defenseBonus: number, immune: boolean, label: string, source: string}|null}
  */
 RESIST.damageResistance = function(actor, damageTypeKey) {
-  const feat = RESIST.energyResistance(actor, damageTypeKey);
+  // A damage type is either energy or physical, so at most one feat answers.
+  const energy = RESIST.energyResistance(actor, damageTypeKey);
+  const physical = energy ? null : RESIST.physicalDamageResistance(actor, damageTypeKey);
+  const feat = energy ?? physical;
+  const featSource = energy ? "feat" : "damage-feat";
   const boon = RESIST.resistanceBoon(actor, damageTypeKey);
   if ( !feat && !boon ) return null;
   const featImmune = !!feat?.immune;
   const boonImmune = !!boon?.immune;
   if ( featImmune || boonImmune ) {
     const src = featImmune ? feat : boon;
-    return { defenseBonus: 0, immune: true, label: src.label, source: featImmune ? "feat" : "boon" };
+    return { defenseBonus: 0, immune: true, label: src.label, source: featImmune ? featSource : "boon" };
   }
   const featBonus = feat?.defenseBonus ?? 0;
   const boonBonus = boon?.defenseBonus ?? 0;
   if ( boonBonus >= featBonus ) {
     return { defenseBonus: boonBonus, immune: false, label: boon.label, source: "boon" };
   }
-  return { defenseBonus: featBonus, immune: false, label: feat.label, source: "feat" };
+  return { defenseBonus: featBonus, immune: false, label: feat.label, source: featSource };
 };

@@ -205,6 +205,7 @@
           <span class="inv-col-name">
             <img src="{{item.img}}" title="{{item.name}}" width="22" height="22"/>
             <span class="item-name">{{item.name}}</span>
+            {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-tag.hbs" item=item}}
           </span>
           <span class="inv-col-hands">
             <span class="hands-badge {{#if item.versatile}}is-versatile{{/if}}" title="{{#if item.versatile}}Versatile — wieldable in one or two hands{{else}}Requires {{item.hands}} hand(s){{/if}}">{{item.handsLabel}}</span>

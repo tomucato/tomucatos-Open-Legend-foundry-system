@@ -12,6 +12,12 @@
   --ol-ink: #2b2440;
   --ol-parchment: #f6f3ec;
   --ol-heading: #301e69;    /* heading/label text; lightened by the dark theme */
+  /* What a window's body is painted with: translucent parchment over Foundry's
+     own window background, which shows through a little. Sheets and dialogs
+     share it, so that they are the same shade (see "Window surface" below). */
+  --ol-surface:
+    linear-gradient(rgba(246, 243, 236, 0.92), rgba(246, 243, 236, 0.92)),
+    radial-gradient(circle at top left, rgba(48, 30, 105, 0.06), transparent 60%);
 }
 
 /* ---- Window frame ------------------------------------------------------- */
@@ -24,9 +30,7 @@
   min-height: 0px;
 }
 .openlegend.sheet .window-content {
-  background:
-    linear-gradient(rgba(246, 243, 236, 0.92), rgba(246, 243, 236, 0.92)),
-    radial-gradient(circle at top left, rgba(48, 30, 105, 0.06), transparent 60%);
+  background: var(--ol-surface);
   color: var(--ol-ink);
   padding: 10px 12px;
   /* Scroll the WHOLE sheet as one document (core sets this to overflow:hidden).
@@ -226,7 +230,8 @@
   color: var(--ol-gold-light);
 }
 
-/* ---- Identity fields (Wealth Level / Level / XP / Legend Point) --------- */
+/* ---- Identity fields (Wealth Level / Level / XP / Legend Point; left out on
+   an alternate form, whose sheet shows only what is the form's own) --------- */
 .openlegend.sheet .identity-fields {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -285,12 +290,6 @@
   display: flex;
   gap: 10px;
 }
-/* A compact tile that doesn't stretch to fill its row — used for the lone Resist
-   tile in the Actions section. */
-.openlegend.sheet .vitals-row > .vital.vital-small {
-  flex: 0 0 auto;
-  min-width: 110px;
-}
 .openlegend.sheet .vital {
   flex: 1 1 0;
   display: flex;
@@ -333,10 +332,6 @@
   border: 1px solid rgba(227, 185, 79, 0.45);
   border-radius: 4px;
 }
-/* Speed can reach 4 digits on mounts/vehicles (e.g. 1000'): give it room. */
-.openlegend.sheet .vital-speed input[type="text"] {
-  width: 64px;
-}
 /* Where supported (Foundry's Chromium), every vital input sizes to its content
    instead — 46px floor, capped so a wild value can't blow up the tile. */
 @supports (field-sizing: content) {
@@ -370,56 +365,241 @@
 .openlegend.sheet .initiative-roll:hover i {
   transform: rotate(-18deg) scale(1.15);
 }
-/* Actions controls (Resist / Rest): mirror the initiative roll; Resist is also
-   draggable to the hotbar. */
-.openlegend.sheet .resist-banes,
-.openlegend.sheet .lethal-rest,
-.openlegend.sheet .hospitaler-action,
-.openlegend.sheet .trance-action,
-.openlegend.sheet .reckless-action,
-.openlegend.sheet .form-transform {
+/* ---- Quick actions -------------------------------------------------------
+   Transform, Resist, Rest, the feat actions and the companions. The per-user
+   "Sheet Actions" setting draws them as a floating menu (the default) or as an
+   Actions section under Defenses; the two share their tooltips, styled at the
+   end of this block. */
+
+/* Actions section: a collapsible panel of labelled tiles (templates/actor/parts/
+   action-section.hbs). A tile is as wide as its content rather than stretched
+   over the row, and the row wraps instead of running out of the sheet. */
+.openlegend.sheet .actions-section .vitals-row {
+  flex-wrap: wrap;
+}
+.openlegend.sheet .vitals-row > .vital.vital-small {
+  flex: 0 0 auto;
+  min-width: 110px;
+}
+/* The tile's control mirrors the initiative roll. */
+.openlegend.sheet .vital-action {
   display: flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
   color: #fff;
 }
-.openlegend.sheet .resist-banes i,
-.openlegend.sheet .lethal-rest i,
-.openlegend.sheet .hospitaler-action i,
-.openlegend.sheet .trance-action i,
-.openlegend.sheet .reckless-action i,
-.openlegend.sheet .form-transform i {
+.openlegend.sheet .vital-action i {
   color: var(--ol-gold-light);
   font-size: 14px;
   transition: transform 0.15s ease;
 }
-.openlegend.sheet .resist-banes:hover,
-.openlegend.sheet .lethal-rest:hover,
-.openlegend.sheet .hospitaler-action:hover,
-.openlegend.sheet .trance-action:hover,
-.openlegend.sheet .reckless-action:hover,
-.openlegend.sheet .form-transform:hover {
+.openlegend.sheet .vital-action:hover {
   text-shadow: 0 0 8px rgba(227, 185, 79, 0.7);
 }
-.openlegend.sheet .resist-banes:hover i,
-.openlegend.sheet .lethal-rest:hover i,
-.openlegend.sheet .hospitaler-action:hover i,
-.openlegend.sheet .trance-action:hover i,
-.openlegend.sheet .reckless-action:hover i,
-.openlegend.sheet .form-transform:hover i {
+.openlegend.sheet .vital-action:hover i {
   transform: scale(1.15);
 }
 /* Battle Trance tile: glow + flame when active. */
 .openlegend.sheet .vital-trance.is-on {
   box-shadow: 0 0 10px rgba(220, 90, 30, 0.7) inset, 0 0 8px rgba(220, 90, 30, 0.5);
 }
-.openlegend.sheet .trance-action.is-on i { color: #ff7a33; }
+.openlegend.sheet .vital-trance.is-on .vital-action i { color: #ff7a33; }
 /* Reckless Attack tile: red "ready" glow while in a Battle Trance. */
 .openlegend.sheet .vital-reckless.is-on {
   box-shadow: 0 0 10px rgba(200, 40, 40, 0.7) inset, 0 0 8px rgba(200, 40, 40, 0.5);
 }
-.openlegend.sheet .vital-reckless.is-on .reckless-action i { color: #ff5a4d; }
+.openlegend.sheet .vital-reckless.is-on .vital-action i { color: #ff5a4d; }
+/* Transform tile (shows the ACTIVE form's name): ringed while a form other than
+   the active one is being viewed. */
+.openlegend.sheet .vital-transform.is-preview {
+  outline: 2px solid var(--ol-gold);
+  outline-offset: 1px;
+}
+/* Companion tile: the name lights up instead of glowing. */
+.openlegend.sheet .vital-companion .vital-action:hover {
+  color: var(--ol-gold-light);
+  text-shadow: none;
+}
+
+/* Floating action menu: the actions live in a round button pinned to the
+   sheet's bottom-right corner; clicking it fans them out above it as round icon
+   buttons (templates/actor/parts/action-menu.hbs). The sheet scrolls as one document, so the menu is the last
+   element of that document and `position: sticky` keeps it at the bottom edge
+   while the rest scrolls underneath. It keeps its own height in the flow, so
+   scrolled to the end it sits below the last row rather than over it. */
+.openlegend.sheet .ol-fab {
+  --fab-size: 46px;
+  --fab-item: 40px;
+  --fab-gap: 8px;
+  position: sticky;
+  /* Measured from .window-content's padding, not its edge. The same value as
+     margin-bottom, so the button rests where it floats and does not shift when
+     the sheet is scrolled to the end. */
+  bottom: 6px;
+  margin: auto 0 6px;           /* auto: a short tab still leaves it at the bottom */
+  z-index: 30;                  /* over the sheet, under dropdown lists */
+  flex: 0 0 auto;
+  align-self: flex-end;         /* hug the right edge; only as wide as the button */
+  padding-top: var(--fab-gap);  /* breathing room under the last row */
+}
+.openlegend.sheet .ol-fab-toggle,
+.openlegend.sheet .ol-fab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+  color: var(--ol-gold-light);
+  line-height: 1;
+  text-shadow: none;
+  cursor: pointer;
+  user-select: none;
+}
+.openlegend.sheet .ol-fab-toggle {
+  position: relative;
+  width: var(--fab-size);
+  height: var(--fab-size);
+  min-height: 0;
+  border: 2px solid var(--ol-gold);
+  font-size: 18px;
+  box-shadow: 0 3px 8px rgba(29, 18, 64, 0.45);
+  transition: filter 0.15s ease, box-shadow 0.15s ease;
+}
+.openlegend.sheet .ol-fab-toggle:hover,
+.openlegend.sheet .ol-fab.is-open .ol-fab-toggle {
+  filter: brightness(1.15);
+  border-color: var(--ol-gold-light);
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+  color: var(--ol-gold-light);
+  box-shadow: 0 3px 8px rgba(29, 18, 64, 0.45), 0 0 10px rgba(227, 185, 79, 0.6);
+}
+.openlegend.sheet .ol-fab-toggle:focus-visible,
+.openlegend.sheet .ol-fab-btn:focus-visible {
+  outline: 2px solid var(--ol-gold-light);
+  outline-offset: 2px;
+}
+/* The bolt turns into a cross while the menu is open. */
+.openlegend.sheet .ol-fab-toggle i {
+  position: absolute;
+  transition: opacity 0.15s ease, transform 0.2s ease;
+}
+.openlegend.sheet .ol-fab-toggle .ol-fab-icon-open,
+.openlegend.sheet .ol-fab.is-open .ol-fab-toggle .ol-fab-icon-closed {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.6);
+}
+.openlegend.sheet .ol-fab.is-open .ol-fab-toggle .ol-fab-icon-open {
+  opacity: 1;
+  transform: none;
+}
+
+/* The fanned-out buttons: a column rising from the toggle, nearest first. Past
+   eight it starts another column to the left rather than leaving the sheet. */
+.openlegend.sheet .ol-fab-list {
+  position: absolute;
+  right: calc((var(--fab-size) - var(--fab-item)) / 2);
+  bottom: 100%;
+  display: flex;
+  flex-flow: column-reverse wrap-reverse;
+  gap: var(--fab-gap);
+  max-height: calc(8 * (var(--fab-item) + var(--fab-gap)));
+  /* Hidden, not just transparent: folded-away buttons must not take clicks,
+     hovers or keyboard focus. The delay lets the buttons fade out first. */
+  visibility: hidden;
+  transition: visibility 0s linear 0.2s;
+}
+.openlegend.sheet .ol-fab.is-open .ol-fab-list {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.openlegend.sheet .ol-fab-btn {
+  width: var(--fab-item);
+  height: var(--fab-item);
+  border: 1px solid var(--ol-gold);
+  font-size: 16px;
+  box-shadow: 0 2px 6px rgba(29, 18, 64, 0.4);
+  opacity: 0;
+  transform: translateY(12px) scale(0.6);
+  transition: opacity 0.16s ease, transform 0.16s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn {
+  opacity: 1;
+  transform: none;
+}
+/* Open one after another, the nearest button first. */
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(2) { transition-delay: 25ms, 25ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(3) { transition-delay: 50ms, 50ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(4) { transition-delay: 75ms, 75ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(5) { transition-delay: 100ms, 100ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(6) { transition-delay: 125ms, 125ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:nth-child(n+7) { transition-delay: 150ms, 150ms, 0s, 0s; }
+.openlegend.sheet .ol-fab.is-open .ol-fab-btn:hover {
+  transform: scale(1.12);
+  filter: brightness(1.15);
+  border-color: var(--ol-gold-light);
+  text-shadow: none;
+  box-shadow: 0 2px 6px rgba(29, 18, 64, 0.4), 0 0 10px rgba(227, 185, 79, 0.65);
+}
+/* Battle Trance: glow and flame while active. */
+.openlegend.sheet .ol-fab-btn.trance-action.is-on {
+  color: #ff7a33;
+  border-color: #ff7a33;
+  box-shadow: 0 0 10px rgba(220, 90, 30, 0.7) inset, 0 0 8px rgba(220, 90, 30, 0.6);
+}
+/* Reckless Attack: red "ready" glow while in a Battle Trance. */
+.openlegend.sheet .ol-fab-btn.reckless-action.is-on {
+  color: #ff5a4d;
+  border-color: #ff5a4d;
+  box-shadow: 0 0 10px rgba(200, 40, 40, 0.7) inset, 0 0 8px rgba(200, 40, 40, 0.6);
+}
+/* Transform: ringed while a form other than the active one is being viewed
+   (the click then transforms into THAT form). */
+.openlegend.sheet .ol-fab-btn.form-transform.is-preview {
+  outline: 2px solid var(--ol-gold-light);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .openlegend.sheet .ol-fab-list,
+  .openlegend.sheet .ol-fab-btn,
+  .openlegend.sheet .ol-fab-toggle,
+  .openlegend.sheet .ol-fab-toggle i {
+    transition: none !important;
+  }
+}
+/* The tooltip of an action, in either layout, names and explains it: a title,
+   the current state where there is one, what a click does, and the hotbar hint
+   for the draggable ones. The round buttons are icons only, so there it is the
+   only place the action is named. (Foundry's tooltip lives on <body>.) */
+#tooltip.ol-action-tooltip {
+  max-width: 260px;
+  padding: 8px 10px;
+  text-align: left;
+}
+#tooltip.ol-action-tooltip .ol-action-tip-title,
+#tooltip.ol-action-tooltip .ol-action-tip-state,
+#tooltip.ol-action-tooltip .ol-action-tip-text,
+#tooltip.ol-action-tooltip .ol-action-tip-drag {
+  display: block;
+}
+#tooltip.ol-action-tooltip .ol-action-tip-title {
+  margin-bottom: 3px;
+  color: #e3b94f;
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+#tooltip.ol-action-tooltip .ol-action-tip-state {
+  margin-bottom: 3px;
+  font-weight: 700;
+}
+#tooltip.ol-action-tooltip .ol-action-tip-drag {
+  margin-top: 5px;
+  font-size: 12px;
+  opacity: 0.75;
+}
 
 /* ---- Defenses (derived) ------------------------------------------------- */
 .openlegend.sheet .defenses {
@@ -722,6 +902,27 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   color: var(--ol-heading);
   white-space: nowrap;
 }
+/* An alternate form's tier picker leads the same bar: its label and a searchable
+   box listing "Tier 1" / "Tier 2" (no wider than that needs), set off from the
+   token controls that follow by a rule. */
+.openlegend.sheet .ol-form-token-bar .ol-form-tier-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+  padding-right: 12px;
+  border-right: 1px solid rgba(194, 146, 43, 0.55);
+}
+.openlegend.sheet .ol-form-token-bar .ol-form-tier-group .ol-search-select {
+  flex: 0 0 7rem;
+}
+.openlegend.sheet .ol-form-token-bar .ol-form-tier-group .ol-search-select input[type="text"] {
+  height: 26px;
+  min-height: 26px;
+  line-height: 24px;
+  text-align: center;
+  padding-left: 26px;        /* as much as the chevron takes on the right */
+}
 .openlegend.sheet .ol-form-token-img {
   border: 1px solid var(--ol-gold);
   border-radius: 4px;
@@ -743,6 +944,24 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   cursor: pointer;
 }
 .openlegend.sheet .ol-form-token-apply:hover { filter: brightness(1.15); text-shadow: none; }
+/* The gear after "Apply to token": the form's token settings. The same button
+   with an icon alone; the empty ::before gives it a line of text to measure by,
+   so it comes out exactly as tall as "Apply to token" whatever the font. */
+.openlegend.sheet .ol-form-token-config {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 7px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--ol-purple) 0%, var(--ol-purple-light) 100%);
+  color: var(--ol-gold-light);
+  cursor: pointer;
+}
+.openlegend.sheet .ol-form-token-config::before {
+  content: "\200b";
+}
+.openlegend.sheet .ol-form-token-config:hover { filter: brightness(1.15); text-shadow: none; }
 
 /* ---- Alternate Form: read-only preview + Transform ----------------------- */
 /* Check mark on the ACTIVE form's tab (the highlighted tab is the one being
@@ -753,34 +972,51 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 .openlegend.sheet .ol-form-tab.is-active .ol-form-active-dot { color: #9be89b; }
 
-/* Banner shown while previewing a non-active form. */
-.openlegend.sheet .ol-form-preview-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -4px 0 0 0;
-  padding: 5px 10px;
-  border: 1px solid var(--ol-gold);
-  border-top: none;
-  background: repeating-linear-gradient(45deg, rgba(194, 146, 43, 0.16), rgba(194, 146, 43, 0.16) 8px, rgba(194, 146, 43, 0.06) 8px, rgba(194, 146, 43, 0.06) 16px);
-  font-size: 12px;
-  color: var(--ol-heading);
-}
-.openlegend.sheet .ol-form-preview-banner a {
+/* Transform button at the end of the tab row, shown while a form other than
+   the active one is being viewed. */
+.openlegend.sheet .ol-form-tabs .ol-form-transform {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border: 1px solid var(--ol-gold);
   border-radius: 6px;
   background: linear-gradient(135deg, var(--ol-purple) 0%, var(--ol-purple-light) 100%);
   color: var(--ol-gold-light);
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
-.openlegend.sheet .ol-form-preview-banner a:hover { filter: brightness(1.15); text-shadow: none; }
+.openlegend.sheet .ol-form-tabs .ol-form-transform:hover { filter: brightness(1.15); text-shadow: none; }
+
+/* The chevron that ends the tab row: folds the bar under the tabs (form tier,
+   token image, "Apply to token", token settings) away and brings it back. It
+   keeps to the right edge, after "Transform into …" when that is shown. Folded,
+   the tab row stands alone and gets its bottom corners back. */
+.openlegend.sheet .ol-form-tabs .ol-form-bar-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 4px 7px;
+  border: 1px solid rgba(194, 146, 43, 0.55);
+  border-radius: 6px;
+  color: var(--ol-heading);
+  font-size: 11px;
+  cursor: pointer;
+}
+.openlegend.sheet .ol-form-tabs .ol-form-transform + .ol-form-bar-toggle { margin-left: 0; }
+.openlegend.sheet .ol-form-tabs .ol-form-bar-toggle:hover {
+  background: rgba(194, 146, 43, 0.15);
+  text-shadow: none;
+}
+.openlegend.sheet .ol-form-tabs .ol-form-bar-toggle i { transition: transform 0.15s ease; }
+.openlegend.sheet .ol-form-tabs.is-bar-hidden .ol-form-bar-toggle i { transform: rotate(180deg); }
+.openlegend.sheet .ol-form-tabs.is-bar-hidden { border-radius: 8px; }
+.openlegend.sheet .ol-form-tabs.is-bar-hidden + .ol-form-token-bar { display: none; }
 
 /* While previewing, everything stays usable EXCEPT the Battle Trance toggle —
    trance is a combat state of the ACTIVE form (its handler also guards). */
@@ -792,19 +1028,6 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 .openlegend.sheet.ol-form-preview .window-content {
   box-shadow: inset 0 0 0 2px var(--ol-gold);
 }
-
-/* Transform tile in the Actions section (shows the ACTIVE form's name; styled
-   with the other action tiles above). Highlighted while previewing a form. */
-.openlegend.sheet .vital-transform.is-preview {
-  outline: 2px solid var(--ol-gold);
-  outline-offset: 1px;
-}
-
-/* ---- Companion ---------------------------------------------------------- */
-.openlegend.sheet .vital-companion .companion-view { color: #fff; }
-.openlegend.sheet .vital-companion .companion-view span { color: #fff; }
-.openlegend.sheet .vital-companion .companion-view:hover { color: var(--ol-gold-light); text-shadow: none; }
-.openlegend.sheet .vital-companion .companion-view:hover span { color: var(--ol-gold-light); }
 
 /* ---- Minion ------------------------------------------------------------- */
 .openlegend.sheet .minion-fixed-note {
@@ -1388,12 +1611,43 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
    keep that model and only override the column template (core ships 5 columns;
    we add the Level column for 6) — overriding `ol > li` to `grid` instead
    fights core's <ol> grid and the columns never line up. */
-.application.ol-effect-config {
-  min-width: 620px;
-}
 .application.ol-effect-config .tab.changes header,
 .application.ol-effect-config .tab.changes ol {
-  grid-template-columns: 10rem 7rem 8rem 4.5rem 3.5rem 1.5rem;
+  /* The Subject column takes the room that is left, so the grid is as wide as
+     the tab in a wide window. */
+  grid-template-columns: minmax(10rem, 1fr) 7rem 9.75rem 4.5rem 3.5rem 1.5rem;
+  /* The six columns at their narrowest, their five gaps and the 2px padding:
+     in a narrower window the grid keeps this width and its box scrolls. */
+  min-width: calc(38rem + 4px);
+}
+/* The header and the rows are one scrolling box (`ol-effect-changes-scroll`), so
+   that in a window narrower than the columns they move sideways together while
+   the Stacking and Power Level fields above stay where they are. Down a long
+   list only the rows move: the header stays on top. */
+.application.ol-effect-config .tab.changes {
+  overflow: hidden;
+}
+.application.ol-effect-config .tab.changes .ol-effect-changes-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.application.ol-effect-config .tab.changes .ol-effect-changes-scroll > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: 0.5rem;
+  /* The window's own two layers again, so the header is the shade of the body
+     around it and still hides the rows that scroll under it. */
+  background: var(--ol-surface), var(--background);
+}
+/* Foundry's light window is a picture (parchment.jpg) whose address is written
+   for Foundry's own stylesheet: read through `var()` from this one it points
+   nowhere, and the rows would show through the header. Its average colour does
+   as well, under a surface that lets 8% of it through. */
+body.theme-light:not(.ol-dark-theme) .application.ol-effect-config:not(.theme-dark) .tab.changes .ol-effect-changes-scroll > header,
+body:not(.ol-dark-theme) .application.ol-effect-config.theme-light .tab.changes .ol-effect-changes-scroll > header {
+  background: var(--ol-surface), #dad8cd;
 }
 .application.ol-effect-config .tab.changes .action select,
 .application.ol-effect-config .tab.changes .modifier select,
@@ -1412,19 +1666,335 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   opacity: 0.45;
   cursor: not-allowed;
 }
-/* The Power Level field sits above the grid, outside its columns. */
-.application.ol-effect-config .tab.changes .ol-effect-pl {
-  display: block;
+/* The Stacking and Power Level fields sit above the grid, outside its columns:
+   a row each, the label on the left and a small box at the right end. */
+.application.ol-effect-config .tab.changes .ol-effect-stacking > .form-fields,
+.application.ol-effect-config .tab.changes .ol-effect-pl > .form-fields {
+  justify-content: flex-end;
+}
+/* Their labels take the room they need, so the info icon stays on the label's
+   line ("Starting Power Level" and its icon are wider than a dialog's label
+   column). */
+.application.ol-effect-config .tab.changes .ol-effect-stacking > label,
+.application.ol-effect-config .tab.changes .ol-effect-pl > label {
+  flex: 1 1 auto;
+  white-space: nowrap;
 }
 .application.ol-effect-config .tab.changes .ol-effect-pl input {
+  flex: 0 0 5rem;
   width: 5rem;
+}
+/* Every dropdown of a change row is a searchable box (searchable-select.mjs):
+   it fills its grid cell, and mutes like the native select did when disabled. */
+.application.ol-effect-config .tab.changes ol .ol-search-select {
+  width: 100%;
+}
+.application.ol-effect-config .tab.changes .ol-search-select input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* A user-picked row ("Ask the user…"): the set it offers sits on a line of its
+   own under the row, spanning every column — the label, the chips of what is
+   offered, and the searchable box that adds to them. Space below it separates
+   it from the next row. */
+.application.ol-effect-config .tab.changes .ol-prompt-set {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 2px 0 10px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--ol-gold, #c2922b);
+  border-radius: 0 4px 4px 0;
+  background: rgba(127, 127, 127, 0.12);
+}
+.application.ol-effect-config .tab.changes .ol-prompt-set[hidden] {
+  display: none;
+}
+.application.ol-effect-config .ol-prompt-set-label {
+  font-size: var(--font-size-12, 12px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.application.ol-effect-config .ol-prompt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.application.ol-effect-config .ol-prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--ol-gold, rgba(127, 127, 127, 0.55));
+  border-radius: 999px;
+  background: rgba(194, 146, 43, 0.14);
+  color: var(--ol-ink, inherit);
+  font-size: var(--font-size-12, 12px);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.application.ol-effect-config .ol-prompt-chip a {
+  cursor: pointer;
+  opacity: 0.65;
+}
+.application.ol-effect-config .ol-prompt-chip a:hover {
+  opacity: 1;
+}
+.application.ol-effect-config .ol-prompt-empty {
+  font-size: var(--font-size-12, 12px);
+  opacity: 0.7;
+}
+.application.ol-effect-config .ol-prompt-set .ol-search-select {
+  flex: 1 1 12rem;
+  min-width: 11rem;
+  width: auto;
+}
+.application.ol-effect-config .ol-prompt-choice {
+  flex-basis: 100%;
+  font-size: var(--font-size-12, 12px);
+}
+.application.ol-effect-config .ol-prompt-choice[hidden] {
+  display: none;
+}
+.application.ol-effect-config .ol-prompt-choice a {
+  margin-left: 8px;
+  cursor: pointer;
+}
+
+/* ---- Dialogs (module/helpers/dialog.mjs) -------------------------------- */
+/* Every dialog of the system is an OpenLegendDialog and carries `ol-dialog`
+   beside `ol-defense-report`, which gives it the palette (parchment, or dark
+   with the Dark Theme setting), the purple title bar and the purple-and-gold
+   buttons (see "Defense breakdown dialog" below). The rules here lay out what a
+   dialog is made of, the way the Shapeshift dialog first did: one row per
+   choice with its label on the left, rows that keep clear of each other, boxes
+   in the palette's colours. They come BEFORE the rules of the individual
+   dialogs, so that those can still say otherwise. */
+.application.ol-dialog {
+  min-width: 380px;
+}
+/* A dialog given no width of its own would be as wide as its longest sentence. */
+.application.dialog.ol-dialog {
+  max-width: min(560px, 96vw);
+}
+.application.ol-dialog .dialog-content > p:first-child,
+.application.ol-dialog .dialog-content > div > p:first-child {
+  margin-top: 0;
+}
+.application.ol-dialog .form-group {
+  margin: 0 0 12px;
+  gap: 4px 10px;
+}
+.application.ol-dialog .form-group > label {
+  flex: 0 0 9.5rem;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-dialog .form-group > label .units {
+  font-weight: 400;
+  opacity: 0.75;
+}
+.application.ol-dialog .form-fields {
+  gap: 8px;
+}
+.application.ol-dialog .form-fields > label {
+  flex: 0 0 auto;
+  color: var(--ol-ink);
+}
+.application.ol-dialog .form-fields > label.checkbox {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ol-ink);
+}
+.application.ol-dialog input[type="number"],
+.application.ol-dialog input[type="text"],
+.application.ol-dialog input[type="search"],
+.application.ol-dialog select,
+.application.ol-dialog textarea {
+  color: var(--ol-ink);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--ol-gold);
+}
+.application.ol-dialog input::placeholder,
+.application.ol-dialog textarea::placeholder {
+  color: var(--ol-ink);
+  opacity: 0.5;
+}
+.application.ol-dialog input[type="number"] {
+  text-align: center;
+}
+.application.ol-dialog .hint {
+  margin: 2px 0 0;
+  color: var(--ol-ink);
+  opacity: 0.75;
+}
+/* An info icon beside a label: the help of the field is its tooltip, instead of
+   a hint line under the field. */
+.application.ol-dialog .ol-info-tip {
+  margin-left: 4px;
+  font-size: 0.9em;
+  color: var(--ol-gold);
+  opacity: 0.85;
+  cursor: help;
+}
+.application.ol-dialog .ol-info-tip:hover {
+  opacity: 1;
+}
+.application.ol-dialog a:not(.ol-plain) {
+  color: var(--ol-heading);
+}
+/* Every button of a dialog, in its footer or in its content, is the purple and
+   gold one. A − / + stepper keeps a look of its own, and so do bare icon controls
+   and the buttons inside Foundry's own widgets (text editor, pickers). */
+.application.ol-dialog .window-content button:not(.ol-step, .ol-step-btn, .inline-control, .icon):not(:where(prose-mirror, file-picker, color-picker, range-picker, multi-select, string-tags) *) {
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+  border: 1px solid var(--ol-gold);
+  color: #fff;
+}
+.application.ol-dialog .window-content button:not(.ol-step, .ol-step-btn, .inline-control, .icon):not(:where(prose-mirror, file-picker, color-picker, range-picker, multi-select, string-tags) *):hover {
+  background: var(--ol-purple-light);
+  box-shadow: 0 0 6px rgba(194, 146, 43, 0.55);
+}
+.application.ol-dialog .window-content button:not(.ol-step, .ol-step-btn, .inline-control, .icon):not(:where(prose-mirror, file-picker, color-picker, range-picker, multi-select, string-tags) *):disabled {
+  opacity: 0.5;
+  box-shadow: none;
+}
+.application.ol-dialog .window-content button:not(.ol-step, .ol-step-btn, .inline-control, .icon):not(:where(prose-mirror, file-picker, color-picker, range-picker, multi-select, string-tags) *) i {
+  color: var(--ol-gold-light);
+}
+/* Foundry gives every <dt> a black drop shadow, made for light text on a dark
+   window: on the palette's own colours it only smears the labels. */
+.application.ol-dialog dl dt {
+  text-shadow: none;
+}
+/* Tick boxes and radio buttons. Foundry draws them as a font glyph coloured and
+   weighted by these variables, and its own colour for an unticked one is close
+   to the dialog's background in the dark theme, where the box all but
+   disappears. Gold on both palettes: an outline while empty (the glyph's
+   regular weight), filled once set (its solid weight). */
+.application.ol-dialog input[type="checkbox"],
+.application.ol-dialog input[type="radio"] {
+  --checkbox-font-weight: 400;
+  --checkbox-background-color: var(--ol-gold);
+  --checkbox-checked-color: var(--ol-gold);
+  --checkbox-checkmark-color: transparent;
+  flex: 0 0 auto;
+}
+.application.ol-dialog input[type="checkbox"]:checked::after,
+.application.ol-dialog input[type="radio"]:checked::after {
+  font-weight: 900;
+}
+.application.ol-dialog label:has(> input:disabled) {
+  opacity: 0.55;
+}
+
+/* ---- Active Effect sheet (sheets/active-effect-config.mjs) --------------- */
+/* The sheet carries `ol-dialog` too, so its rows, boxes, tick boxes and Submit
+   button are the shared ones above. Here are the parts a dialog does not have:
+   the picture and name on top, the tabs, the framed groups of the Duration tab
+   and the grid of change rows. */
+.application.ol-effect-config .sheet-header.img-name img {
+  border: 1px solid var(--ol-gold);
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.12);
+}
+.application.ol-effect-config .sheet-header.img-name input[name="name"] {
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-effect-config nav.sheet-tabs {
+  /* Foundry pulls top tabs up against what is above them, which here is the
+     picture and the name: keep clear of them instead. */
+  margin-top: 0;
+  border-top: 1px solid rgba(194, 146, 43, 0.55);
+  border-bottom: 1px solid var(--ol-gold);
+}
+.application.ol-effect-config nav.sheet-tabs > a {
+  color: var(--ol-ink);
+  opacity: 0.7;
+  text-shadow: none;
+}
+.application.ol-effect-config nav.sheet-tabs > a:hover,
+.application.ol-effect-config nav.sheet-tabs > a.active {
+  color: var(--ol-heading);
+  opacity: 1;
+  text-shadow: none;
+}
+.application.ol-effect-config nav.sheet-tabs > a.active {
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--ol-gold);
+}
+.application.ol-effect-config fieldset {
+  border: 1px solid rgba(194, 146, 43, 0.55);
+  border-radius: 6px;
+}
+.application.ol-effect-config legend {
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-effect-config .form-group > .label {
+  flex: 0 0 9.5rem;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-effect-config .tab.changes header {
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-effect-config .inline-control {
+  color: var(--ol-heading);
+}
+.application.ol-effect-config .inline-control:hover {
+  color: var(--ol-gold);
+}
+/* Hidden (Details tab): the tick box sits at the end of its row, and the players a
+   hidden effect still shows to are a wrapping list of tick boxes. */
+.application.ol-effect-config .ol-effect-hidden > .form-fields {
+  justify-content: flex-end;
+}
+.application.ol-effect-config .ol-effect-visible-to[hidden] {
+  display: none;
+}
+.application.ol-effect-config .ol-effect-visible-to > .form-fields {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.application.ol-effect-config .ol-effect-visible-to > .form-fields > label.checkbox {
+  flex: 0 0 auto;
+}
+.application.ol-effect-config .ol-effect-no-players {
+  opacity: 0.7;
+  font-style: italic;
+}
+/* Foundry's colour picker paints its own dark box behind the text field. */
+.application.ol-dialog color-picker {
+  background: transparent;
+}
+
+/* ---- "Choose what the effect affects" dialog (dialogs/effect-prompts.mjs) -- */
+/* One searchable box per choice; the fields keep their distance from the intro
+   line, from each other and from the buttons. */
+.ol-effect-prompt .ol-effect-prompt-intro {
+  margin: 0 0 4px;
+}
+.ol-effect-prompt .ol-effect-prompt-field {
+  margin: 0 0 6px;
+}
+.ol-effect-prompt .ol-effect-prompt-field .hint {
+  margin: 4px 0 0;
 }
 
 
 /* ---- Roll dialog (advantage / disadvantage) ----------------------------- */
 /* The dialog app only carries `openlegend ol-roll-dialog-app` (not `sheet`),
-   so re-declare the palette here, and override v14's dark translucent window
-   background + light theme text so the dialog matches the parchment sheet. */
+   so re-declare the palette here. The body is painted the way a sheet's is
+   (`--ol-surface` over Foundry's own window background, which the window keeps),
+   so the dialog is the shade of the sheet it was opened from. */
 .openlegend.ol-roll-dialog-app {
   --ol-purple: #301e69;
   --ol-purple-light: #4a3494;
@@ -1434,14 +2004,13 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   --ol-ink: #2b2440;
   --ol-parchment: #f6f3ec;
   --ol-heading: #301e69;    /* heading/label text; lightened by the dark theme */
-  /* `--background` is what `.application { background: var(--background) }` uses;
-     overriding the variable recolors the whole window opaquely. */
-  --background: var(--ol-parchment);
+  --ol-surface:             /* the sheet's own: see `.openlegend.sheet` */
+    linear-gradient(rgba(246, 243, 236, 0.92), rgba(246, 243, 236, 0.92)),
+    radial-gradient(circle at top left, rgba(48, 30, 105, 0.06), transparent 60%);
   color: var(--ol-ink);
 }
-.application.ol-roll-dialog-app,
 .application.ol-roll-dialog-app .window-content {
-  background: var(--ol-parchment);
+  background: var(--ol-surface);
   color: var(--ol-ink);
 }
 /* Keep the window header on-theme to match the sheet frame. */
@@ -1670,7 +2239,8 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 
 /* ---- Defense breakdown dialog ------------------------------------------- */
 /* Same parchment palette + themed header/footer as the roll dialog (the dialog
-   carries `openlegend ol-defense-report`, not `sheet`). */
+   carries `openlegend ol-defense-report`, not `sheet`), and the same body: the
+   sheet's `--ol-surface` over Foundry's own window background. */
 .application.ol-defense-report {
   --ol-purple: #301e69;
   --ol-purple-light: #4a3494;
@@ -1680,12 +2250,13 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   --ol-ink: #2b2440;
   --ol-parchment: #f6f3ec;
   --ol-heading: #301e69;    /* heading/label text; lightened by the dark theme */
-  --background: var(--ol-parchment);
+  --ol-surface:             /* the sheet's own: see `.openlegend.sheet` */
+    linear-gradient(rgba(246, 243, 236, 0.92), rgba(246, 243, 236, 0.92)),
+    radial-gradient(circle at top left, rgba(48, 30, 105, 0.06), transparent 60%);
   color: var(--ol-ink);
 }
-.application.ol-defense-report,
 .application.ol-defense-report .window-content {
-  background: var(--ol-parchment);
+  background: var(--ol-surface);
   color: var(--ol-ink);
 }
 .application.ol-defense-report .window-header {
@@ -1704,6 +2275,147 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 .ol-defense-breakdown {
   min-width: 280px;
+}
+/* The Speed dialog (the Speed tile's gear): the breakdown, then the base speed
+   it starts from. The field keeps clear of the breakdown above it and of the
+   buttons below, and follows the parchment / dark palette of the dialog. */
+.application.ol-speed-config .ol-speed-base {
+  margin: 14px 0 4px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(127, 127, 127, 0.35);
+}
+.application.ol-speed-config .ol-speed-base > label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-speed-config .ol-speed-base > .form-fields {
+  flex: 0 0 6rem;
+}
+.application.ol-speed-config .ol-speed-base input[type="number"] {
+  text-align: center;
+  font-weight: 700;
+  color: var(--ol-ink);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--ol-gold);
+}
+.application.ol-speed-config .ol-speed-base .hint {
+  margin: 6px 0 0;
+  color: var(--ol-ink);
+  opacity: 0.75;
+}
+/* The climb / fly / swim speeds an NPC or boss sheet sets by hand: a titled
+   block under the base speed, one row per mode, rows clear of each other. */
+.application.ol-speed-config .ol-speed-modes {
+  margin: 14px 0 4px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(127, 127, 127, 0.35);
+}
+.application.ol-speed-config .ol-speed-modes-title {
+  margin: 0 0 10px;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-speed-config .ol-speed-mode {
+  margin: 0 0 10px;
+}
+.application.ol-speed-config .ol-speed-mode > label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  color: var(--ol-ink);
+  font-weight: 400;
+}
+.application.ol-speed-config .ol-speed-mode > label i {
+  width: 1.3em;
+  margin-right: 4px;
+  text-align: center;
+  color: var(--ol-gold);
+}
+.application.ol-speed-config .ol-speed-mode > .form-fields {
+  flex: 0 0 6rem;
+}
+.application.ol-speed-config .ol-speed-mode input[type="number"] {
+  text-align: center;
+  font-weight: 700;
+}
+.application.ol-speed-config .ol-speed-modes .hint {
+  margin: 2px 0 0;
+}
+/* "Configure OPL" (the sheet's header menu): one row per setting. A row is the
+   label beside its box, with the hint on a line of its own underneath; rows keep
+   clear of each other, of the intro above and of the buttons below. */
+.application.ol-actor-config .ol-actor-config-intro {
+  margin: 0 0 12px;
+}
+.application.ol-actor-config .ol-actor-config-field {
+  margin: 0 0 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(127, 127, 127, 0.35);
+}
+.application.ol-actor-config .ol-actor-config-field > label {
+  flex: 1 1 auto;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-actor-config .ol-actor-config-field > .form-fields {
+  flex: 0 0 11rem;
+}
+.application.ol-actor-config .ol-actor-config-field .ol-search-select input[type="text"] {
+  color: var(--ol-ink);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--ol-gold);
+}
+.application.ol-actor-config .ol-actor-config-field .hint {
+  margin: 6px 0 0;
+  color: var(--ol-ink);
+  opacity: 0.75;
+}
+/* A form's token settings (the gear on the sheet's form bar): one row per
+   setting, label on the left. Rows keep clear of each other, of the intro above
+   and of the buttons below; boxes follow the dialog's parchment / dark palette. */
+.application.ol-form-token-config .ol-form-token-config-intro {
+  margin: 0 0 14px;
+}
+.application.ol-form-token-config .form-group {
+  margin: 0 0 12px;
+  gap: 4px 10px;
+}
+.application.ol-form-token-config .form-group > label {
+  flex: 0 0 9.5rem;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-form-token-config .form-group > label .units {
+  font-weight: 400;
+  opacity: 0.75;
+}
+.application.ol-form-token-config .form-fields {
+  gap: 8px;
+}
+.application.ol-form-token-config .form-fields > label {
+  flex: 0 0 auto;
+  color: var(--ol-ink);
+}
+.application.ol-form-token-config .form-fields > label.checkbox {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.application.ol-form-token-config input[type="number"],
+.application.ol-form-token-config input[type="text"] {
+  color: var(--ol-ink);
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--ol-gold);
+}
+.application.ol-form-token-config input[type="number"] {
+  text-align: center;
+}
+.application.ol-form-token-config .hint {
+  margin: 2px 0 0;
+  color: var(--ol-ink);
+  opacity: 0.75;
 }
 .ol-defense-breakdown .ol-defense-list {
   list-style: none;
@@ -2031,17 +2743,6 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 
 /* ---- Armor: derived modifiers & inventory row --------------------------- */
-/* Speed shown as base input -> effective value when armor penalizes it. */
-.openlegend.sheet .vital-speed-content {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 18px;
-  font-weight: 700;
-}
-.openlegend.sheet .vital-speed-content .sep {
-  color: var(--ol-gold-light);
-}
 /* Climb speed (Climbing feat), shown under the speed value. */
 .openlegend.sheet .vital-climb {
   margin-top: 2px;
@@ -2731,6 +3432,21 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   opacity: 0.3;
   pointer-events: none;
 }
+/* Feat points granted to a Companion feat's companion, after the feat's own cost. */
+.openlegend.sheet .feat-cost-granted {
+  margin-left: 3px;
+  font-weight: 700;
+  color: #b3892d;
+}
+.openlegend.sheet .feat-companion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.openlegend.sheet .feat-companion-link {
+  cursor: pointer;
+  font-weight: 700;
+}
 .openlegend.sheet .feat-warn {
   color: #b3892d;
   margin-left: 4px;
@@ -3012,10 +3728,6 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 }
 .ol-prerequisite-review .ol-pr-tier span {
   display: block;
-}
-
-.openlegend.sheet .field-miss-options select {
-  width: 100%;
 }
 
 .openlegend.sheet .feat-pre-join select {
@@ -4913,7 +5625,12 @@ button.ol-defend-punish.is-applied { opacity: 0.6; cursor: default; }
   opacity: 0.85;
 }
 /* Push the suspend button to the right of "From an item". */
-#openlegend-effects-panel .ol-ep-fromitem + .ol-ep-suspend { margin-left: auto; }
+#openlegend-effects-panel .ol-ep-fromitem + .ol-ep-ctl { margin-left: auto; }
+/* An unlocked change still waiting for the user to choose its subject. */
+#openlegend-effects-panel .ol-ep-changes li.is-pending {
+  font-style: italic;
+  opacity: 0.7;
+}
 /* Potent toggle (bane effects): lit green when on. */
 #openlegend-effects-panel .ol-ep-potent.is-on {
   background: #1d7a3a;
@@ -5039,7 +5756,7 @@ button.ol-defend-punish.is-applied { opacity: 0.6; cursor: default; }
   gap: 12px;
   margin-top: 8px;
 }
-.ol-rest-dialog .ol-rest-field label { font-weight: 600; }
+.ol-rest-dialog .ol-rest-field label { font-weight: 700; color: var(--ol-heading); }
 .ol-rest-dialog .ol-rest-field input { width: 80px; text-align: center; }
 .ol-rest-dialog .ol-rest-summary {
   margin-top: 12px;
@@ -5399,8 +6116,9 @@ button.ol-defend-punish.is-applied { opacity: 0.6; cursor: default; }
 .ol-damage-types-config .ol-dt-remove { flex: 0 0 auto; cursor: pointer; color: #b03a3a; }
 .ol-damage-types-config .ol-dt-empty { opacity: 0.6; font-style: italic; }
 .ol-damage-types-config .ol-dt-add-fields { display: flex; gap: 6px; align-items: center; }
-.ol-damage-types-config .ol-dt-add-fields select { flex: 0 0 26%; }
-.ol-damage-types-config .ol-dt-add-fields input { flex: 1 1 auto; }
+.ol-damage-types-config .ol-dt-add-fields select,
+.ol-damage-types-config .ol-dt-add-fields > .ol-search-select { flex: 0 0 26%; }
+.ol-damage-types-config .ol-dt-add-fields > input { flex: 1 1 0; min-width: 0; }
 .ol-damage-types-config .ol-dt-add-btn { flex: 0 0 auto; white-space: nowrap; }
 
 /* ---- Locked sheets & tabs (read-only view) ------------------------------ */
@@ -5794,14 +6512,21 @@ body.ol-dark-theme .chat-message {
   --ol-ink: #ddd8ea;
   --ol-parchment: #211d2e;
   --ol-heading: #b3a4e6;
-}
-
-/* ---- Sheet body surface -------------------------------------------------- */
-body.ol-dark-theme .openlegend.sheet .window-content {
-  background:
+  /* ---- Window surface: sheet bodies, and dialog bodies with them ---------- */
+  --ol-surface:
     linear-gradient(rgba(33, 29, 46, 0.96), rgba(33, 29, 46, 0.96)),
     radial-gradient(circle at top left, rgba(179, 164, 230, 0.08), transparent 60%);
 }
+/* A dark dialog stays the solid colour it was: its window is the palette's own
+   dark instead of Foundry's (`--background` is what `.application` is painted
+   with), and the surface above lies over that. */
+body.ol-dark-theme .openlegend.ol-roll-dialog-app,
+body.ol-dark-theme .application.ol-defense-report {
+  --background: var(--ol-parchment);
+}
+
+/* ---- Sheet body surface -------------------------------------------------- */
+/* The body itself follows `--ol-surface` above; Battle Trance has its own. */
 body.ol-dark-theme .openlegend.sheet.ol-battle-trance .window-content {
   background:
     linear-gradient(rgba(38, 28, 32, 0.94), rgba(38, 28, 32, 0.94)),
@@ -6099,15 +6824,51 @@ body.ol-dark-theme button.ol-undo-bane {
 /* Searchable select (module/helpers/searchable-select.mjs): a text box over a
    hidden <select>. Its list of matches is attached to <body> and floats over the
    page (positioned by the helper), so it never pushes the layout. */
+/* The <select> behind a searchable box stays in the page as the source of truth,
+   out of sight. */
+select.ol-search-select-source {
+  display: none !important;
+}
+.ol-search-select[hidden] {
+  display: none;
+}
 .ol-search-select {
+  position: relative;
   flex: 1;
   min-width: 0;
 }
 .form-group > .ol-search-select {
   flex: 2;
 }
-.ol-search-select input[type="text"] {
+/* The doubled class only raises the rule above a window's own input padding. */
+.ol-search-select.ol-search-select input[type="text"] {
   width: 100%;
+  padding-right: 26px;
+  text-overflow: ellipsis;
+}
+/* A chevron at the right end tells the box apart from a plain text field: it is
+   a select box. It turns over while the list is open and fades with a disabled
+   box. Clicks pass through it to the box. */
+.ol-search-select::after {
+  content: "\f078";
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  transform: translateY(-50%);
+  font-family: var(--font-awesome, "Font Awesome 6 Pro");
+  font-weight: 900;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ol-gold, currentColor);
+  opacity: 0.85;
+  pointer-events: none;
+  transition: transform 0.15s ease;
+}
+.ol-search-select.is-open::after {
+  transform: translateY(-50%) rotate(180deg);
+}
+.ol-search-select:has(input:disabled)::after {
+  opacity: 0.35;
 }
 .ol-search-select-list {
   position: fixed;
@@ -6132,6 +6893,10 @@ body.ol-dark-theme button.ol-undo-bane {
 .ol-search-select-list li.active {
   background: var(--color-warm-2, #c9593f);
   color: #fff;
+}
+.ol-search-select-list li.ol-search-select-disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 .ol-search-select-list li.ol-search-select-group,
 .ol-search-select-list li.ol-search-select-none {
@@ -6194,4 +6959,385 @@ body.ol-dark-theme button.ol-undo-bane {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* ---- Shapeshift (boon, module/shapeshift.mjs) --------------------------- */
+/* Shapeshift Forms Folder settings menu. */
+.ol-shapeshift-folder-config .ol-shapeshift-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ol-shapeshift-folder-config .ol-shapeshift-folder .form-group {
+  margin: 4px 0;
+}
+
+/* The grant dialog. Its rows, boxes and tick boxes are the shared dialog style
+   (`.ol-dialog`, far above): here is only what is its own — what the form gives,
+   and what to rule on. */
+.application.ol-shapeshift-dialog .ol-shapeshift-intro {
+  margin: 0 0 14px;
+}
+.application.ol-shapeshift-dialog input[type="number"] {
+  flex: 0 0 5rem;
+}
+/* A power level or Alteration score the invocation already decided. */
+.application.ol-shapeshift-dialog .ol-shapeshift-fixed {
+  flex: 0 0 auto;
+  min-width: 2.25rem;
+  padding: 2px 10px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--ol-heading);
+  background: rgba(194, 146, 43, 0.14);
+  border: 1px solid var(--ol-gold);
+  border-radius: 5px;
+}
+/* With the Quick Form section open the dialog can be taller than the screen:
+   its content then scrolls, and the buttons stay in view under it. */
+.application.ol-shapeshift-dialog .window-content,
+.application.ol-shapeshift-dialog .dialog-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.application.ol-shapeshift-dialog .dialog-form {
+  flex: 1 1 auto;
+}
+.application.ol-shapeshift-dialog .dialog-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  /* Room for the scrollbar, clear of the boxes. */
+  margin-right: -8px;
+  padding-right: 8px;
+}
+.application.ol-shapeshift-dialog .dialog-content > * {
+  flex-shrink: 0;
+}
+.application.ol-shapeshift-dialog .dialog-form > .form-footer {
+  flex: 0 0 auto;
+}
+/* The new form: one "New Form" label with two tabs beside it (Form selection /
+   Quick form), and under them the framed panel of the tab shown, which is the
+   form taken. */
+.application.ol-shapeshift-dialog .ol-shapeshift-form {
+  margin: 0 0 12px;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-form-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-form-head > label {
+  flex: 0 0 9.5rem;
+  padding-bottom: 7px;
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-tabs {
+  flex: 1 1 auto;
+  display: flex;
+  gap: 6px;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-tab {
+  flex: 1 1 0;
+  padding: 6px 10px;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--ol-ink);
+  opacity: 0.7;
+  background: rgba(127, 127, 127, 0.08);
+  border: 1px solid rgba(194, 146, 43, 0.55);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-tab i {
+  margin-right: 4px;
+  color: var(--ol-gold);
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-tab:hover,
+.application.ol-shapeshift-dialog .ol-shapeshift-tab:focus-visible {
+  opacity: 1;
+  text-shadow: none;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-tab.active {
+  opacity: 1;
+  font-weight: 700;
+  color: var(--ol-heading);
+  background: rgba(194, 146, 43, 0.16);
+  border-color: var(--ol-gold);
+  box-shadow: inset 0 -2px 0 var(--ol-gold);
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-tab-panel {
+  padding: 12px 10px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 6px 0 6px 6px;
+  background: rgba(127, 127, 127, 0.08);
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-tab-panel[hidden] {
+  display: none;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-tab-panel > :last-child {
+  margin-bottom: 0;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-no-forms {
+  margin: 0;
+  color: var(--ol-ink);
+  opacity: 0.8;
+}
+/* The Quick form's token row: the image (click to choose one), the button that
+   opens the token settings, and the way back to the target's own token. */
+.application.ol-shapeshift-dialog .ol-shapeshift-quick-token > .form-fields {
+  align-items: center;
+  gap: 10px;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-token-img {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  border: 1px dashed var(--ol-gold);
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.12);
+  cursor: pointer;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-token-img.is-chosen {
+  border-style: solid;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-token-img:hover,
+.application.ol-shapeshift-dialog .ol-shapeshift-token-img:focus-visible {
+  box-shadow: 0 0 6px rgba(194, 146, 43, 0.55);
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-token-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border: none;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-token-img:not(.is-chosen) img {
+  opacity: 0.6;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-token-settings {
+  flex: 1 1 auto;
+  min-height: 32px;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-token-clear {
+  flex: 0 0 auto;
+  padding: 4px 6px;
+  color: var(--ol-heading);
+  cursor: pointer;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-token-clear[hidden] {
+  display: none;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-token-clear:hover {
+  color: var(--ol-gold);
+  text-shadow: none;
+}
+/* The scores: four boxes to a row, each under its attribute's name. */
+.application.ol-shapeshift-dialog .ol-shapeshift-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 0 0 12px;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-quick-grid > label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ol-heading);
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-quick-grid input[type="number"] {
+  width: 100%;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-quick-extra[hidden] {
+  display: none;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-quick-heading {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ol-ink);
+  opacity: 0.75;
+}
+/* A score typed in above the Alteration score: the colour of the warnings. */
+.application.ol-shapeshift-dialog .ol-shapeshift-quick-grid input.is-over {
+  border-color: #c9772b;
+  background: rgba(201, 119, 43, 0.18);
+  box-shadow: 0 0 0 1px #c9772b;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-preview {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 4px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid rgba(194, 146, 43, 0.55);
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.08);
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-preview:empty {
+  display: none;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-preview dt {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ol-heading);
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-preview dd {
+  margin: 0;
+  color: var(--ol-ink);
+}
+/* What the people at the table have to rule on: in the dialog, in the effect's
+   notes and on the chat card. */
+.ol-shapeshift-warnings {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ol-shapeshift-warnings li {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  border-left: 3px solid #c9772b;
+  border-radius: 3px;
+  background: rgba(201, 119, 43, 0.14);
+}
+.ol-shapeshift-warnings li i {
+  margin-right: 4px;
+  color: #c9772b;
+}
+.application.ol-shapeshift-dialog .ol-shapeshift-warnings {
+  margin: 0 0 12px;
+}
+.ol-shapeshift-note ul:not(.ol-shapeshift-warnings) {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.ol-shapeshift-note p {
+  margin: 6px 0 2px;
+}
+
+/* The bar across the top of a sheet whose actor is shapeshifted. */
+.openlegend.sheet .ol-shapeshift-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 8px;
+  background: rgba(194, 146, 43, 0.14);
+  font-size: 12px;
+}
+.openlegend.sheet .ol-shapeshift-bar > i {
+  color: var(--ol-gold);
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-bar-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-bar-level {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  font-weight: 700;
+  border: 1px solid var(--ol-gold);
+  border-radius: 10px;
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-end {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(180deg, var(--ol-purple-light, #4a3494), var(--ol-purple, #301e69));
+  border: 1px solid var(--ol-gold);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-end:hover {
+  filter: brightness(1.15);
+  text-shadow: none;
+}
+.openlegend.sheet .ol-shapeshift-bar .ol-shapeshift-end i {
+  color: var(--ol-gold-light, #e3b94f);
+}
+/* An effect hidden from the players, as its row tells the GM (sheets), and as
+   its icon does in the Effects Panel. */
+.ol-hidden-tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  color: #fff;
+  background: #6b5a8e;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 9px;
+  cursor: help;
+}
+.ol-hidden-tag i {
+  font-size: 9px;
+}
+.ol-ep-hidden {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: 9px;
+  color: #fff;
+  background: #6b5a8e;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 50%;
+  pointer-events: none;
+}
+/* An item row borrowed with the Shapeshift (an action of the new form, or a
+   weapon such an action uses): a small pill after its name. */
+.openlegend.sheet .ol-shapeshift-tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--ol-gold);
+  background: rgba(194, 146, 43, 0.14);
+  border: 1px solid var(--ol-gold);
+  border-radius: 9px;
+  cursor: help;
+}
+.openlegend.sheet .ol-shapeshift-tag i {
+  font-size: 9px;
+}
+/* The "also take its actions" row of the grant dialog: the tick box and its text
+   sit together on the left of the fields column. */
+.application.ol-shapeshift-dialog .ol-shapeshift-actions .form-fields > label.checkbox {
+  justify-content: flex-start;
+}
+/* A borrowed attribute score: the locked value box of a substituted score, with a paw. */
+.openlegend.sheet .attribute-shapeshifted .attribute-value-locked {
+  cursor: help;
 }

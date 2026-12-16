@@ -154,6 +154,172 @@ EFFECTS.toggleSubjectKeys = new Set(
   Object.entries(EFFECTS.effectSubjects).filter(([, s]) => s.toggle).map(([k]) => k)
 );
 
+/* -------------------------------------------- */
+/*  Subjects chosen by the user                 */
+/* -------------------------------------------- */
+
+/*
+ * A change row's subject can be left for the user to pick when the effect is put
+ * on a character ("Ask the user…" in the config sheet's Subject list). Such a row
+ * stores the placeholder key below in system.changes, and three things in
+ * flags.openlegend, each an array parallel to system.changes:
+ *
+ *   changePrompts[i]  the SET the user picks from: an array of tokens, each a
+ *                     named group ("group:defenses") or a single subject id
+ *                     ("guard", "attr.agility"). Empty for a fixed-subject row.
+ *   changeChoices[i]  the subject id the user picked, "" until they have.
+ *
+ * Rows offering the same set share one answer, whatever their level; a row with
+ * a different set is asked about on its own, once the effect's level reaches it.
+ * OpenLegendActiveEffect.prepareDerivedData swaps the placeholder for the pick,
+ * so everything downstream (resolveTarget, the panels) sees a normal subject.
+ */
+
+/** Subject key of a change row whose subject the user picks. @type {string} */
+EFFECTS.PROMPT_SUBJECT_KEY = "__prompt__";
+
+/**
+ * The placeholder used up to v1.2.0, when only Bolster picked its subject (always
+ * an attribute). Still understood, as "any attribute", so effects in a module or
+ * a locked compendium that the world migration cannot rewrite keep working.
+ * @type {string}
+ */
+EFFECTS.LEGACY_PROMPT_ATTR_KEY = "attr.__prompt__";
+
+/** Prefix of a group token in a prompt set. @type {string} */
+const GROUP_PREFIX = "group:";
+
+/**
+ * The named groups a prompt set can offer. `noun` names one member, for the
+ * dialog ("Choose a Defense").
+ * @type {Record<string, {label: string, noun: string, subjects: string[]}>}
+ */
+EFFECTS.effectPromptGroups = {
+  attributes: {
+    label: "Any Attribute",
+    noun: "Attribute",
+    subjects: Object.keys(STATS.attributeLabels).map(k => `attr.${k}`)
+  },
+  ...Object.fromEntries(Object.entries(STATS.categories).map(([id, cat]) => [id, {
+    label: `${cat.label} Attributes`,
+    noun: `${cat.label} Attribute`,
+    subjects: cat.attributes.map(k => `attr.${k}`)
+  }])),
+  defenses: { label: "Any Defense", noun: "Defense", subjects: ["guard", "toughness", "resolve"] },
+  resources: { label: "Hit Points or Speed", noun: "Resource", subjects: ["hpCurrent", "hpMax", "speed"] },
+  rollScopes: {
+    label: "Any Roll Scope",
+    noun: "Roll Scope",
+    subjects: ["allRolls", "allAttacks", "allNonAttackRolls"]
+  }
+};
+
+/** Whether a change key is the "user picks the subject" placeholder (current or legacy). */
+EFFECTS.isPromptKey = function(key) {
+  return (key === EFFECTS.PROMPT_SUBJECT_KEY) || (key === EFFECTS.LEGACY_PROMPT_ATTR_KEY);
+};
+
+/** Whether a subject can be offered in a prompt set: a real subject that takes a value. */
+function promptable(id) {
+  const subject = EFFECTS.effectSubjects[id];
+  return !!subject && !subject.toggle;
+}
+
+/**
+ * Clean a stored or submitted prompt set: an array, a comma-separated string (the
+ * config sheet's hidden input), or a form's {0: "a", 1: "b"} object. Unknown
+ * tokens and repeats are dropped, order is kept.
+ * @param {string[]|string|object|null} raw
+ * @returns {string[]}
+ */
+EFFECTS.normalizePromptTokens = function(raw) {
+  let list = [];
+  if ( Array.isArray(raw) ) list = raw;
+  else if ( typeof raw === "string" ) list = raw.split(",");
+  else if ( raw && (typeof raw === "object") ) list = Object.values(raw);
+  const out = [];
+  for ( const entry of list ) {
+    const token = String(entry ?? "").trim();
+    if ( !token || out.includes(token) ) continue;
+    const known = token.startsWith(GROUP_PREFIX)
+      ? (token.slice(GROUP_PREFIX.length) in EFFECTS.effectPromptGroups)
+      : promptable(token);
+    if ( known ) out.push(token);
+  }
+  return out;
+};
+
+/**
+ * The subject ids a prompt set offers, groups expanded, without repeats.
+ * @param {string[]|string|object|null} tokens
+ * @returns {string[]}
+ */
+EFFECTS.expandPromptTokens = function(tokens) {
+  const out = [];
+  for ( const token of EFFECTS.normalizePromptTokens(tokens) ) {
+    const ids = token.startsWith(GROUP_PREFIX)
+      ? EFFECTS.effectPromptGroups[token.slice(GROUP_PREFIX.length)].subjects
+      : [token];
+    for ( const id of ids ) if ( promptable(id) && !out.includes(id) ) out.push(id);
+  }
+  return out;
+};
+
+/**
+ * What identifies a prompt set: two rows with the same signature offer the same
+ * subjects (however the set was put together) and so share one answer. "" for an
+ * empty set.
+ * @param {string[]|string|object|null} tokens
+ * @returns {string}
+ */
+EFFECTS.promptSignature = function(tokens) {
+  return EFFECTS.expandPromptTokens(tokens).sort().join("|");
+};
+
+/** Display label of one prompt-set token ("Any Defense", "Guard"). */
+EFFECTS.promptTokenLabel = function(token) {
+  if ( String(token).startsWith(GROUP_PREFIX) ) {
+    return EFFECTS.effectPromptGroups[token.slice(GROUP_PREFIX.length)]?.label ?? token;
+  }
+  return EFFECTS.effectSubjects[token]?.label ?? token;
+};
+
+/** Display label of a whole prompt set ("Any Defense / Speed"). */
+EFFECTS.promptSetLabel = function(tokens) {
+  return EFFECTS.normalizePromptTokens(tokens).map(EFFECTS.promptTokenLabel).join(" / ");
+};
+
+/**
+ * What ONE member of a prompt set is called, for the dialog's field label: the
+ * group's noun when the set is a single group, "Attribute" / "Defense" when every
+ * subject offered is one, otherwise "Subject".
+ * @param {string[]|string|object|null} tokens
+ * @returns {string}
+ */
+EFFECTS.promptSetNoun = function(tokens) {
+  const list = EFFECTS.normalizePromptTokens(tokens);
+  if ( (list.length === 1) && list[0].startsWith(GROUP_PREFIX) ) {
+    return EFFECTS.effectPromptGroups[list[0].slice(GROUP_PREFIX.length)].noun;
+  }
+  const ids = EFFECTS.expandPromptTokens(list);
+  if ( ids.length && ids.every(id => EFFECTS.effectSubjects[id]?.attr) ) return "Attribute";
+  if ( ids.length && ids.every(id => EFFECTS.effectPromptGroups.defenses.subjects.includes(id)) ) return "Defense";
+  return "Subject";
+};
+
+/**
+ * The Active Effect phase a change must apply in, from its subject and modifier:
+ * a flat change to a value recomputed in prepareDerivedData applies "final",
+ * everything else (adv/dis flags, attributes, toggles) "initial".
+ * @param {string} key        Subject id.
+ * @param {boolean} [advdis]  Whether the row is an adv/dis modifier.
+ * @returns {"initial"|"final"}
+ */
+EFFECTS.changePhaseFor = function(key, advdis = false) {
+  const subject = EFFECTS.effectSubjects[key];
+  return (!advdis && subject?.flat && subject.finalPhase) ? "final" : "initial";
+};
+
 /**
  * A human-readable one-line description of a change row, for read-only displays
  * (the actor Conditions tab, the bane/boon item Effects tab). Decodes the
@@ -164,7 +330,13 @@ EFFECTS.toggleSubjectKeys = new Set(
  */
 EFFECTS.describeChange = function(change) {
   const subj = EFFECTS.effectSubjects[change?.key];
-  const subject = subj?.label ?? change?.key ?? "—";
+  let subject = subj?.label ?? change?.key ?? "—";
+  // A subject the user has yet to pick: name what they will pick from.
+  if ( EFFECTS.isPromptKey(change?.key) ) {
+    const tokens = change?.prompt?.tokens
+      ?? ((change.key === EFFECTS.LEGACY_PROMPT_ATTR_KEY) ? ["group:attributes"] : []);
+    subject = `Choice of ${EFFECTS.promptSetLabel(tokens) || "…"}`;
+  }
   // Boolean toggle subjects (a flag, not a number): describe as on/off, not "Bonus N".
   if ( change?.key === "defenseAttrLoss" ) {
     return { subject: "Defenses", detail: "Lose attribute bonuses" };

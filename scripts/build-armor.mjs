@@ -18,6 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { packIds, reportChangedIds } from "./lib/pack-ids.mjs";
 const { ClassicLevel } = await import(process.env.CLASSIC_LEVEL_PATH ?? "classic-level");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -52,6 +53,8 @@ const ARMOR_TABLE = [
 ];
 
 const PACK = "armor";
+/** The ids the entries have now: an entry keeps its id when it is rebuilt. */
+const IDS = packIds(PACK);
 const IMG = "icons/svg/shield.svg";
 
 /**
@@ -88,7 +91,7 @@ function stableId(str) {
 
 /** Build one armor Item document from a name + the row's stats. */
 function makeArmor(name, row) {
-  const _id = stableId(`armor:${name}`);
+  const _id = IDS.get(name) ?? stableId(`armor:${name}`);
   const typeLabel = row.armorType[0].toUpperCase() + row.armorType.slice(1);
   const desc = `<p>${typeLabel} armor. Defense Bonus +${row.defenseBonus}`
     + (row.speedPenalty ? `, Speed Penalty &minus;${row.speedPenalty}` : "")
@@ -151,7 +154,7 @@ async function main() {
   console.log("Add the pack to system.json and restart Foundry to see it.");
 }
 
-main().catch(err => {
+main().then(reportChangedIds).catch(err => {
   console.error("Armor build failed:", err);
   process.exit(1);
 });

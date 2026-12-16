@@ -10,6 +10,7 @@
 {{/if}}
 
 {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/form-tabs.html"}}
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-bar.hbs"}}
 
 <header class="sheet-header">
   <div class="portrait">
@@ -26,7 +27,11 @@
     <div class="name-row">
       <div class="field field-name">
         <label>Name</label>
+        {{#if forms.isAlternate}}
+        <input class="charname ol-form-name" type="text" value="{{forms.shownName}}" data-form-id="{{forms.shownId}}" placeholder="Form Name" title="This form's own name: its tab, and what its token is called. The character's name is set on the Main form."/>
+        {{else}}
         <input class="charname" name="name" type="text" value="{{actor.name}}" placeholder="Character Name"/>
+        {{/if}}
       </div>
       <div class="field field-archetype">
         <label>Archetype</label>
@@ -34,6 +39,9 @@
       </div>
     </div>
 
+    {{!-- Wealth Level, Level, XP and Legend Points are the character's, set on
+          the Main form: an alternate form's sheet leaves the whole row out. --}}
+    {{#unless forms.isAlternate}}
     <div class="identity-fields">
       <div class="field field-wealth">
         <label>Wealth Level</label>
@@ -61,10 +69,8 @@
         <label>Legend Point</label>
         <input type="number" min="0" max="10" step="1" name="system.legendPoint" value="{{system.legendPoint}}" data-dtype="Number"/>
       </div>
-      <div class="field field-miss-options" title="When this character's attack misses, offer the miss choices on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10'. 'Default' follows the system setting; On / Off override it for this character.">
-        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/miss-options.hbs"}}
-      </div>
     </div>
+    {{/unless}}
   </div>
 </header>
 
@@ -89,31 +95,7 @@
         {{#if derived.healthMaxBase}}<span class="sep">/</span><span class="lethal-max">{{derived.healthMaxBase}}</span>{{/if}}
       </div>
     </div>
-    <div class="vital vital-speed" title="Base speed; armor speed penalties and active-effect modifiers are applied to the effective value shown.">
-      <label>Speed <a class="defense-report" data-action="statReport" data-stat="speed" title="How is Speed calculated?"><i class="fas fa-circle-info"></i></a></label>
-      <div class="vital-speed-content">
-        <input type="text" name="system.speed.value" value="{{system.speed.value}}" data-dtype="Number"/>
-        {{#unless (eq derived.speed system.speed.value)}}
-        <span class="sep">&rarr;</span>
-        <span class="derived" title="Effective speed (base with penalties and active effects applied)">{{derived.speed}}</span>
-        {{/unless}}
-      </div>
-      {{#if derived.climbSpeed}}
-      <div class="vital-climb" title="Climb speed (Climbing feat): equal to your speed.">
-        <i class="fas fa-person-hiking"></i> Climb {{derived.climbSpeed}}
-      </div>
-      {{/if}}
-      {{#if derived.flySpeed}}
-      <div class="vital-climb" title="Fly speed (Flying feat): equal to your speed.">
-        <i class="fas fa-feather"></i> Fly {{derived.flySpeed}}
-      </div>
-      {{/if}}
-      {{#if derived.swimSpeed}}
-      <div class="vital-climb" title="Swim speed (Swimming feat): equal to your speed.">
-        <i class="fas fa-swimmer"></i> Swim {{derived.swimSpeed}}
-      </div>
-      {{/if}}
-    </div>
+    {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs" hint="Your speed, with feats, encumbrance, armor speed penalties and active effects applied. The gear shows how it is worked out and sets the base speed."}}
     <div class="vital vital-initiative" title="Roll initiative for combat (1d20 + Agility dice)">
       <label>Initiative <a class="defense-report" data-action="statReport" data-stat="initiative" title="How is Initiative calculated?"><i class="fas fa-circle-info"></i></a></label>
       <a class="initiative-roll" data-action="initiativeRoll" role="button">
@@ -142,73 +124,7 @@
   </div>
 </details>
 
-<details class="vitals actions-section" data-vitals="actions" {{#if vitalsOpen.actions}}open{{/if}}>
-  <summary class="vitals-title">Actions</summary>
-  <div class="vitals-row">
-    {{#if forms.transform}}
-    <div class="vital vital-transform vital-small {{#if forms.preview}}is-preview{{/if}}" title="Active form: {{forms.activeName}}. Click to transform into {{forms.transform.targetName}} — swaps attributes, feats & actions (damage taken carries over) and applies that form's token image to your token.">
-      <label>Transform</label>
-      <a class="form-transform" data-action="formTransform" data-form-id="{{forms.transform.targetId}}" role="button">
-        <i class="fas fa-arrows-spin"></i>
-        <span>{{forms.activeName}}</span>
-      </a>
-    </div>
-    {{/if}}
-    <div class="vital vital-resist vital-small" title="Resist (shake off) your banes — 1d20, 10+ succeeds; a Potent bane rolls 2d20 and takes the lower. Drag to the hotbar for a macro.">
-      <label>Resist</label>
-      <a class="resist-banes" data-action="resistBanes" role="button" draggable="true">
-        <i class="fas fa-hand-fist"></i>
-        <span>Banes</span>
-      </a>
-    </div>
-    <div class="vital vital-rest vital-small" title="Rest to heal lethal damage — 1 HP/day per Fortitude point (min 1), plus a full-time attendant's best Creation, Presence, or Learning score.">
-      <label>Rest</label>
-      <a class="lethal-rest" data-action="lethalRest" role="button">
-        <i class="fas fa-bed"></i>
-        <span>Heal Lethal</span>
-      </a>
-    </div>
-    {{#if derived.hasHospitaler}}
-    <div class="vital vital-hospitaler vital-small" title="Hospitaler: a major action giving each targeted ally an immediate resist roll (free action for them) with advantage 1 — they roll 2d20 and keep the higher. Drag to the hotbar for a macro.">
-      <label>Hospitaler</label>
-      <a class="hospitaler-action" data-action="hospitaler" role="button" draggable="true">
-        <i class="fas fa-hand-holding-medical"></i>
-        <span>Aid Ally</span>
-      </a>
-    </div>
-    {{/if}}
-    {{#if derived.hasBattleTrance}}
-    <div class="vital vital-trance vital-small {{#if derived.battleTranceOn}}is-on{{/if}}" title="Battle Trance: while active, advantage 1 on attacks, +3 Toughness & Resolve, Guard armor bonus floored at 3. Click to {{#if derived.battleTranceOn}}deactivate{{else}}activate{{/if}}. Drag to the hotbar for a toggle macro.">
-      <label>Trance</label>
-      <a class="trance-action feat-toggle {{#if derived.battleTranceOn}}is-on{{/if}}" data-action="battleTranceToggle" role="button" draggable="true">
-        <i class="fas fa-fire-flame-curved"></i>
-        <span>{{#if derived.battleTranceOn}}On{{else}}Off{{/if}}</span>
-      </a>
-    </div>
-    {{/if}}
-    {{#if derived.hasRecklessAttack}}
-    <div class="vital vital-reckless vital-small {{#if derived.recklessReady}}is-on{{/if}}" title="Reckless Attack: while in a Battle Trance, suffer 5 HP of unmitigable self-damage to make an extra attack as a minor action. Click to do it; drag to the hotbar for a macro.">
-      <label>Reckless</label>
-      <a class="reckless-action" data-action="recklessAttack" role="button" draggable="true">
-        <i class="fas fa-burst"></i>
-        <span>Attack</span>
-      </a>
-    </div>
-    {{/if}}
-    {{#if companions.show}}
-    {{#each companions.list as |comp|}}
-    <div class="vital vital-companion vital-small" title="Open {{comp.name}}'s sheet.">
-      <label>Companion</label>
-      <a class="companion-view" data-action="viewCompanion" data-companion-uuid="{{comp.uuid}}" role="button">
-        <i class="fas fa-paw"></i>
-        <span>{{comp.name}}</span>
-      </a>
-    </div>
-    {{/each}}
-    {{/if}}
-  </div>
-</details>
-
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-section.hbs"}}
 {{> "templates/generic/tab-navigation.hbs" tabs=tabs}}
 
 <section class="sheet-body">
@@ -242,6 +158,8 @@
           <span class="attribute-cost attribute-cost-none" title="Granted by Attribute Substitution — no points">&mdash;</span>
           <span class="attribute-value attribute-value-locked" title="Substituted from {{attr.substitutionPrimaryLabel}}"><i class="fas fa-link"></i> {{attr.value}}</span>
         </div>
+        {{else if attr.shapeshifted}}
+        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/attribute-shapeshift.hbs" attr=attr report=true cost=true}}
         {{else}}
         <div class="attribute flexrow{{#if attr.overMax}} attribute-over-max{{/if}}"{{#if attr.overMax}} data-tooltip="{{attr.label}} {{attr.value}} exceeds the maximum attribute score of {{attr.maxScore}} for your level."{{/if}}>
           <a class="attribute-roll" data-action="attributeRoll" data-attribute="{{attr.key}}" draggable="true" title="Roll {{attr.label}} (1d20{{#if attr.dice}} + {{attr.dice}}{{/if}}). Drag to the hotbar for a macro.">
@@ -350,3 +268,5 @@
 
   {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/effects.html"}}
 </section>
+
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-menu.hbs"}}

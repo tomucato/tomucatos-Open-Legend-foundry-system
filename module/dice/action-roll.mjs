@@ -1,8 +1,12 @@
 import { openRollDialog, actorRollModifiers, buildFormula } from "./roll-dialog.mjs";
 import { renderSummonHandles } from "../summons.mjs";
+import { isShapeshiftBoon, isShapeshiftAction, applyShapeshift, isPolymorphBane, preparePolymorph, shapeshiftSettled } from "../shapeshift.mjs";
 import { promptNullifyRemoval, promptRestorationDispel } from "../dialogs/bane-dialogs.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { missOptionsEnabled } from "../miss-options.mjs";
+import { resolveEffectDataPrompts } from "../dialogs/effect-prompts.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
+import { normalizeHidden } from "../helpers/effect-hidden.mjs";
 
 /**
  * The advantage an attack gains from a weapon's Deadly Extraordinary property:
@@ -442,22 +446,24 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
     }
   }
   // Bane Focus (feat): a BANE attack to inflict the feat's chosen bane gains
-  // advantage 2 on the roll.
+  // advantage 2 on the roll — advantage 3 with Superior Bane Focus (GM feat).
   if ( sys.actionCategory === "bane" ) {
     if ( multiBane ) {
-      // Multi-bane attack: Bane Focus applies only if the actor has Bane Focus for
-      // BOTH banes (per the feat's Special). The advantage is the single Bane Focus
-      // bonus (2), not summed — it's one attack roll.
-      const focusNames = cfg.baneFocusNames ? cfg.baneFocusNames(actor) : new Set();
-      const bothFocused = multiBane.banes.every(b => focusNames.has(String(b.name).toLowerCase()));
-      if ( bothFocused ) {
-        sources.push({ label: `Bane Focus — ${multiBane.banes.map(b => b.name).join(" & ")}`, advantage: 2 });
+      // Multi-bane attack: Bane Focus applies only if the actor has a focus feat for
+      // BOTH banes (per the feat's Special). The advantage is a single focus
+      // bonus, not summed — it's one attack roll: 2, or 3 when both banes have
+      // Superior Bane Focus.
+      const focuses = multiBane.banes.map(b => cfg.baneFocus?.(actor, b.name) ?? null);
+      if ( focuses.every(Boolean) ) {
+        const superior = focuses.every(f => f.superior);
+        sources.push({
+          label: `${superior ? "Superior Bane Focus" : "Bane Focus"} — ${multiBane.banes.map(b => b.name).join(" & ")}`,
+          advantage: Math.min(...focuses.map(f => f.advantage))
+        });
       }
     } else {
-      const baneFocusAdv = cfg.baneFocusAdvantage ? cfg.baneFocusAdvantage(actor, sys.baneName) : 0;
-      if ( baneFocusAdv > 0 ) {
-        sources.push({ label: `Bane Focus — ${sys.baneName}`, advantage: baneFocusAdv });
-      }
+      const focus = cfg.baneFocus?.(actor, sys.baneName) ?? null;
+      if ( focus ) sources.push({ label: `${focus.label} — ${sys.baneName}`, advantage: focus.advantage });
     }
   }
   // Battle Trance (feat, toggled on): advantage 1 on all attacks (damaging + bane).
@@ -1073,6 +1079,8 @@ function targetSnapshot(sys) {
     // Summon Creature: the creature count and the minions assigned to its slots,
     // so the card's summon chips survive re-targeting.
     summonCount: Number(sys.summonCount ?? 1), summonActors: [...(sys.summonActors ?? [])],
+    // Shapeshift: the form assigned to the action, offered first when the boon is granted.
+    shapeshiftActor: sys.shapeshiftActor ?? "",
     // Aura radiated bane/boon — carried so the Grant button can flag the granted
     // Aura effect for the live-aura engine (and survive re-targeting).
     auraRadiateKind: sys.auraRadiateKind ?? "", auraRadiateUuid: sys.auraRadiateUuid ?? "",
@@ -1153,18 +1161,25 @@ async function buildActionTargetSection({ snapshot, action = null }) {
     ? invocationRollFor(invokedDoc, (sys.actionCategory === "boon") ? boonAchievedPl : sys.invokePowerLevel)
     : null;
 
-  // Bane Focus lowers the margin-rider threshold from 10 to 5 (for the focused
-  // bane only — the picker enforces which banes qualify at 5–9). Resolve the
-  // attacker from the snapshot's actorUuid to check it.
+  // Bane Focus lowers the margin-rider threshold from 10 to 5, and Superior Bane
+  // Focus (GM feat) to any damage dealt — for the feat's own bane only: the picker
+  // enforces which banes qualify below 10. Resolve the attacker from the
+  // snapshot's actorUuid to check it.
   const rollerActor = actorUuid ? await fromUuid(actorUuid) : null;
-  const hasBaneFocus = !!(cfg.baneFocusNames && cfg.baneFocusNames(rollerActor).size);
-  const minBaneMargin = hasBaneFocus ? 5 : 10;
+  const minBaneMargin = cfg.minBaneRiderMargin ? cfg.minBaneRiderMargin(rollerActor) : 10;
+
+  // Superior Bane Focus (GM feat): the banes this attacker inflicts automatically
+  // on every target a damaging attack deals damage to — each gets its own Apply
+  // button on the target's row (see resolveTargets / renderResultsBlock).
+  const superiorBanes = (sys.actionCategory === "damaging")
+    ? await superiorBaneRiders(rollerActor?.actor ?? rollerActor, attrScore)
+    : [];
 
   // resolveTargets reads only `action.system`, so a snapshot stand-in suffices.
   const results = resolveTargets({
     action: { system: sys }, total, attrScore,
     suppressGrant: instantaneous && !!invokeRoll,
-    minBaneMargin, autoSuccess, actorUuid, boonLevels
+    minBaneMargin, autoSuccess, actorUuid, boonLevels, superiorBanes
   });
 
   let html = "";
@@ -1232,7 +1247,7 @@ async function buildActionTargetSection({ snapshot, action = null }) {
     const extraordinary = !!sys.extraordinaryHealing
       && /heal/i.test(String(sys.boonName ?? ""))
       && (cfg.hasExtraordinaryHealing?.(rollerActor) ?? false);
-    html += renderBoonHandle(sys, attrScore, total, { invokeRoll, instantaneous, healTargets, autoSuccess, extraordinary, achievedPl: boonAchievedPl });
+    html += renderBoonHandle(sys, attrScore, total, { invokeRoll, instantaneous, healTargets, autoSuccess, extraordinary, achievedPl: boonAchievedPl, actorUuid });
     // Summon Creature: the creatures assigned to the action's slots, to drag onto
     // the scene — shown on a failed invocation too (see module/summons.mjs).
     html += renderSummonHandles(sys);
@@ -1716,7 +1731,7 @@ function renderBaneHandle(sys, invokeRoll = null, damageTargets = []) {
  *                                           auto-success passes the score's maximum).
  * @returns {string} HTML, or "" if the action has no chosen boon / the roll failed.
  */
-function renderBoonHandle(sys, attrScore, total, { invokeRoll = null, instantaneous = false, healTargets = [], autoSuccess = false, extraordinary = false, achievedPl = 0 } = {}) {
+function renderBoonHandle(sys, attrScore, total, { invokeRoll = null, instantaneous = false, healTargets = [], autoSuccess = false, extraordinary = false, achievedPl = 0, actorUuid = "" } = {}) {
   if ( !sys.boonUuid ) return "";
   const escape = foundry.utils.escapeHTML ?? (s => s);
   // The level the invocation landed at (computed by the caller from the roll
@@ -1737,8 +1752,13 @@ function renderBoonHandle(sys, attrScore, total, { invokeRoll = null, instantane
   }
 
   const plText = chosenPl ? ` (PL ${chosenPl})` : "";
+  // Shapeshift: the invoking (Alteration) score and the form assigned to the
+  // action ride along, so dropping the chip on a token does not ask for them.
+  const shapeshift = isShapeshiftAction(sys)
+    ? { alteration: Number.isFinite(Number(attrScore)) ? Number(attrScore) : null, formUuid: sys.shapeshiftActor ?? "", invokerUuid: actorUuid ?? "" }
+    : undefined;
   const payload = escape(JSON.stringify({
-    type: "openlegend.boon", boonUuid: sys.boonUuid, powerLevel: chosenPl
+    type: "openlegend.boon", boonUuid: sys.boonUuid, powerLevel: chosenPl, shapeshift
   }));
   // Compact chip: the boon name + PL, both as the label and the tooltip.
   const label = `${escape(sys.boonName)}${plText}`;
@@ -1881,7 +1901,12 @@ function baneDefenseKey(bane) {
  * the FOCUSED bane(s). Lists every bane the actor can invoke whose power level ≤
  * `attrScore`; an option is selectable only when (a) the attack `total` meets the
  * target's defense for that bane, AND (b) the margin qualifies: ≥10 for any bane,
- * or ≥5 for a Bane Focus bane. On pick, posts a bane card (draggable chip +
+ * or ≥5 for a Bane Focus bane. A Superior Bane Focus bane (GM feat) needs
+ * neither: it is selectable whenever the attack dealt damage, and it is listed
+ * even when its power level is above `attrScore` (its cap is the creature's best
+ * score that can invoke it — see FEATS.superiorBaneCap). The target's Bane
+ * Resistance (GM feat) raises the defense in (a) by 5, or, at Tier 2, makes the
+ * bane unselectable. On pick, posts a bane card (draggable chip +
  * Apply-to-target button + target/selection aim buttons) at the highest power
  * level ≤ attrScore the bane defines.
  * @param {object} args
@@ -2023,6 +2048,51 @@ export async function postBoonCard({ boon, cap, tokenUuid = "", targetName = "th
   });
 }
 
+/**
+ * The power levels a bane can be invoked at: its power-effect breakpoints
+ * (ascending), else its base power level alone.
+ * @param {Item} bane
+ * @returns {{all: number[], minPl: number}}  `minPl` is 0 for a bane with no level.
+ */
+function banePowerLevels(bane) {
+  const base = Math.max(0, Math.floor(Number(bane?.system?.powerLevel) || 0));
+  const levels = [...new Set((bane?.system?.powerEffects ?? [])
+    .map(pe => Math.floor(Number(pe.powerLevel))).filter(n => Number.isFinite(n) && (n > 0)))].sort((a, b) => a - b);
+  const all = levels.length ? levels : (base > 0 ? [base] : []);
+  return { all, minPl: all.length ? all[0] : base };
+}
+
+/**
+ * The banes an attacker's Superior Bane Focus (GM feat) inflicts automatically
+ * when a damaging attack deals damage — one entry per chosen bane, at the power
+ * level the creature reaches (see FEATS.superiorBaneCap: not held to the attack
+ * attribute's score). The attack card shows each as its own Apply button on every
+ * damaged target, so the feat's bane is visible without opening the bane picker.
+ * @param {Actor|null} actor    The attacker.
+ * @param {number} attrScore    The attack attribute's (or invoking item's) score.
+ * @returns {Promise<Array<{uuid: string, name: string, powerLevel: number, potent: boolean}>>}
+ */
+export async function superiorBaneRiders(actor, attrScore) {
+  const cfg = CONFIG.OPENLEGEND ?? {};
+  const names = (actor && cfg.superiorBaneFocusNames) ? cfg.superiorBaneFocusNames(actor) : new Set();
+  if ( !names.size ) return [];
+  const score = Math.max(0, Math.floor(Number(attrScore) || 0));
+  const out = [];
+  for ( const doc of await selectableDocuments("bane", "tomucatos-open-legend-rpg-system.banes") ) {
+    if ( !names.has(String(doc.name).trim().toLowerCase()) ) continue;
+    const { all, minPl } = banePowerLevels(doc);
+    if ( minPl <= 0 ) continue;
+    const cap = cfg.superiorBaneCap ? cfg.superiorBaneCap(actor, doc, score, minPl) : Math.max(score, minPl);
+    const reachable = all.filter(l => l <= cap);
+    out.push({
+      uuid: doc.uuid, name: doc.name,
+      powerLevel: reachable.length ? reachable[reachable.length - 1] : minPl,
+      potent: !!(cfg.isPotentBane?.(actor, doc.name))
+    });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function attackBaneDialog({ actorUuid, tokenUuid, attrScore, total, margin = 10, baneful = "" }) {
   const cfg = CONFIG.OPENLEGEND ?? {};
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
@@ -2036,6 +2106,9 @@ export async function attackBaneDialog({ actorUuid, tokenUuid, attrScore, total,
 
   const actor = actorUuid ? await fromUuid(actorUuid) : null;
   const focused = cfg.baneFocusNames ? cfg.baneFocusNames(actor) : new Set();
+  // Superior Bane Focus (GM feat): its bane is inflicted automatically whenever
+  // the attack dealt damage — no margin, and no check against the bane's defense.
+  const superior = cfg.superiorBaneFocusNames ? cfg.superiorBaneFocusNames(actor) : new Set();
 
   const tokenDoc = await fromUuid(tokenUuid);
   const tActor = tokenDoc?.actor ?? tokenDoc;
@@ -2049,57 +2122,79 @@ export async function attackBaneDialog({ actorUuid, tokenUuid, attrScore, total,
   // whether the bane is invocable at all (a bane whose cheapest level exceeds the
   // cap can't be applied). Falls back to the base powerLevel when a bane has no
   // powerEffects breakpoints.
+  // A Superior Bane Focus bane is the exception: it is not held to the attack
+  // attribute's score. Its own cap (`b.cap`) is the creature's best score that
+  // can invoke it, and never below its lowest level — so it is always listed.
   const docs = await selectableDocuments("bane", "tomucatos-open-legend-rpg-system.banes");
   const banes = docs
     .map(e => {
-      const base = Math.max(0, Math.floor(Number(e.system?.powerLevel) || 0));
-      const levels = [...new Set((e.system?.powerEffects ?? [])
-        .map(pe => Math.floor(Number(pe.powerLevel))).filter(n => Number.isFinite(n) && (n > 0)))].sort((a, b) => a - b);
-      const all = levels.length ? levels : (base > 0 ? [base] : []);
-      const minPl = all.length ? all[0] : base;
-      const reachable = all.filter(l => l <= cap);
+      const nameKey = String(e.name).trim().toLowerCase();
+      const isSuperior = superior.has(nameKey);
+      const { all, minPl } = banePowerLevels(e);
+      const baneCap = (isSuperior && cfg.superiorBaneCap) ? cfg.superiorBaneCap(actor, e, cap, minPl) : cap;
+      const reachable = all.filter(l => l <= baneCap);
       const pl = reachable.length ? reachable[reachable.length - 1] : minPl;   // highest ≤ cap
-      return { id: e.uuid, name: e.name, pl, minPl,
+      return { id: e.uuid, name: e.name, pl, minPl, cap: baneCap,
                defenseKey: String((e.system?.attacks ?? [])[0]?.defense || "guard").trim().toLowerCase(),
-               focus: focused.has(String(e.name).trim().toLowerCase()),
-               baneful: !!banefulName && (String(e.name).trim().toLowerCase() === banefulName) };
+               focus: focused.has(nameKey),
+               superior: isSuperior,
+               baneful: !!banefulName && (nameKey === banefulName) };
     })
-    .filter(b => b.minPl > 0 && b.minPl <= cap)
+    .filter(b => b.minPl > 0 && b.minPl <= b.cap)
     .sort((a, b) => (a.pl - b.pl) || a.name.localeCompare(b.name));
   if ( !banes.length ) { ui.notifications?.warn(`No invocable banes at power level ≤ ${cap}.`); return; }
 
   // Each option is selectable only when the roll meets the bane's defense AND the
   // margin qualifies: ≥10 for any bane, or ≥5 for a Bane Focus OR the weapon's
-  // Baneful bane.
-  const opts = banes.map(b => {
-    const defVal = Number(tActor?.system?.defenses?.[b.defenseKey]?.value);
-    const meetsDef = !Number.isFinite(defVal) || (rollTotal >= defVal);
-    const meetsMargin = (mgn >= 10) || ((b.focus || b.baneful) && (mgn >= 5));
-    const ok = meetsDef && meetsMargin;
+  // Baneful bane. A Superior Bane Focus bane needs neither. The target's Bane
+  // Resistance (GM feat) counts against all of them: +5 to the bane's defense at
+  // Tier 1, and a bane it is immune to cannot be picked.
+  const entries = banes.map(b => {
+    const resist = cfg.baneResistance ? cfg.baneResistance(tActor, b.name) : null;
+    const baseDef = Number(tActor?.system?.defenses?.[b.defenseKey]?.value);
+    const defVal = baseDef + (resist?.defenseBonus ?? 0);
+    const immune = !!resist?.immune;
+    const meetsDef = b.superior || !Number.isFinite(defVal) || (rollTotal >= defVal);
+    const meetsMargin = b.superior || (mgn >= 10) || ((b.focus || b.baneful) && (mgn >= 5));
+    const ok = !immune && meetsDef && meetsMargin;
     const defLabel = cfg.targetDefenses?.[b.defenseKey] ?? b.defenseKey;
     let note = Number.isFinite(defVal) ? `${defLabel} ${defVal}` : defLabel;
-    if ( !meetsDef ) note += " — roll misses";
+    if ( resist?.defenseBonus ) note += ` with +${resist.defenseBonus} Bane Resistance`;
+    if ( immune ) note += " — immune (Bane Resistance)";
+    else if ( b.superior ) note += " — automatic";
+    else if ( !meetsDef ) note += " — roll misses";
     else if ( !meetsMargin ) note += " — needs margin 10";
-    const tag = b.baneful ? " ★Baneful" : (b.focus ? " ★Focus" : "");
-    return `<option value="${esc(b.id)}" data-pl="${b.pl}" ${ok ? "" : "disabled"}>${esc(b.name)}${tag} (PL ${b.pl}, vs ${esc(note)})</option>`;
-  }).join("");
+    const tag = b.superior ? " ★Superior" : (b.baneful ? " ★Baneful" : (b.focus ? " ★Focus" : ""));
+    return { b, ok, label: `${b.name}${tag} (PL ${b.pl}, vs ${note})` };
+  });
+  // The banes that can be picked come first — a Superior Bane Focus bane at the
+  // very top — so a usable bane is never hidden below a long run of greyed-out
+  // ones (the list is sorted by power level within each group). The first usable
+  // Superior bane is preselected: it is the one the feat inflicts automatically.
+  entries.sort((x, y) => (Number(y.ok) - Number(x.ok)) || (Number(y.b.superior) - Number(x.b.superior)));
+  const preselect = entries.find(e => e.ok && e.b.superior)?.b.id ?? "";
+  const opts = entries.map(e =>
+    `<option value="${esc(e.b.id)}" data-pl="${e.b.pl}"${e.ok ? "" : " disabled"}${(e.b.id === preselect) ? " selected" : ""}>${esc(e.label)}</option>`
+  ).join("");
 
   // A Baneful weapon (or Bane Focus) surfaces the 5+ path in the header.
   const banefulHint = banefulName
     ? ` A ★Baneful bane (from your weapon) qualifies at margin 5.`
     : "";
+  const superiorHint = banes.some(b => b.superior)
+    ? ` A ★Superior bane (Superior Bane Focus) is inflicted automatically: the attack dealt damage, so it needs no margin and no roll against its defense, and its power level is not limited by the attribute used for the attack.`
+    : "";
   const content = `
     <div class="ol-attack-bane ol-feat-choice">
-      <p>Apply one bane to <strong>${esc(tName)}</strong> at margin ≥ 10 (or ≥ 5 for a ★Focus/★Baneful bane) — power level ≤ ${cap}; the attack roll <strong>${rollTotal}</strong> must meet the bane's defense.${banefulHint}</p>
+      <p>Apply one bane to <strong>${esc(tName)}</strong> at margin ≥ 10 (or ≥ 5 for a ★Focus/★Baneful bane) — power level ≤ ${cap}; the attack roll <strong>${rollTotal}</strong> must meet the bane's defense.${banefulHint}${superiorHint}</p>
       <div class="form-group">
         <label>Bane</label>
         <select name="bane"><option value="">—</option>${opts}</select>
       </div>
     </div>`;
 
-  const { DialogV2 } = foundry.applications.api;
-  const baneId = await DialogV2.wait({
-    window: { title: "Apply a Bane (margin 10)" },
+  const baneId = await OpenLegendDialog.wait({
+    window: { title: `Apply a Bane (margin ${(mgn >= 10) ? 10 : mgn})` },
     classes: ["openlegend"],
     content,
     rejectClose: false,
@@ -2116,9 +2211,13 @@ export async function attackBaneDialog({ actorUuid, tokenUuid, attrScore, total,
   // Potent Bane (feat): if the attacker has it for this bane, the bane is Potent.
   const potent = cfg.isPotentBane?.(actor, bane.name) ?? false;
   const isBaneful = !!banefulName && (String(bane.name).trim().toLowerCase() === banefulName);
-  const source = isBaneful ? "Baneful weapon" : "margin attack";
+  const isSuperior = superior.has(String(bane.name).trim().toLowerCase());
+  const source = isSuperior ? "damaging attack (Superior Bane Focus)" : (isBaneful ? "Baneful weapon" : "margin attack");
+  // The card applies the bane at the level the picker showed: a Superior Bane
+  // Focus bane carries its own, higher cap (see `b.cap` above).
+  const pickedCap = banes.find(b => b.id === baneId)?.cap ?? cap;
   return postBaneCard({
-    bane, cap, tokenUuid, targetName: tName, actor, potent,
+    bane, cap: pickedCap, tokenUuid, targetName: tName, actor, potent,
     intro: `<strong>${esc(bane.name)}</strong> — bane from a ${source} on <strong>${esc(tName)}</strong>.${potent ? " <em>Potent</em> (Potent Bane)." : ""}`
   });
 }
@@ -2297,8 +2396,7 @@ export async function missEffectBaneDialog({ tokenUuid, name = "the target", act
       </div>
     </div>`;
 
-  const { DialogV2 } = foundry.applications.api;
-  const baneId = await DialogV2.wait({
+  const baneId = await OpenLegendDialog.wait({
     window: { title: "Inflict a Bane (miss)" },
     classes: ["openlegend"],
     content,
@@ -2367,7 +2465,7 @@ function actionTargetTokens() {
   return [...(canvas?.tokens?.controlled ?? [])];
 }
 
-function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = false, minBaneMargin = 10, autoSuccess = false, actorUuid = "", boonLevels = [] }) {
+function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = false, minBaneMargin = 10, autoSuccess = false, actorUuid = "", boonLevels = [], superiorBanes = [] }) {
   const cfg = CONFIG.OPENLEGEND ?? {};
   const sys = action.system;
   const isDamaging = (sys.actionCategory === "damaging");
@@ -2400,12 +2498,19 @@ function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = f
     : [];
 
   // Damage resistance (target): a damaging attack with a given damage type may be
-  // resisted by the target — via the Energy Resistance feat (non-physical only) OR
-  // the Resistance boon (any type, incl. precise/forceful). Both raise that target's
-  // defense vs the attack by +3/+6/+9 (and grant immunity at the top tier/PL); the
-  // STRONGER of the two applies. Resolved per-target below. Only damaging attacks
-  // carry a type.
+  // resisted by the target — via the Energy Resistance feat (non-physical only), the
+  // Damage Resistance GM feat (precise/forceful only) OR the Resistance boon (any
+  // type). Each raises that target's defense vs the attack by +3/+6/+9 (and grants
+  // immunity at the top tier/PL); the STRONGEST applies. Resolved per-target below.
+  // Only damaging attacks carry a type.
   const energyKey = isDamaging ? String(sys.damageType ?? "") : "";
+  // The banes a bane attack inflicts with this one roll: its own, then any a
+  // Multi-Bane Specialist adds. A target's Bane Resistance (GM feat) is checked
+  // for each of them, per-target below.
+  const attackBanes = isBane
+    ? [{ uuid: baneUuid, name: baneName, powerLevel: banePowerLevel, potent: banePotent },
+       ...extraBanes.map(b => ({ ...b, potent: false }))]
+    : [];
 
   // Lethal Strike: when the toggle was on, up to `lethalStrikeCap` of each target's
   // dealt damage becomes lethal (the rest is normal HP damage). Capped at the cap
@@ -2434,12 +2539,29 @@ function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = f
     const baseDefenseValue = Number(tActor?.system?.defenses?.[defKey]?.value);
     if ( !tActor || !Number.isFinite(baseDefenseValue) ) continue;
 
-    // Best resistance for THIS target against the attack's damage type (feat or boon).
-    const resist = (energyKey && cfg.damageResistance) ? cfg.damageResistance(tActor, energyKey) : null;
-    const defenseValue = baseDefenseValue + (resist?.defenseBonus ?? 0);
     // Mount/vehicle defense immunity (SRD: "Immune" listed for a defense means
     // attacks targeting that defense have no effect).
     const vehicleImmune = !!tActor?.system?.defenseImmune?.[defKey];
+
+    // Bane Resistance (target's GM feat): +5 to the defense against the chosen bane
+    // at Tier 1, immunity at Tier 2. Each bane of the attack is checked on its own
+    // against THIS target, so one bane of a Multi-Bane pair can land while the
+    // other is shrugged off. The row is then written for the first bane that
+    // lands (the attack's own bane when none does); the others that land ride
+    // along as its extra banes.
+    const baneChecks = attackBanes.map(b => {
+      const res = (b.name && cfg.baneResistance) ? cfg.baneResistance(tActor, b.name) : null;
+      const lands = !vehicleImmune && !res?.immune && (total >= (baseDefenseValue + (res?.defenseBonus ?? 0)));
+      return { ...b, res, lands };
+    });
+    const rowBane = baneChecks.find(b => b.lands) ?? baneChecks[0] ?? null;
+
+    // Best resistance for THIS target against the attack: its damage type (a feat
+    // or the boon) on a damaging attack, the row's bane on a bane attack.
+    const resist = (energyKey && cfg.damageResistance)
+      ? cfg.damageResistance(tActor, energyKey)
+      : (rowBane?.res ? { ...rowBane.res, source: "bane-feat" } : null);
+    const defenseValue = baseDefenseValue + (resist?.defenseBonus ?? 0);
     const immune = !!resist?.immune || vehicleImmune;
 
     const hit = !immune && (total >= defenseValue);
@@ -2448,12 +2570,20 @@ function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = f
     // immune target takes none.
     const damage = (isDamaging && hit) ? Math.max(3, total - defenseValue) : 0;
     // Margin rider: a damaging attack normally needs a margin of 10+ over the
-    // defense to also apply a bane; Bane Focus lowers that to 5 (for the FOCUSED
-    // bane only — enforced in the picker). `minBaneMargin` is 5 when the attacker
-    // owns any Bane Focus, else 10. The actual margin rides along so the picker
-    // can gate per-bane (focused → 5, others → 10).
+    // defense to also apply a bane; Bane Focus lowers that to 5 and Superior Bane
+    // Focus to any damage dealt (for the feat's OWN bane only — enforced in the
+    // picker). `minBaneMargin` is 0 when the attacker owns a Superior Bane Focus,
+    // 5 with a Bane Focus, else 10. The actual margin rides along so the picker
+    // can gate per-bane (superior → any, focused → 5, others → 10).
     const baneMargin = total - defenseValue;
     const canApplyBane = isDamaging && hit && (baneMargin >= effMinBaneMargin);
+    // Superior Bane Focus (attacker's GM feat): each of its banes is inflicted
+    // automatically on a target the attack dealt damage to — no margin, no roll
+    // against the bane's defense. Only the target's Bane Resistance immunity
+    // (Tier 2) keeps one out.
+    const superiorChecks = (isDamaging && hit && (damage > 0))
+      ? superiorBanes.map(b => ({ ...b, immune: !!(cfg.baneResistance?.(tActor, b.name)?.immune) }))
+      : [];
     // Lethal Strike split: the lethal portion of this target's damage (≤ cap, ≤ damage).
     const lethalPortion = (lethalCap > 0 && damage > 0) ? Math.min(lethalCap, damage) : 0;
     out.push({
@@ -2468,13 +2598,30 @@ function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = f
       lethalPortion,
       damageType,
       isBane,
-      baneUuid,
-      baneName,
-      banePowerLevel,
-      banePotent,
-      extraBanes,
+      // The bane this row applies, and the others of the same roll that also land
+      // on THIS target (see baneChecks above).
+      baneUuid: rowBane?.uuid ?? baneUuid,
+      baneName: rowBane?.name ?? baneName,
+      banePowerLevel: rowBane?.powerLevel ?? banePowerLevel,
+      banePotent: rowBane?.potent ?? banePotent,
+      extraBanes: baneChecks.filter(b => (b !== rowBane) && b.lands)
+        .map(b => ({ uuid: b.uuid, name: b.name, powerLevel: b.powerLevel })),
+      // Banes of the same roll this target's Bane Resistance kept out (the row's
+      // own bane is reported through the resist* fields below).
+      banesResisted: [
+        ...baneChecks.filter(b => (b !== rowBane) && !b.lands && b.res)
+          .map(b => ({ name: b.name, immune: !!b.res.immune, bonus: b.res.defenseBonus })),
+        ...superiorChecks.filter(b => b.immune).map(b => ({ name: b.name, immune: true, bonus: 0 }))
+      ],
+      // Superior Bane Focus: the attacker's banes this target takes automatically
+      // because the attack dealt it damage (none it is immune to).
+      superiorBanes: superiorChecks.filter(b => !b.immune)
+        .map(b => ({ uuid: b.uuid, name: b.name, powerLevel: b.powerLevel, potent: b.potent })),
       canApplyBane,
       baneMargin,
+      // The lowest margin at which THIS attacker may add a bane to a damaging hit
+      // (0 with a Superior Bane Focus) — for the "+ Bane" button's tooltip.
+      baneRiderMin: effMinBaneMargin,
       // Baneful weapon: the chosen bane the margin-5 rider offers (empty otherwise).
       banefulBaneName,
       // Slaying weapon: the creature type this margin-5+ hit would slay ("" when
@@ -2483,8 +2630,9 @@ function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = f
       // Augmenting item's bane: delivered on THIS hit at the item's listed PL.
       augmentBane,
       // Resistance applied to this target (for the result-row note): the raised
-      // defense (+N) or immunity to the attack's damage type, and which source
-      // granted it (Energy Resistance feat vs Resistance boon) — or a mount/
+      // defense (+N) or immunity to the attack's damage type or bane, and which
+      // source granted it ("feat" Energy Resistance, "damage-feat" Damage
+      // Resistance, "bane-feat" Bane Resistance, "boon" Resistance) — or a mount/
       // vehicle's listed defense immunity ("vehicle" source, labeled by defense).
       resistTier: resist?.tier ?? 0,
       resistBonus: resist?.defenseBonus ?? 0,
@@ -2493,7 +2641,7 @@ function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = f
       resistSource: (vehicleImmune && !resist?.immune) ? "vehicle" : (resist?.source ?? ""),
       // Apply button shows for a damaging hit dealing > 0, or a bane hit with a
       // chosen bane to apply.
-      applicable: isDamaging ? (hit && (damage > 0)) : (isBane && hit && !!baneUuid)
+      applicable: isDamaging ? (hit && (damage > 0)) : (isBane && hit && !!(rowBane?.uuid))
     });
   }
   return out;
@@ -2580,6 +2728,13 @@ function resolveBoonTargets({ sys, total, attrScore = Infinity, suppressGrant = 
     powerLevel: appliedPl
   } : null;
 
+  // Shapeshift: the invoking (Alteration) score and the form assigned to the action,
+  // carried to the Grant button so the grant does not ask for them again.
+  const shapeshift = isShapeshiftBoon(boonName) ? {
+    alteration: Number.isFinite(cap) ? cap : null,
+    formUuid: sys.shapeshiftActor ?? ""
+  } : null;
+
   // Restoration: at ROLL TIME, surface on the card which of THIS target's banes
   // ABOVE the score's reachable ceiling the roll already reached — a bane at PL P
   // is dispellable when the roll met CR 20 + 2·P. Shown as a note on each
@@ -2635,6 +2790,8 @@ function resolveBoonTargets({ sys, total, attrScore = Infinity, suppressGrant = 
       aura,
       // Barrier metadata for the Grant button (null for non-barrier boons).
       barrier,
+      // Shapeshift metadata for the Grant button (null for other boons).
+      shapeshift,
       // Apply (grant the boon) only when the invocation succeeded and a boon is
       // set — and it is something to APPLY: an instantaneous dice boon (Heal) is
       // rolled from the card instead.
@@ -2732,6 +2889,12 @@ function renderResultsBlock({ rollerName, attrLabel, attrScore, results, retarge
       // roll — or, on a Boon Focus auto-success (empty total), re-roll with the
       // invoker's dice.
       const rollCtxAttrs = ` data-roll-total="${Number.isFinite(Number(r.total)) && (r.total !== null) ? r.total : ""}" data-invoker-uuid="${esc(actorUuid)}" data-attr-key="${esc(attrKey)}"`;
+      // Shapeshift: the Grant button carries the invoking (Alteration) score and
+      // the form assigned to the action (data-shapeshift-form is present, possibly
+      // empty, only on a Shapeshift grant button).
+      const shapeshiftAttrs = r.shapeshift
+        ? ` data-shapeshift-form="${esc(r.shapeshift.formUuid ?? "")}" data-shapeshift-score="${(r.shapeshift.alteration === null) ? "" : r.shapeshift.alteration}"`
+        : "";
       // Power-level picker: when the roll reached more than one discrete level, the
       // player may take the boon at any of them (the default = highest reached).
       // The Grant button reads this select's value at apply time (see the chat
@@ -2744,7 +2907,7 @@ function renderResultsBlock({ rollerName, attrLabel, attrScore, results, retarge
             reach.map(l => `<option value="${l}"${l === r.boonPowerLevel ? " selected" : ""}>PL ${l}</option>`).join("")
           }</select>`
         : "";
-      apply = plSelect + `<button type="button" class="ol-apply-boon ol-apply-mini" data-token-uuid="${r.tokenUuid}" data-boon-uuid="${esc(r.boonUuid)}" data-power-level="${r.boonPowerLevel}"${auraAttrs}${barrierAttrs}${rollCtxAttrs} data-tooltip="Grant ${esc(r.boonName)}${r.boonPowerLevel ? ` PL ${r.boonPowerLevel}` : ""}">
+      apply = plSelect + `<button type="button" class="ol-apply-boon ol-apply-mini" data-token-uuid="${r.tokenUuid}" data-boon-uuid="${esc(r.boonUuid)}" data-power-level="${r.boonPowerLevel}"${auraAttrs}${barrierAttrs}${rollCtxAttrs}${shapeshiftAttrs} data-tooltip="Grant ${esc(r.boonName)}${r.boonPowerLevel ? ` PL ${r.boonPowerLevel}` : ""}">
            <i class="fas fa-hands-holding"></i> Grant ${esc(r.boonName)}${r.boonPowerLevel && !showPlPicker ? ` (PL ${r.boonPowerLevel})` : ""}
          </button>`;
     } else if ( r.applicable && r.isBane ) {
@@ -2780,6 +2943,18 @@ function renderResultsBlock({ rollerName, attrLabel, attrScore, results, retarge
            <i class="fas fa-vial"></i> Augment: ${esc(ab.name)}${ab.powerLevel ? ` (PL ${ab.powerLevel})` : ""}
          </button>`;
     }
+    // Superior Bane Focus (attacker's GM feat): the attack dealt damage, so each
+    // of the feat's banes can be inflicted automatically — its own named Apply
+    // button, so the bane is on the card without opening the "+ Bane" picker
+    // (same wiring as the augment / multi-bane apply → applyBaneByTokenUuid).
+    if ( r.hit && !r.isBoon && !r.isBane && r.tokenUuid ) {
+      for ( const sb of (r.superiorBanes ?? []) ) {
+        const pl = sb.powerLevel ? ` (PL ${sb.powerLevel})` : "";
+        apply += `<button type="button" class="ol-apply-bane ol-apply-mini ol-superior-bane" data-token-uuid="${r.tokenUuid}" data-bane-uuid="${esc(sb.uuid)}" data-power-level="${sb.powerLevel}" data-potent="${sb.potent ? 1 : 0}" data-tooltip="Superior Bane Focus: the attack dealt damage — inflict ${esc(sb.name)}${pl}${sb.potent ? ", Potent," : ""} on ${esc(r.name)} automatically (no margin, no roll against its defense)">
+           <i class="fas fa-skull"></i> ${esc(sb.name)}${pl}
+         </button>`;
+      }
+    }
     // Slaying (legendary weapon): the hit beat the defense by 5+ — if the target
     // is of the listed creature type, it dies immediately. The GM confirms the
     // type via the Slay button (reduces to 0 HP, with undo). GM-only.
@@ -2794,7 +2969,7 @@ function renderResultsBlock({ rollerName, attrLabel, attrScore, results, retarge
     // hidden in the chat hook). data-margin lets the picker gate per-bane.
     if ( r.canApplyBane && actorUuid ) {
       const bnf = r.banefulBaneName ? ` or Baneful (${esc(r.banefulBaneName)})` : "";
-      apply += `<button type="button" class="ol-attack-bane ol-apply-mini" data-actor-uuid="${esc(actorUuid)}" data-token-uuid="${r.tokenUuid}" data-attr-score="${attrScore}" data-attr-key="${esc(attrKey)}" data-total="${r.total}" data-margin="${r.baneMargin}" data-baneful="${esc(r.banefulBaneName ?? "")}" data-tooltip="Margin ${r.baneMargin}: apply a bane (PL ≤ ${attrScore}; margin 10+, or 5+ for a Bane Focus${bnf} bane)">
+      apply += `<button type="button" class="ol-attack-bane ol-apply-mini" data-actor-uuid="${esc(actorUuid)}" data-token-uuid="${r.tokenUuid}" data-attr-score="${attrScore}" data-attr-key="${esc(attrKey)}" data-total="${r.total}" data-margin="${r.baneMargin}" data-baneful="${esc(r.banefulBaneName ?? "")}" data-tooltip="Margin ${r.baneMargin}: apply a bane (PL ≤ ${attrScore}; margin 10+, or 5+ for a Bane Focus${bnf} bane${r.baneRiderMin <= 0 ? ", or any damage for a Superior Bane Focus bane, which this PL limit does not apply to" : ""})">
            <i class="fas fa-skull-crossbones"></i> + Bane
          </button>`;
     }
@@ -2821,11 +2996,18 @@ function renderResultsBlock({ rollerName, attrLabel, attrScore, results, retarge
     let restorationLine = "";   // full-width Restoration higher-bane line (set below)
     // Resistance note (target feat or boon): immunity, or the +N defense it added.
     if ( r.resistImmune || r.resistBonus > 0 ) {
-      const resistName = r.resistSource === "boon" ? "Resistance"
-        : (r.resistSource === "vehicle" ? "Vehicle/Mount" : "Energy Resistance");
+      const resistName = { boon: "Resistance", vehicle: "Vehicle/Mount", "damage-feat": "Damage Resistance",
+        "bane-feat": "Bane Resistance" }[r.resistSource] ?? "Energy Resistance";
       notes.push(r.resistImmune
         ? `<span class="ol-chip ol-tr-resist"><i class="fas fa-shield-halved"></i> Immune (${resistName}${r.resistLabel ? `: ${esc(r.resistLabel)}` : ""})</span>`
         : `<span class="ol-chip ol-tr-resist"><i class="fas fa-shield-halved"></i> +${r.resistBonus} ${resistName}${r.resistLabel ? ` (${esc(r.resistLabel)})` : ""}</span>`);
+    }
+    // Multi-bane attack: the banes of the roll this target's Bane Resistance kept
+    // out while another one landed (or was the row's own).
+    for ( const b of (r.banesResisted ?? []) ) {
+      notes.push(`<span class="ol-chip ol-tr-resist"><i class="fas fa-shield-halved"></i> ${b.immune
+        ? `Immune (Bane Resistance: ${esc(b.name)})`
+        : `${esc(b.name)} misses (+${b.bonus} Bane Resistance)`}</span>`);
     }
     // Restoration: every bane above the chosen ceiling, with its dispel CR. Ones the
     // roll REACHED (total ≥ CR) are marked ✓ (dispellable when granting); ones it
@@ -3578,8 +3760,7 @@ async function promptProvokerToken(afflicted) {
   }
   const options = candidates.map((t, i) =>
     `<option value="${esc(t.document.uuid)}"${i === 0 ? " selected" : ""}>${esc(t.name)}</option>`).join("");
-  const { DialogV2 } = foundry.applications.api;
-  const picked = await DialogV2.wait({
+  const picked = await OpenLegendDialog.wait({
     window: { title: `Provoked — who provokes ${afflicted.name}?` },
     classes: ["openlegend"],
     content: `
@@ -3607,11 +3788,10 @@ async function promptProvokerToken(afflicted) {
  */
 async function promptDetectionType(boonName) {
   const types = CONFIG.OPENLEGEND?.detectionTypes ?? {};
-  const { DialogV2 } = foundry.applications.api;
   const options = Object.entries(types)
     .map(([k, t], i) => `<option value="${k}"${i === 0 ? " selected" : ""}>${t.label}</option>`)
     .join("");
-  const key = await DialogV2.wait({
+  const key = await OpenLegendDialog.wait({
     window: { title: `${boonName} — sensed phenomenon` },
     content: `
       <p><strong>${boonName}</strong> attunes the target's senses to one phenomenon.</p>
@@ -3653,8 +3833,7 @@ async function promptVisibilityAllowList(actor, boonName, current = null) {
       <input type="checkbox" name="seer" value="${u.id}" ${preselected(u) ? "checked" : ""}/>
       <span>${esc(u.name)}${u.character ? ` (${esc(u.character.name)})` : ""}</span>
     </label>`).join("");
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: `${boonName} — who can see ${actor.name}?` },
     content: `
       <p><strong>${esc(actor.name)}</strong> turns hard to see. Check the players whose clients should STILL show the token (the GM always sees it).</p>
@@ -3696,8 +3875,7 @@ async function promptInvocationPowerLevel(item) {
     return `<option value="${l}"${l === min ? " selected" : ""}>PL ${l}${t ? ` — ${escape(t).slice(0, 80)}` : ""}</option>`;
   }).join("");
 
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: `Invoke ${item.name}` },
     content: `
       <p>Apply <strong>${escape(item.name)}</strong> at which power level?</p>
@@ -3721,45 +3899,6 @@ async function promptInvocationPowerLevel(item) {
 }
 
 /**
- * Placeholder subject key on a change whose attribute is chosen at drop time
- * (e.g. Bolster). Kept in sync with the same constant in build-boons.mjs.
- * @type {string}
- */
-const PROMPT_ATTR_KEY = "attr.__prompt__";
-
-/**
- * Prompt the user to pick a single attribute (for a promptSubject="attribute"
- * effect such as Bolster). Lists all 18 attributes. Resolves to the chosen
- * attribute KEY (e.g. "agility"), or null if dismissed.
- * @param {string} itemName  For the dialog title.
- * @returns {Promise<string|null>}
- */
-async function promptAttributeSubject(itemName) {
-  const labels = CONFIG.OPENLEGEND?.attributeLabels ?? {};
-  const escape = foundry.utils.escapeHTML ?? (s => s);
-  const options = Object.entries(labels)
-    .map(([key, label]) => `<option value="${key}">${escape(label)}</option>`)
-    .join("");
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
-    window: { title: `${itemName} — Choose Attribute` },
-    content: `
-      <p>Which attribute does <strong>${escape(itemName)}</strong> bolster?</p>
-      <div class="form-group">
-        <label>Attribute</label>
-        <select name="attribute" style="flex:1;">${options}</select>
-      </div>`,
-    buttons: [
-      { action: "pick", label: "Choose", icon: "fas fa-check", default: true,
-        callback: (event, button) => button.form.elements.attribute.value },
-      { action: "cancel", label: "Cancel", icon: "fas fa-times" }
-    ],
-    rejectClose: false
-  });
-  return (typeof result === "string") && result ? result : null;
-}
-
-/**
  * Prompt the user to pick a single damage type (for the Resistance boon, whose
  * invoker chooses one attack type the bearer resists). Lists every damage type
  * (built-in AND user-defined — Resistance covers physical types too, unlike the
@@ -3776,8 +3915,7 @@ async function promptDamageTypeSubject(itemName) {
     .sort((a, b) => String(a[1]).localeCompare(String(b[1])))
     .map(([key, label]) => `<option value="${escape(key)}">${escape(label)}</option>`)
     .join("");
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: `${itemName} — Choose Damage Type` },
     content: `
       <p>Which type of attack does <strong>${escape(itemName)}</strong> resist? The bearer's defenses rise against attacks of this type.</p>
@@ -3847,8 +3985,7 @@ async function promptBarrierProperties(boon, actor, powerLevel) {
        </div>`
     : "";
 
-  const { DialogV2 } = foundry.applications.api;
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: `${boon.name} — Choose ${maxCount} Propert${maxCount === 1 ? "y" : "ies"} (PL ${pl})` },
     content: `
       <p>Choose <strong>${maxCount}</strong> propert${maxCount === 1 ? "y" : "ies"} for the barrier:</p>
@@ -3912,24 +4049,6 @@ function renderBarrierNote(barrier) {
 }
 
 /**
- * Rewrite any PROMPT_ATTR_KEY placeholder in an effect-data list's change rows to
- * the chosen attribute subject (attr.<key>), in place. Returns the count
- * rewritten so callers can confirm the prompt was actually needed.
- * @param {object[]} effectDataList
- * @param {string} attrKey  e.g. "agility"
- * @returns {number}
- */
-function applyChosenAttribute(effectDataList, attrKey) {
-  let n = 0;
-  for ( const data of effectDataList ) {
-    for ( const change of data.system?.changes ?? [] ) {
-      if ( change.key === PROMPT_ATTR_KEY ) { change.key = `attr.${attrKey}`; n++; }
-    }
-  }
-  return n;
-}
-
-/**
  * Apply a bane to an actor: embed the bane item (keeping its full data) and add
  * a derived Active Effect at the given power level directly on the actor (so it
  * shows in the Effects tab regardless of compendium effect-storage quirks).
@@ -3946,9 +4065,11 @@ function applyChosenAttribute(effectDataList, attrKey) {
  * @param {object} [opts]
  * @param {string} [opts.sourceTokenUuid]  Token UUID the chat-card Apply button
  *   targeted, stamped on the Undo button so it can re-enable that button.
+ * @param {string} [opts.invokerUuid]  The invoking actor or token, when known
+ *   (the speaker of the chat card): Polymorph offers its player's forms too.
  * @returns {Promise<void>}
  */
-export async function applyBaneToActor(actor, baneUuid, powerLevel = null, potent = false, { sourceTokenUuid = "" } = {}) {
+export async function applyBaneToActor(actor, baneUuid, powerLevel = null, potent = false, { sourceTokenUuid = "", invokerUuid = "" } = {}) {
   if ( !actor ) return;
   // A GM can afflict anyone; a player may apply only to a character they own
   // (e.g. dropping a bane onto their own sheet).
@@ -3962,6 +4083,18 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
     return;
   }
   potent = !!potent;
+
+  // Bane Resistance (GM feat, Tier 2): the target is immune to this bane. Nothing
+  // is applied, however the bane got here — a chat card's Apply button, a drop on
+  // the token or sheet, an aura, a macro.
+  if ( CONFIG.OPENLEGEND?.baneResistance?.(actor, bane.name)?.immune ) {
+    const escapeI = foundry.utils.escapeHTML ?? (s => s);
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor }),
+      content: `<div class="ol-bane-applied"><strong>${escapeI(actor.name)}</strong> is immune to <strong>${escapeI(bane.name)}</strong> (Bane Resistance).</div>`
+    });
+    return;
+  }
 
   // Nullify is INSTANTANEOUS: it never lingers as a condition, so no bane Item
   // or ActiveEffect is written to the target (and a stale Nullify condition from
@@ -4038,6 +4171,18 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
     }
   }
 
+  // Polymorph: the target is turned into a creature from the Shapeshift forms
+  // folder (or a quick form) until the bane ends (see module/shapeshift.mjs). Its
+  // own dialog asks for the form, and for the power level unless the invocation
+  // decided it; what the effect must carry comes back and is stamped on it below.
+  // A dismissed dialog applies nothing.
+  let polymorph = null;
+  if ( isPolymorphBane(bane) ) {
+    polymorph = await preparePolymorph(actor, bane, { powerLevel: powerLevel || null, invokerUuid });
+    if ( !polymorph ) return;
+    powerLevel = polymorph.powerLevel;
+  }
+
   // No explicit level (a drop) → ask which power level to invoke at.
   if ( powerLevel == null ) {
     powerLevel = await promptInvocationPowerLevel(bane);
@@ -4055,8 +4200,14 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
     if ( provoker === false ) return; // dismissed
   }
 
-  const [baneItem] = await actor.createEmbeddedDocuments("Item", [bane.toObject()]);
+  // A bane whose effect leaves a subject to the user ("Ask the user…" rows) asks
+  // for it now, for the rows the invoked level unlocks — BEFORE anything is
+  // written, so a cancelled prompt applies nothing (see dialogs/effect-prompts.mjs).
   const effectDataList = baneActiveEffectData(bane, powerLevel);
+  const chosenSubjects = await resolveEffectDataPrompts(effectDataList, { name: bane.name, actor });
+  if ( chosenSubjects === null ) return; // dismissed
+
+  const [baneItem] = await actor.createEmbeddedDocuments("Item", [bane.toObject()]);
   // Mark the applied effect(s) Potent (target resists at disadvantage 1). The
   // flag is toggleable later on the condition row / effects panel.
   if ( potent ) {
@@ -4085,9 +4236,27 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
     const first = effectDataList[0];
     first.description = `${first.description ?? ""}<p>${rollButton}</p>`;
   }
+  // Polymorph: the bane's effect carries the borrowed shape; the shapeshift hooks
+  // follow its creation (damage carried over, token dressed, actions handed out).
+  if ( polymorph ) {
+    const first = effectDataList[0];
+    first.name = `${bane.name} (${polymorph.formName})${powerLevel ? ` PL ${powerLevel}` : ""}`;
+    first.description = `${first.description ?? ""}${polymorph.note}`;
+    first.flags ??= {};
+    first.flags.openlegend = { ...(first.flags.openlegend ?? {}), shapeshift: polymorph.payload };
+  }
   const createdEffects = await actor.createEmbeddedDocuments("ActiveEffect", effectDataList);
+  if ( polymorph ) await shapeshiftSettled(actor);
 
-  const plText = powerLevel ? ` (PL ${powerLevel})` : "";
+  const polymorphText = polymorph
+    ? `, turned into <strong>${escape(polymorph.formName)}</strong>${polymorph.borrowed.actions.length ? ` with its actions (${escape(polymorph.borrowed.actions.join(", "))})` : ""}`
+    : "";
+  const polymorphWarnings = polymorph?.warnings.length
+    ? `<ul class="ol-shapeshift-warnings">${polymorph.warnings.map(text => `<li><i class="fas fa-triangle-exclamation"></i> ${escape(text)}</li>`).join("")}</ul>`
+    : "";
+  const plText = polymorphText + (chosenSubjects.length
+    ? ` on ${chosenSubjects.map(label => `<strong>${escape(label)}</strong>`).join(", ")}`
+    : "") + (powerLevel ? ` (PL ${powerLevel})` : "");
   const potentText = potent ? ` <span class="ol-potent-tag"><i class="fas fa-biohazard"></i> Potent</span>` : "";
   const provokerText = provoker
     ? ` Provoked by <strong>${escape(provoker.name)}</strong> — attacks not targeting them suffer disadvantage ${Math.max(1, (Number(powerLevel) || 4) - 3)}.`
@@ -4103,7 +4272,7 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
     + `><i class="fas fa-rotate-left"></i> Undo</button>`;
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
-    content: `<div class="ol-bane-applied"><span class="ol-bane-row"><span class="ol-damage-text"><strong>${escape(actor.name)}</strong> is afflicted by <strong>${escape(bane.name)}</strong>${plText}.${potentText}${provokerText}</span><span class="ol-damage-actions">${undoBtn}</span></span>${rollButton}</div>`
+    content: `<div class="ol-bane-applied"><span class="ol-bane-row"><span class="ol-damage-text"><strong>${escape(actor.name)}</strong> is afflicted by <strong>${escape(bane.name)}</strong>${plText}.${potentText}${provokerText}</span><span class="ol-damage-actions">${undoBtn}</span></span>${rollButton}${polymorphWarnings}</div>`
   });
   actor.sheet?.render(false);
 }
@@ -4117,14 +4286,14 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
  * @param {boolean} [potent]
  * @returns {Promise<void>}
  */
-export async function applyBaneByTokenUuid(tokenUuid, baneUuid, powerLevel = 0, potent = false) {
+export async function applyBaneByTokenUuid(tokenUuid, baneUuid, powerLevel = 0, potent = false, { invokerUuid = "" } = {}) {
   const tokenDoc = await fromUuid(tokenUuid);
   const actor = tokenDoc?.actor ?? tokenDoc;
   if ( !actor ) {
     ui.notifications?.warn("Could not find the target to apply the bane.");
     return;
   }
-  return applyBaneToActor(actor, baneUuid, powerLevel, potent, { sourceTokenUuid: tokenUuid });
+  return applyBaneToActor(actor, baneUuid, powerLevel, potent, { sourceTokenUuid: tokenUuid, invokerUuid });
 }
 
 /**
@@ -4214,12 +4383,19 @@ export async function auraBaneAttack({ attackerActorUuid, attackAttr, targetToke
 
   // The defense the bane attacks (its first attack entry), defaulting to Guard.
   const defKey = String((bane.system?.attacks ?? [])[0]?.defense || "guard").trim().toLowerCase();
-  const defValue = Number(target.system?.defenses?.[defKey]?.value);
-  if ( !Number.isFinite(defValue) ) return false;
+  const baseDefValue = Number(target.system?.defenses?.[defKey]?.value);
+  if ( !Number.isFinite(baseDefValue) ) return false;
+  // Bane Resistance (target's GM feat): +5 to the defense against this bane at
+  // Tier 1, immunity at Tier 2 (the attack is still rolled, and cannot hit).
+  const baneResist = cfg.baneResistance ? cfg.baneResistance(target, baneName) : null;
+  const defValue = baseDefValue + (baneResist?.defenseBonus ?? 0);
+  const immune = !!baneResist?.immune;
 
   // Bane Focus (owner feat): advantage 2 on a bane attack to inflict the focused
-  // bane. Folded into the roll via buildFormula's net-advantage pool.
-  const focusAdv = cfg.baneFocusAdvantage ? cfg.baneFocusAdvantage(attacker, baneName) : 0;
+  // bane — 3 with Superior Bane Focus. Folded into the roll via buildFormula's
+  // net-advantage pool.
+  const focus = cfg.baneFocus ? cfg.baneFocus(attacker, baneName) : null;
+  const focusAdv = focus?.advantage ?? 0;
   // Potent Bane (owner feat): the inflicted bane is always Potent (resist at disadv 1).
   const potent = cfg.isPotentBane ? cfg.isPotentBane(attacker, baneName) : false;
 
@@ -4232,13 +4408,16 @@ export async function auraBaneAttack({ attackerActorUuid, attackAttr, targetToke
   const dice = cfg.diceForScore ? cfg.diceForScore(score) : "";
   const formula = buildFormula(dice, focusAdv);
   const roll = await (new Roll(formula)).evaluate();
-  const hit = roll.total >= defValue;
+  const hit = !immune && (roll.total >= defValue);
 
   const defLabel = cfg.targetDefenses?.[defKey] ?? defKey;
-  const focusTag = focusAdv > 0 ? ` <span class="ol-aura-feat" title="Bane Focus: advantage ${focusAdv}"><i class="fas fa-crosshairs"></i> Bane Focus</span>` : "";
+  const focusTag = focusAdv > 0 ? ` <span class="ol-aura-feat" title="${esc(focus.label)}: advantage ${focusAdv}"><i class="fas fa-crosshairs"></i> ${esc(focus.label)}</span>` : "";
+  const resistTag = baneResist
+    ? ` <span class="ol-aura-feat" title="Bane Resistance: ${immune ? "immune to this bane" : `+${baneResist.defenseBonus} to the defense against this bane`}"><i class="fas fa-shield-halved"></i> Bane Resistance</span>`
+    : "";
   const potentTag = potent ? ` <span class="ol-aura-feat" title="Potent Bane: target resists at disadvantage 1"><i class="fas fa-biohazard"></i> Potent</span>` : "";
   const speaker = attacker ? ChatMessage.getSpeaker({ actor: attacker }) : ChatMessage.getSpeaker();
-  let flavor = `<div class="ol-aura-attack"><p><i class="fas fa-circle-notch"></i> <strong>${esc(auraName)}</strong> radiates <strong>${esc(baneName)}</strong> at <strong>${esc(target.name)}</strong> — <span class="${hit ? "ol-aura-hit" : "ol-aura-miss"}">${hit ? "Hit" : "Miss"}</span> (vs ${esc(defLabel)} ${defValue}).${focusTag}${potentTag}</p></div>`;
+  let flavor = `<div class="ol-aura-attack"><p><i class="fas fa-circle-notch"></i> <strong>${esc(auraName)}</strong> radiates <strong>${esc(baneName)}</strong> at <strong>${esc(target.name)}</strong> — <span class="${hit ? "ol-aura-hit" : "ol-aura-miss"}">${immune ? "Immune" : (hit ? "Hit" : "Miss")}</span> (vs ${esc(defLabel)} ${defValue}).${focusTag}${potentTag}${resistTag}</p></div>`;
   // SRD "on a miss": this bane attack missing offers the same deal-3 / bane
   // (PL ≤ 3) / move-10 choices as any other attack, under the same rule as the
   // action card (the attacker's miss options — off by default for NPCs/bosses).
@@ -4247,7 +4426,7 @@ export async function auraBaneAttack({ attackerActorUuid, attackAttr, targetToke
       rollerName: attacker?.name ?? auraName,
       actorUuid: attackerActorUuid ?? "",
       attacker,
-      results: [{ hit: false, resistImmune: false, tokenUuid: targetTokenUuid, name: target.name }]
+      results: [{ hit: false, resistImmune: immune, tokenUuid: targetTokenUuid, name: target.name }]
     });
   }
   await roll.toMessage({ speaker, flavor });
@@ -4531,6 +4710,8 @@ function leveledEffectData(source, powerLevel, { kind, sourceFlag, defaultImg })
       // The clone IS the applied condition; never re-transfer.
       data.transfer = false;
       // Always render this effect's icon on the token (not just when temporary).
+      // A source still saved with "Show Icon?: Never" is hidden: said as such first.
+      normalizeHidden(data);
       data.showIcon = 2; /* CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS */
       // Lead the primary effect's notes with the bane/boon description.
       if ( (i === 0) && sourceDesc ) data.description = `${sourceDesc}${data.description ?? ""}`;
@@ -4586,7 +4767,7 @@ function leveledEffectData(source, powerLevel, { kind, sourceFlag, defaultImg })
  * @param {number|null} [powerLevel]
  * @returns {Promise<void>}
  */
-export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aura = null, fromAura = "", barrier = null, resistanceType = null, rollCtx = null } = {}) {
+export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aura = null, fromAura = "", barrier = null, resistanceType = null, rollCtx = null, shapeshift = null } = {}) {
   if ( !actor ) return;
   // A GM can grant to anyone; a player may grant only to a character they own
   // (e.g. dropping a boon onto their own sheet).
@@ -4655,6 +4836,24 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
       await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor });
       return;
     }
+  }
+  // Shapeshift: the target borrows the attributes, speed, max HP and token of a
+  // creature from the Shapeshift forms folder until the boon is removed (see
+  // module/shapeshift.mjs). Its own dialog asks for the form, and for the power
+  // level and the invoker's Alteration score unless the invocation decided them
+  // (`shapeshift`, from an action's chat card). Granting it again re-shapes the
+  // target instead of being refused. An aura cannot radiate it: there is nobody
+  // to ask for a form each time a creature walks in.
+  if ( isShapeshiftBoon(boon) ) {
+    if ( fromAura ) return;
+    await applyShapeshift(actor, boon, {
+      powerLevel: powerLevel || null,
+      alteration: shapeshift?.alteration ?? null,
+      formUuid: shapeshift?.formUuid ?? "",
+      invokerUuid: shapeshift?.invokerUuid ?? rollCtx?.invokerUuid ?? "",
+      effectData: pl => boonActiveEffectData(boon, pl)
+    });
+    return;
   }
   // Only one copy of a boon per character (boons don't stack). If already granted,
   // don't add a second — report the existing one and stop. EXCEPTION: re-applying
@@ -4727,17 +4926,13 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
     first.flags.openlegend = { ...(first.flags.openlegend ?? {}), visibilityAllow: allow };
   }
 
-  // A boon whose subject is chosen at drop time (e.g. Bolster) prompts for an
-  // attribute, then its placeholder change keys are rewritten to attr.<chosen>.
+  // A boon whose effect leaves a subject to the user ("Ask the user…" rows, e.g.
+  // Bolster's attribute) asks for it now, for the rows the granted level unlocks;
+  // the pick is stored on the effect, and a row offering a different choice asks
+  // again when the level is later raised to it (see dialogs/effect-prompts.mjs).
   // Done BEFORE anything is written, so a cancelled prompt applies nothing.
-  const needsAttr = effectDataList.some(d => d.flags?.openlegend?.promptSubject === "attribute");
-  let chosenAttrLabel = "";
-  if ( needsAttr ) {
-    const attrKey = await promptAttributeSubject(boon.name);
-    if ( !attrKey ) return; // dismissed
-    applyChosenAttribute(effectDataList, attrKey);
-    chosenAttrLabel = CONFIG.OPENLEGEND?.attributeLabels?.[attrKey] ?? attrKey;
-  }
+  const chosenSubjects = await resolveEffectDataPrompts(effectDataList, { name: boon.name, actor });
+  if ( chosenSubjects === null ) return; // dismissed
 
   // Resistance boon: the invoker chooses one damage type the bearer resists. The
   // choice (+ the granted power level) is stamped onto the applied effect so a
@@ -4837,7 +5032,9 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
   await actor.createEmbeddedDocuments("ActiveEffect", effectDataList);
 
   const plText = powerLevel ? ` (PL ${powerLevel})` : "";
-  const attrText = chosenAttrLabel ? ` on <strong>${escape(chosenAttrLabel)}</strong>` : "";
+  const attrText = chosenSubjects.length
+    ? ` on ${chosenSubjects.map(label => `<strong>${escape(label)}</strong>`).join(", ")}`
+    : "";
   const resistText = resistanceChoice ? ` against <strong>${escape(resistanceChoice.label)}</strong>` : "";
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
@@ -4875,7 +5072,7 @@ export async function applyBoonByTokenUuid(tokenUuid, boonUuid, powerLevel = 0, 
  * @param {number|null} [powerLevel]
  * @returns {Promise<void>}
  */
-export async function applyBoonToTokenAt(boonUuid, x, y, powerLevel = null) {
+export async function applyBoonToTokenAt(boonUuid, x, y, powerLevel = null, opts = {}) {
   const token = canvas.tokens?.placeables.find(t => {
     const b = t.bounds;
     return b && (x >= b.x) && (x <= b.x + b.width) && (y >= b.y) && (y <= b.y + b.height);
@@ -4884,13 +5081,14 @@ export async function applyBoonToTokenAt(boonUuid, x, y, powerLevel = null) {
     ui.notifications?.warn("Drop the boon directly onto a token to grant it.");
     return;
   }
-  return applyBoonToActor(token.actor, boonUuid, powerLevel);
+  return applyBoonToActor(token.actor, boonUuid, powerLevel, opts);
 }
 
 /**
  * Apply a standalone "effect" item to an actor: clone every ENABLED embedded
  * Active Effect onto the actor, as-is (no power-level prompt — an effect item
- * carries plain effects, unlike leveled bane/boon conditions). Each clone keeps
+ * carries plain effects, unlike leveled bane/boon conditions; a subject the
+ * effect leaves to the user IS asked for). Each clone keeps
  * its authored name/changes, never re-transfers, always shows its token icon,
  * and is flagged with its source item's name (flags.openlegend.fromEffectItem)
  * so it reads as a condition-like marker rather than an item copy.
@@ -4913,16 +5111,23 @@ export async function applyEffectItemToActor(actor, itemUuid) {
     d.img = d.img || item.img;
     d.disabled = false;
     d.transfer = false;
-    // Always show the token icon — unless the effect was AUTHORED as hidden
-    // (showIcon NEVER, e.g. the GM-only Detection Aura markers stay invisible).
-    if ( d.showIcon !== 0 ) d.showIcon = 2; /* CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS */
+    // Always show the token icon, to those who see the effect: Hidden is a flag
+    // and comes along. A source still saved with "Show Icon?: Never", from before
+    // there was a Hidden tick box, is hidden: said as such first.
+    normalizeHidden(d);
+    d.showIcon = 2; /* CONST.ACTIVE_EFFECT_SHOW_ICON.ALWAYS */
     if ( !d.description && sourceDesc ) d.description = sourceDesc;
     d.flags ??= {};
     d.flags.openlegend = { ...(d.flags.openlegend ?? {}), fromEffectItem: item.name };
     return d;
   });
+  // Subjects the effect leaves to the user ("Ask the user…" rows) are asked for
+  // now, for the rows its starting level unlocks; cancelling applies nothing.
+  const chosenSubjects = await resolveEffectDataPrompts(data, { name: item.name, actor });
+  if ( chosenSubjects === null ) return; // dismissed
   await actor.createEmbeddedDocuments("ActiveEffect", data);
-  ui.notifications?.info(`${item.name} applied to ${actor.name}.`);
+  const chosenText = chosenSubjects.length ? ` (${chosenSubjects.join(", ")})` : "";
+  ui.notifications?.info(`${item.name}${chosenText} applied to ${actor.name}.`);
 }
 
 /**
@@ -5252,11 +5457,12 @@ function resistFailNote(count) {
  */
 export async function resistBanesDialog(actor) {
   if ( !actor ) return;
-  const { DialogV2 } = foundry.applications.api;
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
 
   const banes = actor.effects
     .filter(e => e.flags?.openlegend?.fromBane)
+    // A bane hidden from this user is not theirs to know about, let alone resist.
+    .filter(e => e.canBeSeenBy?.(game.user) ?? true)
     // Fatigued cannot be resisted with a resist roll (SRD) — only rest removes it.
     .filter(e => String(e.flags.openlegend.fromBane).toLowerCase() !== "fatigued")
     .map(e => ({ id: e.id, name: e.flags.openlegend.fromBane, potent: !!e.flags.openlegend.potent,
@@ -5290,7 +5496,7 @@ export async function resistBanesDialog(actor) {
       <ul class="ol-resist-list">${rows}</ul>
     </div>`;
 
-  const choice = await DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: `Resist Banes — ${actor.name}` },
     classes: ["openlegend"],
     content,
@@ -5469,7 +5675,6 @@ export async function groupResistBanes(tokens = []) {
  * @returns {Promise<void>}
  */
 export async function groupLethalRest(tokens = []) {
-  const { DialogV2 } = foundry.applications.api;
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
 
   const actors = [];
@@ -5483,7 +5688,7 @@ export async function groupLethalRest(tokens = []) {
   }
 
   const names = actors.map(a => esc(a.tokenName)).join(", ");
-  const choice = await DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: `Rest — ${actors.length} creature${actors.length === 1 ? "" : "s"}` },
     classes: ["openlegend"],
     position: { width: 400 },
@@ -5619,7 +5824,6 @@ export async function createHospitalerMacro(data, slot) {
  */
 export async function lethalRestDialog(actor) {
   if ( !actor ) return;
-  const { DialogV2 } = foundry.applications.api;
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
 
   const lethal = Math.max(0, Math.floor(Number(actor.system?.health?.lethal ?? 0)));
@@ -5679,7 +5883,7 @@ export async function lethalRestDialog(actor) {
     if ( healEl ) healEl.textContent = `${healed}${days > 1 ? ` (${perDay}/day × ${days})` : ""}`;
   };
 
-  const choice = await DialogV2.wait({
+  const choice = await OpenLegendDialog.wait({
     window: { title: `Heal Lethal — ${actor.name}` },
     classes: ["openlegend"],
     position: { width: 380 },

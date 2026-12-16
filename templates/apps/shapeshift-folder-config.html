@@ -1,0 +1,24 @@
+{{!-- Shapeshift Forms Folder menu: which Actors folder holds the NPC and character
+      sheets a user can shapeshift into with the Shapeshift boon. A GM sees one row
+      per user. The pickers are searchable boxes (module/shapeshift.mjs); "none"
+      stands for no folder. --}}
+<div class="ol-shapeshift-folder">
+  <p class="hint">The NPC and character sheets in this folder (and its sub-folders) are the forms you can pick when the Shapeshift boon is granted. Other kinds of actor in it are ignored.{{#if isGM}} Players only see a folder that holds an actor they have permission to see, so give each player at least Limited permission on the sheets in their own folder.{{/if}}</p>
+  {{#each rows as |row|}}
+  <div class="form-group">
+    <label>{{#if ../isGM}}{{row.name}}{{else}}Your folder{{/if}}</label>
+    <div class="form-fields">
+      <select name="folder.{{row.id}}">
+        <option value="none" {{#unless row.hasFolder}}selected{{/unless}}>No folder</option>
+        {{#each row.choices as |c|}}
+        <option value="{{c.id}}" {{#if c.selected}}selected{{/if}}>{{c.label}}</option>
+        {{/each}}
+      </select>
+    </div>
+    <p class="hint">{{#if row.hasFolder}}{{row.forms}} form(s) in the current folder.{{else}}No folder set.{{/if}}</p>
+  </div>
+  {{/each}}
+  <footer class="form-footer">
+    <button type="submit"><i class="fas fa-save"></i> Save</button>
+  </footer>
+</div>

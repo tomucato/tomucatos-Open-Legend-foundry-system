@@ -1,0 +1,17 @@
+{{!-- Shown across the top of a sheet while its actor is shapeshifted (the
+      Shapeshift boon, module/shapeshift.mjs) or polymorphed (the Polymorph bane,
+      same module): which form it has taken, and a button to end it — for a
+      Polymorph a GM's only, the afflicted creature has to resist it.
+      Expects `shapeshift` from the sheet context. --}}
+{{#if shapeshift}}
+<div class="ol-shapeshift-bar" data-tooltip-html="{{shapeshift.tooltip}}" data-tooltip-class="ol-action-tooltip" data-tooltip-direction="DOWN">
+  <i class="fas {{shapeshift.icon}}"></i>
+  <span class="ol-shapeshift-bar-text">{{shapeshift.verb}} into <strong>{{shapeshift.formName}}</strong></span>
+  <span class="ol-shapeshift-bar-level">PL {{shapeshift.powerLevel}}</span>
+  {{#if editable}}{{#if shapeshift.canEnd}}
+  <a class="ol-shapeshift-end" data-action="shapeshiftEnd" role="button" aria-label="End the {{#if shapeshift.polymorph}}Polymorph{{else}}Shapeshift{{/if}}">
+    <i class="fas fa-rotate-left"></i> End
+  </a>
+  {{/if}}{{/if}}
+</div>
+{{/if}}

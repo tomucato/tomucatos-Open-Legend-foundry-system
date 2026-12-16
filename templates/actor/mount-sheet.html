@@ -1,3 +1,4 @@
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/shapeshift-bar.hbs"}}
 <header class="sheet-header">
   <div class="portrait">
     <img class="profile-img" src="{{actor.img}}" data-action="editImage" data-edit="img" title="{{actor.name}}" height="100" width="100"/>
@@ -58,16 +59,7 @@
         <input type="text" name="system.damage.threshold" value="{{system.damage.threshold}}" data-dtype="Number" data-tooltip="Damage Threshold (DT): the number of damage levels the mount can take before it is disabled."/>
       </div>
     </div>
-    <div class="vital vital-speed" title="Feet moved with a single move action (allocated by the rider, or an Independent mount's own).">
-      <label>Speed</label>
-      <div class="vital-speed-content">
-        <input type="text" name="system.speed.value" value="{{system.speed.value}}" data-dtype="Number"/>
-        {{#unless (eq derived.speed system.speed.value)}}
-        <span class="sep">&rarr;</span>
-        <span class="derived" data-tooltip="Effective speed (active effects applied)">{{derived.speed}}</span>
-        {{/unless}}
-      </div>
-    </div>
+    {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/speed.hbs" hint="Feet moved with a single move action (allocated by the rider, or an Independent mount's own), with active effects applied. The gear shows how it is worked out and sets the base speed."}}
     <div class="vital vital-initiative" title="Roll initiative (1d20 + Agility dice). A mount normally acts on the actions its rider allocates to it.">
       <label>Initiative</label>
       <a class="initiative-roll" data-action="initiativeRoll" role="button">
@@ -163,19 +155,7 @@
   </div>
 </section>
 
-<details class="vitals actions-section" data-vitals="actions" {{#if vitalsOpen.actions}}open{{/if}}>
-  <summary class="vitals-title">Actions</summary>
-  <div class="vitals-row">
-    <div class="vital vital-resist vital-small" title="Resist (shake off) banes — 1d20, 10+ succeeds; a Potent bane rolls 2d20 and takes the lower.">
-      <label>Resist</label>
-      <a class="resist-banes" data-action="resistBanes" role="button" draggable="true">
-        <i class="fas fa-hand-fist"></i>
-        <span>Banes</span>
-      </a>
-    </div>
-  </div>
-</details>
-
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-section.hbs"}}
 {{> "templates/generic/tab-navigation.hbs" tabs=tabs}}
 
 <section class="sheet-body">
@@ -189,6 +169,9 @@
       <div class="attribute-category category-{{group.key}}">
         <h3 class="category-label">{{group.label}}</h3>
         {{#each group.attributes as |attr|}}
+        {{#if attr.shapeshifted}}
+        {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/attribute-shapeshift.hbs" attr=attr}}
+        {{else}}
         <div class="attribute flexrow">
           <a class="attribute-roll" data-action="attributeRoll" data-attribute="{{attr.key}}" draggable="true" title="Roll {{attr.label}} (1d20{{#if attr.dice}} + {{attr.dice}}{{/if}}). Drag to the hotbar for a macro.">
             <i class="fas fa-dice-d20"></i> {{attr.label}}
@@ -196,6 +179,7 @@
           <span class="attribute-dice" title="Bonus dice granted by this attribute score">{{#if attr.dice}}{{attr.dice}}{{else}}&mdash;{{/if}}</span>
           <input type="number" min="0" max="10" step="1" name="system.attributes.{{attr.key}}.value" value="{{attr.value}}" data-dtype="Number"/>
         </div>
+        {{/if}}
         {{/each}}
       </div>
       {{/each}}
@@ -214,3 +198,5 @@
 
   {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/effects.html"}}
 </section>
+
+{{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/action-menu.hbs"}}

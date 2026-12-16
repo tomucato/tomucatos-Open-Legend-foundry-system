@@ -32,6 +32,8 @@ Create actors from the sidebar. Six types are available:
 
 **Header:** portrait, name, archetype fields, **Wealth Level**, **Legend Points** (0–10), and linked **Level** / **XP**.
 
+**Configure OPL:** the menu at the top of the sheet's window (the three dots) has a **Configure OPL** entry. It opens the Open Legend settings of that one character, such as **Miss Options** (whether its missed attacks offer the miss choices: Default follows the world setting, On / Off override it).
+
 **Level & XP are linked** (characters and companions): level 1 costs 0 XP, and every level after that is worth **3 XP** — so editing one field updates the other automatically (Level 2 ⇄ XP 3, Level 3 ⇄ XP 6, Level 6 ⇄ XP 15). Your point budgets scale with **XP, not just level**: **+3 attribute points and +1 feat point per XP** on top of the level-1 base (40 attribute / 6 feat). So partial-level XP counts too — at XP 5 (level 2) you have 55 attribute / 11 feat points; drop to XP 4 and it's 52 / 10. Change XP or Level and the attribute/feat pools update live.
 
 **Left column — vitals & defenses:**
@@ -39,6 +41,9 @@ Create actors from the sidebar. Six types are available:
 - **HP** with current / max. **Lethal damage** (see [Combat](#10-combat)) reduces your *maximum* HP; use the − / + controls next to it.
 - **Guard, Toughness, Resolve** — derived from attributes, armor, and feats. Click the ⓘ icon beside any stat for a full "how was this calculated" report.
 - **Speed** and **Initiative** (click the d20 to roll initiative).
+
+**Action menu:** the round button in the sheet's bottom-right corner stays in place while the sheet scrolls. Click it to fan your quick actions out above it as round icon buttons; hover a button for a tooltip that names and explains it. Click the round button again, or anywhere else on the sheet, to fold them away. If you would rather have the actions as a panel of labelled tiles under Defenses, set **Sheet Actions** to **Actions section** in the system settings (each user chooses their own).
+
 - **Resist** — roll to shake off banes: 1d20 per bane, **10+ succeeds**. A **Potent** bane rolls at disadvantage 1. *Fatigued can never be removed by a resist roll.* Drag the button to the hotbar for a macro.
 - **Rest** — heal lethal damage: 1 HP/day per Fortitude point (min 1), plus an attendant's best Creation/Presence/Learning. Also handles Fatigued recovery (one level per 24h of rest).
 - **Hospitaler** (if you have the feat) — give targeted allies an immediate resist roll with advantage 1.
@@ -147,6 +152,9 @@ Invoke through a boon action. On success, **Grant** buttons/chips apply the boon
   ![Concealment visibility prompt](docs/images/concealment-visibility.png)
 - **Resistance** — prompts for a damage type; raises the bearer's defenses vs. that type (+3/+6/+9 by PL, immune at PL 9).
 - **Restoration** — instantaneous cure. Pick a **ceiling PL** on the action; after rolling, choose the level to apply from the card. All banes of PL ≤ your chosen level are cured **outright** (you don't need to have aimed high enough for the tougher banes to still clear these). The roll card lists **every** bane above your ceiling with its dispel CR (20 + 2 × PL) — the ones your roll met are marked ✓ (offered for dispel when granting, no extra roll), the ones it fell short of are shown ✗ so you can see the CR you'd have needed. **Fatigued special rules:** only one level is removed per Restoration (all levels if PL ≥ 7), and the target then can't benefit from Restoration-vs-Fatigued again for 24 hours (a marker effect the GM removes manually when time has passed).
+- **Bolster** — prompts for the attribute it bolsters; the advantage on that attribute's rolls then follows the boon's power level (1 / 2 / 3 at PL 3 / 6 / 8) without asking again.
+- **Shapeshift** — the target takes the shape of an NPC or character sheet from your **Shapeshift Forms** folder (one per user in the Actors sidebar; change it under system settings → *Shapeshift Forms Folder*). Granting it opens a dialog to pick the form; from an action's chat card the power level and the invoker's Alteration score are already set, otherwise you choose them. While it lasts the target uses the form's Agility, Fortitude, Might and Perception (and its extraordinary attributes from PL 7), its speed and the movement modes the power level grants, its max HP when the form is an NPC sheet, and its token image and settings. Damage taken carries over. The dialog warns, without refusing, when the form is stronger than the Alteration score allows or when a movement mode is not (fully) gained. No sheet for the shape? Switch the dialog's **New Form** row to its **Quick form** tab (it is the one shown when the folder is empty) and type in a name and the form's attribute scores; the tab shown when you confirm is the form taken, and a quick form changes the attributes only, so speed and token stay the target's own. Tick **Also take the new form's actions** in the dialog to borrow its actions (and the weapons they use) too: they appear on the Actions tab with a *Shapeshift* mark and go when the boon does. **Remove the boon and everything is back to normal**; a shapeshifted sheet shows a bar with an **End** button for that. On a Shapeshift action's sheet you can assign the form to offer first.
+- **Polymorph** (bane) — works like Shapeshift turned on an enemy: applying it opens the same dialog (a form from your **Shapeshift Forms** folder, or one typed in on the **Quick form** tab), with power levels 5, 6, 8 and 9. The target uses the form's Agility, Fortitude, Might and Perception, but none of its own scores drops by more than 2 / 3 / 5 / 7 at those levels; extraordinary attributes are untouched. No climb, fly or swim speed is gained. Max HP follows the new Fortitude, damage taken carries over, and the token takes the form's look. It all ends with the bane (a resist, the card's **Undo**, or the GM's **End** button on the sheet's bar).
 - **Aura** — becomes a *live aura* that runs itself; see the dedicated section below.
 - **Barrier** — choose its properties at grant; a Damaging barrier gets its own damage roll button.
 - **Boon Focus** — single-target invocations of your focused boon *auto-succeed* with no roll; multi-target gets advantage by tier.
@@ -155,6 +163,15 @@ Invoke through a boon action. On success, **Grant** buttons/chips apply the boon
 
 ![Leveled boon effect — Haste on the Effects tab and its Active Effect editor](docs/images/boon-effect-levels.png)
 *A granted boon (or bane) carries **leveled** mechanical rows — the sheet's Effects tab highlights the rows unlocked at its current power level (here Haste PL 6: Speed +20, Guard +2), and the Active Effect editor shows how each row is gated by Level.*
+
+### Effects that ask what they affect
+
+Any row of an Active Effect can leave its subject to whoever puts the effect on a character — this is how Bolster asks for its attribute, and you can build your own on a bane, a boon, an Effect item, or an item whose effect transfers to its owner.
+
+- **Setting it up.** On the effect's **Changes** tab, pick **Ask the user…** as the row's Subject. A line appears under the row, *Offer a choice of*: add what may be picked from the searchable list — whole groups (*Any Attribute*, *Physical / Mental / Social / Extraordinary Attributes*, *Any Defense*, *Hit Points or Speed*, *Any Roll Scope*) and / or single subjects (*Guard*, *Speed*, *Might* …). Each shows as a chip you can remove.
+- **When it is applied.** Dropping the bane / boon / effect on a token, granting it from a chat card, or gaining the item opens a dialog with one searchable box per choice. Cancelling applies nothing.
+- **Raising the power level.** Rows that offer the **same** choice share one answer at every level, so the higher rows simply take over (Bolster). A row that offers a **different** choice asks again once the effect reaches its Level. *Example — Fortify, starting at PL 2: a PL 2 row offering Any Defense and a PL 4 row offering Any Attribute. Applying it asks for a defense; raising it to PL 4 asks for an attribute.*
+- **Changing a pick.** The hand icon on the effect (sheet's Effects tab, or the Effects Panel card) asks again, with the current picks preselected. A row whose choice is still open is listed as *Choice of …* and does nothing until it is answered.
 
 ### Live Auras
 
@@ -173,6 +190,12 @@ Area actions attach a **drag-to-place handle** to their chat card. Drop it on th
 **Lines** follow the SRD chaining rule: each line is a separate **5'×10'×10'** segment (two squares). Dropping a multi-line attack places them **one at a time** — move the ghost, **wheel to rotate in 45° steps** (vertical → `\` diagonal → horizontal → `/` diagonal; a diagonal covers two squares meeting corner-to-corner), click to commit, then chain the next segment from the placed ones. Every additional line must **touch a corner** of an already-placed line (diagonal corner-to-corner counts) and may not overlap one; the ghost turns **red** on an illegal spot and an illegal click is rejected. Cancelling mid-chain (Esc / right-click) keeps the lines already placed. All segments commit as a single Region.
 
 With **Auto-Target Area** enabled (Settings), committing a template prompts *Friends / Foes / All* and targets the covered tokens for you — ready for the action roll.
+
+### Hidden effects
+
+An effect's sheet (Details tab) has a **Hidden** tick box, for the GM. A hidden effect still applies, but only the GM sees it: its icon on the token and in the Effects Panel, and its row on the sheet's Effects tab, are not there for the players. Ticking it opens a **Shown To** row with a tick box per player: the ticked players see the effect as well. The GM's own view marks a hidden effect with a *Hidden* tag (sheet) and a crossed-eye badge (Effects Panel).
+
+Set it on the effect of a bane, a boon or an Effect item and it comes along every time that is applied.
 
 ## 9. The Effects Panel
 
@@ -206,7 +229,7 @@ A floating column of icons in the top-right of the canvas shows every active con
 
 **The Effects compendium** (GM utility effects — drop on tokens):
 
-- **Detection Aura (Holy/Unholy/Life/Death/Magic)** — invisible-to-players markers that make a token radiate a phenomenon. The GM sees a colored glow; players see it only while bearing a matching Detection boon.
+- **Detection Aura (Holy/Unholy/Life/Death/Magic)** — invisible-to-players markers that make a token radiate a phenomenon. The GM sees a colored glow; players see it only while bearing a matching Detection boon. The marker is a [hidden effect](#hidden-effects): its icon shows to the GM only.
 - **Nullify Boon Cancelation** — applied automatically by Nullify; blocks re-granting the canceled boon for 1 minute.
 - **Restoration Fatigue Immunity** — applied automatically when Restoration reduces Fatigued; blocks further Restoration-vs-Fatigued until you remove it (24h in-world).
 
@@ -215,7 +238,7 @@ A floating column of icons in the top-right of the canvas shows every active con
 | ![The Effects compendium](docs/images/effects-compendium.png) | ![Detection Aura glow on a token](docs/images/detection-aura-glow.png) |
 | *The Effects compendium — drag a marker onto a token.* | *The glow a Detection Aura adds — visible to the GM and to players bearing a matching Detection boon.* |
 
-**Compendiums** also include: Banes, Boons, Feats, Perks, Flaws, Weapons, Armor, Extraordinary Items, and Macros (below).
+**Compendiums** also include: Banes, Boons, Feats, GM Feats (GM only — see section 13), Perks, Flaws, Weapons, Armor, Extraordinary Items, and Macros (below).
 
 ### The Macros compendium
 
@@ -231,9 +254,11 @@ Both group macros open with an **"Apply to: targeted / selected"** choice showin
 
 ## 12. Companions, minions, and alternate forms
 
-- **Companion feat** → a **View Companion** button appears; it creates and links a separate Companion actor with tier-derived attribute/feat budgets shown on its sheet.
+- **Companion feat** → a **Companion** button (paw icon) appears in the action menu; it creates and links a separate Companion actor with tier-derived attribute/feat budgets shown on its sheet.
+- **Dropping a companion on a sheet** does the same the other way round: drag a Companion actor from the Actors sidebar (or a compendium) onto a **character, NPC, boss or mount** sheet and that actor gains a Companion feat for it, at the companion's own tier. The feat's row names the companion and shows any feat points granted to it (Tier 3) after its cost; those come out of a character's feat budget. A companion that is already someone else's is moved after a confirmation. On a mount, drop it anywhere but a pilot seat.
+- **Removing a Companion feat** asks whether to **also delete the companion**. Keep it and it stays in the Actors sidebar exactly as it is, unlinked, ready to be dropped on a sheet again. (Only a GM can delete an actor, so players see the delete option greyed out.)
 - **Minions** are quick-build foes: set Power Level, get fixed HP/defenses.
-- **Alternate Form feat** (e.g. werewolf): the sheet grows a **form tab bar** (on **characters and NPCs**). Each form is its own linked actor; switching **transforms the token in place** and carries current damage over. Budget advisories are derived from your tier.
+- **Alternate Form feat** (e.g. werewolf): the sheet grows a **form tab bar** (on **characters and NPCs**). Each form is its own linked actor; switching **transforms the token in place** and carries current damage over. Clicking a form's tab only shows that form so you can build it; the **Transform** button is what changes form, and it gives the token the form's token image and name (the token gets its own name back on the Main form). While an alternate form is shown, the sheet's **Name** box is that form's own name, and Level, Wealth Level, XP and Legend Points are left out (those are the character's, set on the Main form). The form's **Form Tier** picker and its token image, with **Apply to token**, share the bar under the form tabs. The **gear** at the end of that bar sets the form's own token size, image fit mode, anchor, scale, mirroring and opacity, which the token takes along with the image and name. The **arrow** at the end of the form tabs hides that bar and shows it again (your own choice, remembered for every sheet). Each form has its own attributes, feats, actions, perks and flaws; inventory is shared. An NPC's max HP and defenses are typed in, so each of its forms has its own: the fields set them for the form shown. Budget advisories are derived from your tier.
 
 ## 13. Automated feats reference
 
@@ -267,6 +292,14 @@ These feats work on their own once on your sheet — no manual bookkeeping:
 | Resilient | Advantage 1 on all resist rolls (offsets Potent). |
 | Two Weapon Brute | Dual-wield grip bonuses on the roll dialog. |
 | Vicious Strike | Natural 20 → explosion re-rolls made with advantage. |
+
+**GM feats.** The **GM Feats** compendium holds feats available only to GMs. Players do not see it; a GM also finds its feats at the end of a sheet's **+ Add a feat…** list, under a *GM Feats* heading. They cost no feat points, and each can be taken again for another bane or damage type.
+
+| GM feat | Automation |
+|---|---|
+| Superior Bane Focus | Advantage 3 on attacks inflicting the chosen bane; a damaging attack that deals any damage shows a button named after the bane (e.g. **Blinded (PL 5)**) on each damaged target's row of the attack card — click it to inflict the bane, whatever the margin and without a roll against the bane's defense. The bane is also first, and preselected, in the **+ Bane** picker. The attribute used for the attack does not limit it: the bane is applied at the highest power level the creature's best invoking attribute reaches. |
+| Bane Resistance | Tier 1: attacks inflicting the chosen bane resolve vs. +5 defense. Tier 2: immune — the bane cannot be applied by any means. |
+| Damage Resistance | Choose Precise or Forceful: matching (Precision / Force) attacks resolve vs. +3/6/9 defense (tier 4: immune). |
 
 ## 14. Handy habits
 

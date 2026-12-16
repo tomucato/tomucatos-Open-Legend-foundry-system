@@ -1,10 +1,12 @@
-{{!-- Open Legend Active Effect "Details" tab. Mirrors core, but DROPS the two
+{{!-- Open Legend Active Effect "Details" tab. Mirrors core, but DROPS the
       fields this system does not use:
         - Effect Origin  (banes/boons are applied via flags.openlegend, not origin)
         - Status Conditions (this system uses its own condition/effects-panel
           system, not core CONFIG.statusEffects)
-      The remaining fields (tint, description, disabled, transfer, show-icon) are
-      meaningful and kept. --}}
+        - Show Icon? (replaced by Hidden: who an effect shows to, not when)
+      The remaining fields (tint, description, disabled, transfer) are meaningful
+      and kept. Hidden and its "Shown To" boxes are the GM's: a player sees
+      neither (see OpenLegendActiveEffect#isHidden). --}}
 <section class="tab scrollable{{#if tab.active}} active{{/if}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
     {{formGroup fields.tint value=source.tint rootId=rootId placeholder="#ffffff"}}
     {{formGroup fields.description value=source.description rootId=rootId}}
@@ -14,5 +16,27 @@
     {{formGroup fields.transfer value=source.transfer rootId=rootId}}
     {{/if}}
 
-    {{formGroup fields.showIcon value=source.showIcon options=showIconOptions rootId=rootId}}
+    {{#if canHide}}
+    <div class="form-group ol-effect-hidden">
+        <label for="{{rootId}}-ol-hidden">Hidden</label>
+        <div class="form-fields">
+            <input id="{{rootId}}-ol-hidden" type="checkbox" name="flags.openlegend.hidden" {{checked hidden}}/>
+        </div>
+        <p class="hint">A hidden effect shows to the GM only: its icon on the token and in the Effects Panel, and its row on the sheet. It still applies.</p>
+    </div>
+    <div class="form-group ol-effect-visible-to"{{#unless hidden}} hidden{{/unless}}>
+        <label>Shown To</label>
+        <div class="form-fields">
+            {{#each players as |player|}}
+            <label class="checkbox">
+                <input type="checkbox" name="olVisibleTo" value="{{player.id}}" {{checked player.selected}}/>
+                <span>{{player.name}}</span>
+            </label>
+            {{else}}
+            <span class="ol-effect-no-players">There are no players in this world.</span>
+            {{/each}}
+        </div>
+        <p class="hint">Tick the players who see the hidden effect as well. The GM always does.</p>
+    </div>
+    {{/if}}
 </section>

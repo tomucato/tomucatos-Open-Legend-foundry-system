@@ -14,8 +14,8 @@
  * explode. See foundry Die#keep / Die#explode.
  */
 
-const { DialogV2 } = foundry.applications.api;
 
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 /**
  * Parse a single bonus-dice term like "2d6" or "3d8" into its parts.
  * @param {string} dice  e.g. "2d6"; "" for a score-0 attribute (no bonus dice).
@@ -399,7 +399,7 @@ export async function openRollDialog({ title, bonusDice, advantage = 0, disadvan
     root.querySelector("[data-formula-preview]").textContent = composeFormula(dice);
   };
 
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: title ?? "Roll" },
     classes: ["openlegend", "ol-roll-dialog-app"],
     content,

@@ -1,3 +1,5 @@
+import { promptTokensAt } from "../helpers/effect-prompts.mjs";
+
 /**
  * Open Legend Active Effect: every effect can be a power-level-scaled
  * condition.
@@ -14,6 +16,16 @@
  * @ level 6", "disadvantage 3 @ level 8". At PL 6 only the second row applies;
  * stepping the effect's power level up or down (Effects tab) re-applies the
  * matching row. Below level 3 the condition is purely descriptive.
+ *
+ * An effect can be HIDDEN (`flags.openlegend.hidden`): it then shows — its icon on
+ * the token and in the Effects Panel, its row on the sheets — to the GM and to
+ * the players named in `flags.openlegend.visibleTo` (user ids) only. It applies
+ * all the same. See {@link OpenLegendActiveEffect#isHidden}.
+ *
+ * A row's subject can also be left for the user to pick when the effect is put
+ * on a character (see EFFECTS.PROMPT_SUBJECT_KEY and helpers/effect-prompts.mjs):
+ * the row stores a placeholder key plus the set to pick from, and the pick is
+ * kept in flags.openlegend.changeChoices. Until picked, the row does nothing.
  */
 export class OpenLegendActiveEffect extends ActiveEffect {
 
@@ -22,16 +34,72 @@ export class OpenLegendActiveEffect extends ActiveEffect {
    * parallel flag arrays, so both survive the deepClone the Actor's
    * change-application loop makes and are visible to {@link
    * OpenLegendActiveEffect.applyChange}.
+   *
+   * A row whose subject the user picks gets `prompt` ({tokens, options, choice})
+   * and, once picked, the chosen subject as its key together with the phase that
+   * subject needs — so the rest of the system only ever sees a normal subject.
+   * Both are worked out from the stored row each time, because this can run more
+   * than once on the same prepared data.
    * @override
    */
   prepareDerivedData() {
     super.prepareDerivedData();
-    const levels = this.flags?.openlegend?.changeLevels;
-    const modes = this.flags?.openlegend?.changeModes;
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const fl = this.flags?.openlegend ?? {};
+
+    // A hidden effect shows its icon to those who may see it, and to nobody else.
+    // Worked out here, per client and on prepared data only (the stored value is
+    // untouched): Foundry's token, the system's own token badges and the Effects
+    // Panel all go by `showIcon`, so they follow without knowing about hiding.
+    if ( this.isHidden ) {
+      const SHOW = CONST.ACTIVE_EFFECT_SHOW_ICON;
+      this.showIcon = this.canBeSeenBy(game.user) ? SHOW.ALWAYS : SHOW.NEVER;
+    }
+
+    const levels = fl.changeLevels;
+    const modes = fl.changeModes;
+    const stored = this._source?.system?.changes ?? [];
     (this.system?.changes ?? []).forEach((change, i) => {
       if ( Array.isArray(levels) ) change.level = Math.max(0, Math.floor(Number(levels[i]) || 0));
       if ( Array.isArray(modes) ) change.modifierType = (modes[i] === "advdis") ? "advdis" : "flat";
+
+      const raw = stored[i];
+      if ( !raw || !cfg.isPromptKey?.(raw.key) ) return;
+      const tokens = promptTokensAt(fl, raw.key, i);
+      const options = cfg.expandPromptTokens(tokens);
+      const picked = String(fl.changeChoices?.[i] ?? "");
+      const choice = options.includes(picked) ? picked : "";
+      change.prompt = { tokens, options, choice };
+      change.key = choice || cfg.PROMPT_SUBJECT_KEY;
+      change.phase = choice ? cfg.changePhaseFor(choice, change.modifierType === "advdis") : raw.phase;
     });
+  }
+
+  /**
+   * Whether the effect is hidden: shown to the GM, and to the players it names,
+   * only. An effect saved before there was a Hidden toggle, with Foundry's "Show
+   * Icon" set to Never, counts as hidden too: that is what Never was used for
+   * (a GM's marker), except that not even the GM saw it.
+   * @type {boolean}
+   */
+  get isHidden() {
+    const flag = this.flags?.openlegend?.hidden;
+    if ( (flag !== undefined) && (flag !== null) ) return !!flag;
+    return this._source?.showIcon === CONST.ACTIVE_EFFECT_SHOW_ICON.NEVER;
+  }
+
+  /**
+   * Whether a user may see the effect: anyone when it is not hidden; otherwise a
+   * GM, and the players ticked for it (`flags.openlegend.visibleTo`).
+   * @param {User} [user]
+   * @returns {boolean}
+   */
+  canBeSeenBy(user = game.user) {
+    if ( !this.isHidden ) return true;
+    if ( !user ) return false;
+    if ( user.isGM ) return true;
+    const allowed = this.flags?.openlegend?.visibleTo;
+    return Array.isArray(allowed) && allowed.includes(user.id);
   }
 
   /**
@@ -50,9 +118,10 @@ export class OpenLegendActiveEffect extends ActiveEffect {
    * @returns {{key: string, signed: boolean}|null}
    */
   static resolveTarget(change) {
-    // Unresolved drop-time placeholder (e.g. Bolster before an attribute is
-    // chosen): a no-op until the apply path rewrites it to attr.<chosen>.
-    if ( change.key === "attr.__prompt__" ) return null;
+    // A subject the user has not picked yet (e.g. Bolster before an attribute is
+    // chosen): a no-op. Once picked, prepareDerivedData has already swapped the
+    // placeholder for the chosen subject.
+    if ( CONFIG.OPENLEGEND?.isPromptKey?.(change.key) ) return null;
     const subjects = CONFIG.OPENLEGEND?.effectSubjects ?? {};
     const subject = subjects[change.key];
     if ( !subject ) return { key: change.key, signed: false }; // off-catalog: apply as-authored

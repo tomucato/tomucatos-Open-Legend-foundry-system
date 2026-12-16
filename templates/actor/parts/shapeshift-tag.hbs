@@ -1,0 +1,9 @@
+{{!-- Marks an item row as BORROWED with the Shapeshift boon (module/shapeshift.mjs):
+      an action of the form the actor has taken, or a weapon such an action uses.
+      It is removed with the boon. Expects `item`; renders nothing for the
+      actor's own items. --}}
+{{#if item.flags.openlegend.shapeshift}}
+<span class="ol-shapeshift-tag" data-tooltip="Borrowed from {{item.flags.openlegend.shapeshift.formName}} with the Shapeshift boon. It is removed when the boon is.">
+  <i class="fas fa-paw"></i> Shapeshift
+</span>
+{{/if}}

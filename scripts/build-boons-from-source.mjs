@@ -22,6 +22,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { reportChangedIds } from "./lib/pack-ids.mjs";
 const { ClassicLevel } = await import(process.env.CLASSIC_LEVEL_PATH ?? "classic-level");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,4 +65,4 @@ async function main() {
   console.log(`\n[boons] Wrote ${files.length} boons (${totalEffects} effect(s)) to packs/boons from source.`);
 }
 
-main().catch(err => { console.error("boon source build failed:", err); process.exit(1); });
+main().then(reportChangedIds).catch(err => { console.error("boon source build failed:", err); process.exit(1); });

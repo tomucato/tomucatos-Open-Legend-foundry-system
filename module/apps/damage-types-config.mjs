@@ -8,6 +8,8 @@
  * via OPENLEGEND.allDamageTypes / allDamageTypesByAttribute / allDamageTypeDescriptions.
  */
 
+import { searchableSelect } from "../helpers/searchable-select.mjs";
+
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 export class OpenLegendDamageTypesConfig extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -15,7 +17,7 @@ export class OpenLegendDamageTypesConfig extends HandlebarsApplicationMixin(Appl
   /** @override */
   static DEFAULT_OPTIONS = {
     id: "openlegend-damage-types-config",
-    classes: ["openlegend", "ol-damage-types-config"],
+    classes: ["openlegend", "ol-defense-report", "ol-dialog", "ol-damage-types-config"],
     tag: "form",
     window: { title: "Damage Types", icon: "fas fa-burst", resizable: true, contentClasses: ["standard-form"] },
     position: { width: 620, height: 640 },
@@ -32,6 +34,12 @@ export class OpenLegendDamageTypesConfig extends HandlebarsApplicationMixin(Appl
   };
 
   /* -------------------------------------------- */
+
+  /** @override — the attribute picker of "Add a Damage Type" is a searchable box. */
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    for ( const select of this.element.querySelectorAll("select") ) searchableSelect(select);
+  }
 
   /** @override */
   async _prepareContext() {

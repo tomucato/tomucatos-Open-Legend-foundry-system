@@ -101,7 +101,12 @@
                     }
                 },
                 "speed": {
-                    "value": 30
+                    "value": 30,
+                    "override": {
+                        "climb": null,
+                        "fly": null,
+                        "swim": null
+                    }
                 },
                 "initiative": {
                     "value": 0
@@ -345,6 +350,7 @@
             "summonCount": 2,
             "summonActors": [],
             "summonLevelFilter": 0,
+            "shapeshiftActor": "",
             "area": {
                 "shape": "cone",
                 "length": 10,

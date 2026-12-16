@@ -17,6 +17,7 @@
 
 import { OPENLEGEND } from "../config/index.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
+import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
 const SYSTEM_ID = "tomucatos-open-legend-rpg-system";
 
@@ -589,7 +590,6 @@ export async function generateNpc({ kind = "npc", type, level, name = "", attrib
  * @returns {Promise<Actor|null>}
  */
 export async function npcGeneratorDialog() {
-  const { DialogV2 } = foundry.applications.api;
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
   const band = b => b.charAt(0).toUpperCase() + b.slice(1);
   const option = ([key, a]) => `<option value="${key}">${esc(a.label)}</option>`;
@@ -646,7 +646,7 @@ export async function npcGeneratorDialog() {
       </div>
     </div>`;
 
-  const result = await DialogV2.wait({
+  const result = await OpenLegendDialog.wait({
     window: { title: "Generate NPC", icon: "fas fa-wand-magic-sparkles" },
     classes: ["openlegend"],
     position: { width: 440 },

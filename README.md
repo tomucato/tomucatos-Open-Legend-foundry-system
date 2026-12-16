@@ -48,7 +48,7 @@ An **unofficial, automation-heavy implementation of the [Open Legend RPG](https:
 2. Paste this manifest URL into the **Manifest URL** field:
 
    ```
-   https://raw.githubusercontent.com/tomucato/tomucatos-Open-Legend-foundry-system/main/system.json
+   https://github.com/tomucato/tomucatos-Open-Legend-foundry-system/releases/latest/download/system.json
    ```
 
 3. Click **Install**, then create a world using the **Tomucato's Open Legend RPG** system.

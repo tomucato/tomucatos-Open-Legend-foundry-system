@@ -14,7 +14,7 @@
             "img": "icons/svg/eye.svg",
             "disabled": false,
             "transfer": false,
-            "showIcon": 0,
+            "showIcon": 2,
             "description": "<p>Radiates Unholy. Perceived only through the Detection (Unholy) boon (or by the GM).</p>",
             "system": {
                 "changes": []
@@ -24,7 +24,9 @@
                     "detectionAura": "unholy",
                     "fromEffectItem": "Detection Aura (Unholy)",
                     "changeLevels": [],
-                    "changeModes": []
+                    "changeModes": [],
+                    "hidden": true,
+                    "visibleTo": []
                 }
             }
         }

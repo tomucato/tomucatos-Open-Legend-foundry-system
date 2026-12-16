@@ -26,6 +26,7 @@
             <img src="{{cond.img}}" title="{{cond.name}}" width="22" height="22"/>
             <span class="item-name">{{cond.name}}</span>
             <span class="condition-kind condition-kind-{{cond.kind}}">{{cond.kind}}</span>
+            {{#if cond.hidden}}<span class="ol-hidden-tag" data-tooltip="Hidden: shown to the GM, and to the players ticked on the effect, only."><i class="fas fa-eye-slash"></i> Hidden</span>{{/if}}
           </span>
           <span class="effect-col-level">
             {{#if cond.hasLevels}}
@@ -47,6 +48,9 @@
                title="{{#if cond.potent}}Potent — target resists at disadvantage 1 (click to clear){{else}}Mark Potent (target resists at disadvantage 1){{/if}}">
               <i class="fas fa-biohazard"></i>
             </a>
+            {{/if}}
+            {{#if cond.canChoose}}
+            <a class="item-control" data-action="effectChooseSubjects" title="Choose what this {{cond.kind}} affects"><i class="fas fa-hand-pointer"></i></a>
             {{/if}}
             <a class="item-control" data-action="effectToggle"
                title="{{#if cond.disabled}}Enable{{else}}Suppress{{/if}} condition">
@@ -124,6 +128,7 @@
         <span class="inv-col-name">
           <img src="{{effect.img}}" title="{{effect.name}}" width="22" height="22"/>
           <span class="item-name">{{effect.name}}</span>
+          {{#if effect.hidden}}<span class="ol-hidden-tag" data-tooltip="Hidden: shown to the GM, and to the players ticked on the effect, only."><i class="fas fa-eye-slash"></i> Hidden</span>{{/if}}
         </span>
         <span class="effect-col-level">
           {{#if effect.hasLevels}}
@@ -143,6 +148,9 @@
         </span>
         <span class="inv-col-state">{{#if effect.disabled}}Suppressed{{else}}Active{{/if}}</span>
         <span class="inv-col-controls item-controls">
+          {{#if effect.canChoose}}
+          <a class="item-control" data-action="effectChooseSubjects" title="Choose what this effect affects"><i class="fas fa-hand-pointer"></i></a>
+          {{/if}}
           <a class="item-control effect-edit" data-action="effectEdit" title="Edit Effect"><i class="fas fa-edit"></i></a>
           {{#if effect.editable}}
           <a class="item-control effect-delete" data-action="effectDelete" title="Delete Effect"><i class="fas fa-trash"></i></a>

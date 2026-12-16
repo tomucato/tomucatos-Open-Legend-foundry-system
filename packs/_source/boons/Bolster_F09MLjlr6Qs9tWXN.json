@@ -69,24 +69,24 @@
       "system": {
         "changes": [
           {
-            "key": "attr.__prompt__",
+            "key": "__prompt__",
             "type": "add",
             "value": "1",
-            "phase": "final",
+            "phase": "initial",
             "priority": 20
           },
           {
-            "key": "attr.__prompt__",
+            "key": "__prompt__",
             "type": "add",
             "value": "2",
-            "phase": "final",
+            "phase": "initial",
             "priority": 20
           },
           {
-            "key": "attr.__prompt__",
+            "key": "__prompt__",
             "type": "add",
             "value": "3",
-            "phase": "final",
+            "phase": "initial",
             "priority": 20
           }
         ]
@@ -105,7 +105,22 @@
             "advdis",
             "advdis"
           ],
-          "promptSubject": "attribute"
+          "changePrompts": [
+            [
+              "group:attributes"
+            ],
+            [
+              "group:attributes"
+            ],
+            [
+              "group:attributes"
+            ]
+          ],
+          "changeChoices": [
+            "",
+            "",
+            ""
+          ]
         }
       }
     }

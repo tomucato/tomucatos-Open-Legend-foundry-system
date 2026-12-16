@@ -14,7 +14,7 @@
             "img": "icons/svg/explosion.svg",
             "disabled": false,
             "transfer": false,
-            "showIcon": 0,
+            "showIcon": 2,
             "description": "<p>Radiates Magic. Perceived only through the Detection (Magic) boon (or by the GM).</p>",
             "system": {
                 "changes": []
@@ -24,7 +24,9 @@
                     "detectionAura": "magic",
                     "fromEffectItem": "Detection Aura (Magic)",
                     "changeLevels": [],
-                    "changeModes": []
+                    "changeModes": [],
+                    "hidden": true,
+                    "visibleTo": []
                 }
             }
         }

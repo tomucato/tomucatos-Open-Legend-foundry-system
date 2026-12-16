@@ -15,11 +15,15 @@ import { processAuras, refreshAuraDrawings, clearAuraRoundTracking, removeAuraGr
 import { TEMPLATE_AUTOTARGET_SETTING } from "./module/canvas/template-target.mjs";
 import { previewAreaTemplate, registerAreaRegionQuery, registerOLConeControl, registerConeKeybinding } from "./module/canvas/template-preview.mjs";
 import * as Companion from "./module/companion.mjs";
-import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld } from "./module/migration.mjs";
+import { registerMigrationSetting, migrateWorldIfNeeded, migrateWorld, migrateEffectPrompts, migrateHiddenEffects, migrateFormHitPoints, migrateFormDefenseValues, migrateFormPerksFlaws } from "./module/migration.mjs";
+import { registerEffectPromptHooks } from "./module/dialogs/effect-prompts.mjs";
 import { OpenLegendPrerequisiteReview } from "./module/apps/prerequisite-review.mjs";
 import { generateNpc, npcGeneratorDialog, addNpcGeneratorButton } from "./module/apps/npc-generator.mjs";
 import { registerSummonSettings, ensureSummonFolders, fileNewMinion, wireSummonHandles, userSummonFolder, OpenLegendSummonFolderConfig } from "./module/summons.mjs";
+import { registerShapeshiftSettings, ensureShapeshiftFolders, registerShapeshiftHooks, userShapeshiftFolder, shapeshiftForms, endShapeshift, shapeshiftSettled, OpenLegendShapeshiftFolderConfig } from "./module/shapeshift.mjs";
 import { registerMacroSyncSetting, syncSystemMacros } from "./module/macro-sync.mjs";
+import { OpenLegendDialog } from "./module/helpers/dialog.mjs";
+import { registerRelinking, relinkWorld, relinkWorldIfNeeded } from "./module/relink.mjs";
 
 Hooks.once('init', async function() {
   console.log("OpenLegend | Initializing Open Legend RPG System");
@@ -70,6 +74,52 @@ Hooks.once('init', async function() {
   });
   document.body.classList.toggle("ol-dark-theme",
     game.settings.get(OPENLEGEND.SYSTEM_ID, "darkTheme"));
+
+  // Per-client layout of the sheets' quick actions (Transform, Resist, Rest, the
+  // feat actions, companions): a round button pinned to the sheet's bottom-right
+  // corner that fans them out, or the collapsible Actions section under
+  // Defenses. Open actor sheets are re-rendered on change so they switch at once.
+  game.settings.register(OPENLEGEND.SYSTEM_ID, OpenLegendActorSheet.ACTIONS_LAYOUT_SETTING, {
+    name: "Sheet Actions",
+    hint: "Where a sheet shows its quick actions (Transform, Resist, Rest, Hospitaler, Battle Trance, Reckless Attack, Companion). Floating button: a round button in the bottom-right corner of the sheet that fans them out as icons when clicked. Actions section: a collapsible panel of labelled tiles under Defenses. Per-user setting.",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: {
+      floating: "Floating button",
+      section: "Actions section"
+    },
+    default: "floating",
+    onChange: () => {
+      const apps = [
+        ...(foundry.applications?.instances?.values?.() ?? []),
+        ...Object.values(ui.windows ?? {})
+      ];
+      for ( const app of apps ) {
+        if ( (app instanceof OpenLegendActorSheet) && app.rendered ) app.render();
+      }
+    }
+  });
+
+  // Per-client: whether the bar under a sheet's Alternate Form tabs (form tier,
+  // token image, "Apply to token", token settings) is folded away. Not listed in
+  // the settings menu: the chevron that ends the form tabs flips it. Open sheets
+  // follow at once, without a re-render.
+  game.settings.register(OPENLEGEND.SYSTEM_ID, OpenLegendActorSheet.FORM_BAR_HIDDEN_SETTING, {
+    scope: "client",
+    config: false,
+    type: Boolean,
+    default: false,
+    onChange: () => {
+      const apps = [
+        ...(foundry.applications?.instances?.values?.() ?? []),
+        ...Object.values(ui.windows ?? {})
+      ];
+      for ( const app of apps ) {
+        if ( (app instanceof OpenLegendActorSheet) && app.rendered ) app.syncFormBar();
+      }
+    }
+  });
 
   // User-defined damage types (world setting): an array of {key, label, description,
   // attribute}, merged into the built-in catalog by OPENLEGEND.allDamageTypes* and
@@ -211,11 +261,12 @@ Hooks.once('init', async function() {
   // attack misses, the chat card offers the GM and the PC one choice each — deal
   // 3 damage, inflict a bane of power level 3 or less, or move 10' without
   // provoking. Off → missed attacks show no choices (a miss is just a miss).
-  // An actor's own Miss Options selector overrides it; NPCs and bosses are off
+  // An actor's own Miss Options setting (its sheet's header menu → Configure
+  // OPL) overrides it; NPCs and bosses are off
   // unless set on (see module/miss-options.mjs).
   game.settings.register(OPENLEGEND.SYSTEM_ID, "missOptions", {
     name: "Miss Options in Combat",
-    hint: "When a player's attack misses, offer the GM and the player one choice each on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10' without provoking opportunity attacks. Turn off for faster combat where a miss has no extra effect. Each actor sheet can override this with its own Miss Options selector (NPCs and bosses are off unless set to On).",
+    hint: "When a player's attack misses, offer the GM and the player one choice each on the chat card: deal 3 damage, inflict a bane of power level 3 or less, or move 10' without provoking opportunity attacks. Turn off for faster combat where a miss has no extra effect. Each actor can override this with its own Miss Options setting, under Configure OPL in the menu of its sheet's header (NPCs and bosses are off unless set to On).",
     scope: "world",
     config: true,
     type: Boolean,
@@ -238,6 +289,9 @@ Hooks.once('init', async function() {
 
   // How far this world's data has been migrated (see module/migration.mjs).
   registerMigrationSetting(OPENLEGEND.SYSTEM_ID);
+
+  // Links to compendium entries that have another id now (see module/relink.mjs).
+  registerRelinking(OPENLEGEND.SYSTEM_ID);
 
   // GM-side handler that creates an area Region on request from a non-GM placer
   // (see previewAreaTemplate). Registered here so CONFIG.queries is ready before
@@ -280,6 +334,19 @@ Hooks.once('init', async function() {
     hint: "Pick the Actors folder holding the minions you can assign to a Summon Creature action. Each user has their own.",
     icon: "fas fa-ghost",
     type: OpenLegendSummonFolderConfig,
+    restricted: false
+  });
+
+  // Shapeshift forms: each user's folder of NPC and character sheets to pick a
+  // shape from when the Shapeshift boon is granted (see module/shapeshift.mjs).
+  // Open to players — everyone picks their own.
+  registerShapeshiftSettings();
+  game.settings.registerMenu(OPENLEGEND.SYSTEM_ID, "shapeshiftFolderMenu", {
+    name: "Shapeshift Forms Folder",
+    label: "Choose Shapeshift Forms Folder",
+    hint: "Pick the Actors folder holding the NPC and character sheets you can shapeshift into with the Shapeshift boon. Each user has their own.",
+    icon: "fas fa-paw",
+    type: OpenLegendShapeshiftFolderConfig,
     restricted: false
   });
 
@@ -400,6 +467,40 @@ Hooks.once("ready", () => {
 });
 Hooks.on("createUser", () => ensureSummonFolders());
 
+/* -------------------------------------------- */
+/*  Shapeshift                                  */
+/* -------------------------------------------- */
+
+/**
+ * Each user's shapeshift forms folder is made once by the GM's client (at first
+ * launch, and when a user is added later). A Shapeshift effect that comes, goes
+ * or changes shape is followed by its actor's hit points and tokens. See
+ * module/shapeshift.mjs.
+ */
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  Object.assign(game.openlegend, { userShapeshiftFolder, shapeshiftForms, endShapeshift, shapeshiftSettled });
+  ensureShapeshiftFolders();
+});
+Hooks.on("createUser", () => ensureShapeshiftFolders());
+registerShapeshiftHooks();
+
+/* -------------------------------------------- */
+/*  Dialogs                                     */
+/* -------------------------------------------- */
+
+/**
+ * Every dialog of the system is an OpenLegendDialog (module/helpers/dialog.mjs),
+ * which gives them one look. The system's macros open theirs with Foundry's own
+ * DialogV2 and the `openlegend` class: those are given the same look as they
+ * render. The class is exposed for macros and modules that want it outright.
+ */
+Hooks.on("renderDialogV2", (app, element) => OpenLegendDialog.adopt(app, element));
+Hooks.once("ready", () => {
+  game.openlegend ??= {};
+  game.openlegend.Dialog = OpenLegendDialog;
+});
+
 /**
  * A macro imported from the system's Macros compendium (or dragged onto a
  * hotbar) is a world copy that never sees later changes to the compendium
@@ -474,6 +575,16 @@ for ( const doc of ["ActiveEffect", "Item"] ) {
 // Token updates can swap the active actor or its effects (e.g. linked status).
 Hooks.on("updateActor", refreshEffectsPanel);
 
+// A companion's name, tier and granted feat points are shown on its parent's sheet
+// (the Companion feat's row, the feat budget, the Companion button): keep an open
+// parent sheet current when any of them changes, or when the companion is linked.
+Hooks.on("updateActor", (actor, changed) => {
+  if ( actor.type !== "companion" ) return;
+  if ( !("name" in changed) && !changed.system?.companion ) return;
+  const parent = Companion.companionParent(actor);
+  if ( parent?.sheet?.rendered ) parent.sheet.render(false);
+});
+
 /* -------------------------------------------- */
 /*  Live Auras (SRD Aura boon)                  */
 /* -------------------------------------------- */
@@ -503,6 +614,12 @@ Hooks.on("deleteToken", () => { processAuras(); });
 // Add an "OL Cone" button to the Regions scene-control toolbar: one click prompts
 // for a length and places the Open Legend grid-square stepped cone.
 Hooks.on("getSceneControlButtons", registerOLConeControl);
+
+// An effect on a character left with a subject for the user to pick ("Ask the
+// user…" change rows): ask whoever made the change — when the effect is created
+// outside the apply paths (which ask first), when its level rises to a row
+// offering a different choice, or when its rows are edited.
+registerEffectPromptHooks();
 
 // An aura effect created/removed (sustain dropped) changes who radiates; redraw the
 // ring and re-sweep so granted boons are added/cleaned up.
@@ -914,7 +1031,11 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
       ev.preventDefault();
       btn.disabled = true;
       const { tokenUuid, baneUuid, powerLevel, potent } = btn.dataset;
-      await applyBaneByTokenUuid(tokenUuid, baneUuid, Number(powerLevel), potent === "1");
+      // Who invoked it (the card's speaker): Polymorph offers that player's forms.
+      const speaker = message?.speaker ?? {};
+      const invokerUuid = (speaker.scene && speaker.token) ? `Scene.${speaker.scene}.Token.${speaker.token}`
+        : (speaker.actor ? `Actor.${speaker.actor}` : "");
+      await applyBaneByTokenUuid(tokenUuid, baneUuid, Number(powerLevel), potent === "1", { invokerUuid });
       btn.classList.add("is-applied");
       // Keep the pristine label so the afflicted card's Undo can restore it.
       btn.dataset.origHtml = btn.innerHTML;
@@ -994,7 +1115,15 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
         invokerUuid: d.invokerUuid ?? "",
         attrKey: d.attrKey ?? ""
       };
-      await applyBoonByTokenUuid(tokenUuid, boonUuid, Number(powerLevel), { aura, barrier, rollCtx });
+      // Shapeshift: the invoking (Alteration) score and the form assigned to the
+      // action, so its dialog asks only for what the invocation left open.
+      // data-shapeshift-form is present (possibly empty) only on a Shapeshift grant.
+      const shapeshift = (d.shapeshiftForm !== undefined) ? {
+        formUuid: d.shapeshiftForm ?? "",
+        alteration: ((d.shapeshiftScore ?? "") === "") ? null : Number(d.shapeshiftScore),
+        invokerUuid: d.invokerUuid ?? ""
+      } : null;
+      await applyBoonByTokenUuid(tokenUuid, boonUuid, Number(powerLevel), { aura, barrier, rollCtx, shapeshift });
       btn.classList.add("is-applied");
       btn.innerHTML = `<i class="fas fa-check"></i> Granted PL ${Number(powerLevel) || 0}`;
       if ( plPick ) plPick.disabled = true;   // lock the chosen level after granting
@@ -1076,7 +1205,7 @@ Hooks.on("dropCanvasData", (canvas, data) => {
   // Our boon handle (from a boon-action chat card): grant the boon at the
   // achieved power level to the token at the drop point.
   if ( data?.type === "openlegend.boon" && data.boonUuid ) {
-    applyBoonToTokenAt(data.boonUuid, data.x, data.y, Number(data.powerLevel) || 0);
+    applyBoonToTokenAt(data.boonUuid, data.x, data.y, Number(data.powerLevel) || 0, { shapeshift: data.shapeshift ?? null });
     return false;
   }
 
@@ -1144,12 +1273,23 @@ Hooks.once("ready", async () => {
  * Bring world data saved by an older version up to date (see
  * module/migration.mjs), e.g. owned copies of feats whose prerequisites were
  * corrected in the compendium. Also exposed as game.openlegend.migrateWorld()
- * for a manual re-run. Feats the update cannot safely convert are listed for
- * the GM (game.openlegend.reviewPrerequisites() reopens that list).
+ * (feat prerequisites), game.openlegend.migrateEffectPrompts() (effects whose
+ * subject the user picks), game.openlegend.migrateHiddenEffects() (effects set
+ * to never show their icon become Hidden), game.openlegend.migrateFormHitPoints() and
+ * .migrateFormDefenseValues() (a max HP and defenses for each form of an NPC),
+ * and .migrateFormPerksFlaws() (each alternate form's own perks and flaws) for
+ * a manual re-run. Feats the update cannot safely
+ * convert are listed for the GM (game.openlegend.reviewPrerequisites() reopens
+ * that list).
  */
 Hooks.once("ready", async () => {
   game.openlegend ??= {};
   game.openlegend.migrateWorld = migrateWorld;
+  game.openlegend.migrateEffectPrompts = migrateEffectPrompts;
+  game.openlegend.migrateHiddenEffects = migrateHiddenEffects;
+  game.openlegend.migrateFormHitPoints = migrateFormHitPoints;
+  game.openlegend.migrateFormDefenseValues = migrateFormDefenseValues;
+  game.openlegend.migrateFormPerksFlaws = migrateFormPerksFlaws;
   game.openlegend.reviewPrerequisites = () => new OpenLegendPrerequisiteReview().render({ force: true });
   try {
     await migrateWorldIfNeeded(OPENLEGEND.SYSTEM_ID, {
@@ -1160,5 +1300,12 @@ Hooks.once("ready", async () => {
     });
   } catch ( err ) {
     console.error("OpenLegend | World migration failed:", err);
+  }
+  // After the migration, whose steps may rewrite the same items.
+  game.openlegend.relinkWorld = () => relinkWorld(OPENLEGEND.SYSTEM_ID);
+  try {
+    await relinkWorldIfNeeded(OPENLEGEND.SYSTEM_ID);
+  } catch ( err ) {
+    console.error("OpenLegend | Relinking the world failed:", err);
   }
 });

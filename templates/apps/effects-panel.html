@@ -16,6 +16,7 @@
     <div class="ol-ep-icon" title="{{fx.name}}">
       <img src="{{fx.img}}" alt="{{fx.name}}" />
       {{#if fx.badge}}<span class="ol-ep-badge">{{fx.badge}}</span>{{/if}}
+      {{#if fx.hidden}}<span class="ol-ep-hidden" title="Hidden from the players"><i class="fas fa-eye-slash"></i></span>{{/if}}
     </div>
 
     {{!-- Hover card --}}
@@ -23,6 +24,7 @@
       <header class="ol-ep-card-head">
         <h4>{{fx.name}}</h4>
         {{#if fx.disabled}}<span class="ol-ep-card-suspended"><i class="fas fa-pause"></i> Suspended</span>{{/if}}
+        {{#if fx.hidden}}<span class="ol-ep-card-suspended"><i class="fas fa-eye-slash"></i> Hidden</span>{{/if}}
         {{#if fx.hasLevels}}<span class="ol-ep-card-level">{{fx.levelLabel}} {{fx.badge}}</span>{{/if}}
         {{#if fx.resistFails}}<span class="ol-ep-card-fails" title="Failed resist rolls against this application of the bane."><i class="fas fa-dice-d20"></i> Failed {{fx.resistFails}}×</span>{{/if}}
       </header>
@@ -30,7 +32,7 @@
       {{#if fx.changes.length}}
       <ul class="ol-ep-changes">
         {{#each fx.changes as |c|}}
-        <li><span class="ol-ep-change-label">{{c.label}}</span><span class="ol-ep-change-value">{{c.value}}</span></li>
+        <li{{#if c.pending}} class="is-pending" title="Not applied yet: its subject has not been chosen."{{/if}}><span class="ol-ep-change-label">{{c.label}}</span><span class="ol-ep-change-value">{{c.value}}</span></li>
         {{/each}}
       </ul>
       {{/if}}
@@ -48,6 +50,9 @@
         {{#if fx.isBane}}
         <button type="button" class="ol-ep-ctl ol-ep-potent {{#if fx.potent}}is-on{{/if}}" data-action="togglePotent" data-tooltip="{{#if fx.potent}}Potent — target resists at disadvantage 1 (click to clear){{else}}Mark Potent{{/if}}"><i class="fas fa-biohazard"></i></button>
         {{/if}}
+        {{#if fx.canChoose}}
+        <button type="button" class="ol-ep-ctl" data-action="chooseSubjects" data-tooltip="Choose what it affects"><i class="fas fa-hand-pointer"></i></button>
+        {{/if}}
         <button type="button" class="ol-ep-ctl ol-ep-suspend {{#if fx.disabled}}is-on{{/if}}" data-action="toggleSuspend" data-tooltip="{{#if fx.disabled}}Suspended — click to resume{{else}}Suspend (disable without removing){{/if}}"><i class="fas {{#if fx.disabled}}fa-play{{else}}fa-pause{{/if}}"></i></button>
         <button type="button" class="ol-ep-ctl" data-action="edit" data-tooltip="Edit"><i class="fas fa-pen-to-square"></i></button>
         <button type="button" class="ol-ep-ctl ol-ep-remove" data-action="remove" data-tooltip="Remove"><i class="fas fa-trash"></i></button>
@@ -55,6 +60,9 @@
       {{else}}
       <footer class="ol-ep-card-foot">
         <span class="ol-ep-fromitem"><i class="fas fa-link"></i> From an item</span>
+        {{#if fx.canChoose}}
+        <button type="button" class="ol-ep-ctl" data-action="chooseSubjects" data-tooltip="Choose what it affects"><i class="fas fa-hand-pointer"></i></button>
+        {{/if}}
         <button type="button" class="ol-ep-ctl ol-ep-suspend {{#if fx.disabled}}is-on{{/if}}" data-action="toggleSuspend" data-tooltip="{{#if fx.disabled}}Suspended — click to resume{{else}}Suspend (disable without removing){{/if}}"><i class="fas {{#if fx.disabled}}fa-play{{else}}fa-pause{{/if}}"></i></button>
       </footer>
       {{/if}}

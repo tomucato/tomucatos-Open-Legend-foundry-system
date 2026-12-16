@@ -14,7 +14,7 @@
             "img": "icons/svg/heal.svg",
             "disabled": false,
             "transfer": false,
-            "showIcon": 0,
+            "showIcon": 2,
             "description": "<p>Radiates Life. Perceived only through the Detection (Life) boon (or by the GM).</p>",
             "system": {
                 "changes": []
@@ -24,7 +24,9 @@
                     "detectionAura": "life",
                     "fromEffectItem": "Detection Aura (Life)",
                     "changeLevels": [],
-                    "changeModes": []
+                    "changeModes": [],
+                    "hidden": true,
+                    "visibleTo": []
                 }
             }
         }
