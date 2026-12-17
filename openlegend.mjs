@@ -7,6 +7,8 @@ import { OpenLegendActorSheet } from "./module/sheets/actor-sheet.mjs";
 import { OpenLegendItemSheet } from "./module/sheets/item-sheet.mjs";
 import { OpenLegendActiveEffectConfig } from "./module/sheets/active-effect-config.mjs";
 import { OpenLegendEffectsPanel } from "./module/apps/effects-panel.mjs";
+import { defineOpenLegendTokenHUD } from "./module/apps/token-hud.mjs";
+import { applyInvocation, invocationChoices } from "./module/dialogs/apply-invocation.mjs";
 import { OpenLegendDamageTypesConfig } from "./module/apps/damage-types-config.mjs";
 import { OPENLEGEND } from "./module/config/index.mjs";
 import { rollAction, createActionMacro, rollActionByUuid, rollActorAttribute, rollAttributeByActorUuid, createAttributeMacro, applyDamageToToken, undoDamageToToken, applyLethalDamageToToken, undoLethalDamageToToken, applyHealingToToken, undoHealingToToken, applyRolledToAim, rollInvokeButton, placeAreaTemplate, applyBaneToActor, applyBaneByTokenUuid, applyBaneToTokenAt, undoBaneApply, applyBoonToActor, applyBoonByTokenUuid, applyBoonToTokenAt, applyEffectItemToActor, applyEffectItemToTokenAt, createInvocationMacro, applyInvocationByUuid, retargetActionMessage, attackBaneDialog, postPunisherBaneCard, missDealDamage, missMoveNote, missEffectBaneDialog, resistBanesDialog, resistBanesByActorUuid, createResistMacro, groupResistBanes, hospitalerResist, hospitalerByActorUuid, createHospitalerMacro, lethalRestDialog, groupLethalRest, toggleBattleTrance, toggleBattleTranceByActorUuid, createBattleTranceMacro, onBattleTranceEffectDeleted, recklessAttack, recklessAttackByActorUuid, createRecklessAttackMacro, deathBlowFollowUp, deathBlowReduceToZero, undoDeathBlowZero, deathBlowSilence, slayingKill, crushingKnockdown, autoRollTurnStartEffects, applyPersistentItemBoons } from "./module/dice/action-roll.mjs";
@@ -33,7 +35,7 @@ Hooks.once('init', async function() {
 
   // System API, reachable as `game.openlegend.*`. Generated hotbar macros call
   // rollActionByUuid; the others are exposed for convenience / future use.
-  game.openlegend = { rollAction, rollActionByUuid, createActionMacro, rollActorAttribute, rollAttributeByActorUuid, applyDamageToToken, undoDamageToToken, applyLethalDamageToToken, undoLethalDamageToToken, placeAreaTemplate, applyBaneToActor, applyBaneByTokenUuid, applyBaneToTokenAt, undoBaneApply, applyBoonToActor, applyBoonByTokenUuid, applyBoonToTokenAt, applyEffectItemToActor, applyEffectItemToTokenAt, applyInvocationByUuid, attackBaneDialog, missDealDamage, missMoveNote, missEffectBaneDialog, resistBanesDialog, resistBanesByActorUuid, groupResistBanes, hospitalerResist, hospitalerByActorUuid, lethalRestDialog, groupLethalRest, toggleBattleTrance, toggleBattleTranceByActorUuid, recklessAttack, recklessAttackByActorUuid, openDefendDialog, processAuras, refreshAuraDrawings, Companion };
+  game.openlegend = { rollAction, rollActionByUuid, createActionMacro, rollActorAttribute, rollAttributeByActorUuid, applyDamageToToken, undoDamageToToken, applyLethalDamageToToken, undoLethalDamageToToken, placeAreaTemplate, applyBaneToActor, applyBaneByTokenUuid, applyBaneToTokenAt, undoBaneApply, applyBoonToActor, applyBoonByTokenUuid, applyBoonToTokenAt, applyEffectItemToActor, applyEffectItemToTokenAt, applyInvocationByUuid, applyInvocation, invocationChoices, attackBaneDialog, missDealDamage, missMoveNote, missEffectBaneDialog, resistBanesDialog, resistBanesByActorUuid, groupResistBanes, hospitalerResist, hospitalerByActorUuid, lethalRestDialog, groupLethalRest, toggleBattleTrance, toggleBattleTranceByActorUuid, recklessAttack, recklessAttackByActorUuid, openDefendDialog, processAuras, refreshAuraDrawings, Companion };
 
   // Assign document classes
   CONFIG.Actor.documentClass = OpenLegendActor;
@@ -43,6 +45,10 @@ Hooks.once('init', async function() {
   // Token subclass: draws a stacking condition's level as a number badge on its
   // status-effect icon. Resolved here (init) so the core Token class is ready.
   CONFIG.Token.objectClass = defineOpenLegendToken();
+  // Token HUD subclass: its "Assign Status Effects" button offers the system's
+  // banes and boons instead of Foundry's status conditions, and asks for the
+  // power level (and the rest) of the one picked. Resolved here for the same reason.
+  CONFIG.Token.hudClass = defineOpenLegendTokenHUD();
 
   // Initiative: default formula is a flat d20; the custom Combatant overrides this
   // per-actor with 1d20 + Agility dice (see OpenLegendCombatant).

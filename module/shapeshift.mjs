@@ -816,9 +816,12 @@ function invocationLevels(item, min = MIN_PL, max = MAX_PL) {
  * @param {"shapeshift"|"polymorph"} [config.kind]  Polymorph (the bane, with `boon`
  *   being the bane) asks for no Alteration score and no extraordinary attributes,
  *   and works its preview out with {@link polymorphPlan}.
- * @returns {Promise<{formUuid: string, quick: {name: string, attributes: object, token: object|null}|null, powerLevel: number, alteration: number, alterationPick: string, copyActions: boolean}|null>}
+ * @param {boolean} [config.askPotent]  Polymorph: also ask whether the bane is
+ *   Potent (`potent` is how the box starts), when no dialog before this one did.
+ * @param {boolean} [config.potent]
+ * @returns {Promise<{formUuid: string, quick: {name: string, attributes: object, token: object|null}|null, powerLevel: number, alteration: number, alterationPick: string, copyActions: boolean, potent?: boolean}|null>}
  */
-async function promptShapeshift({ target, boon, forms, powerLevel = null, alteration = null, alterationOf = "", formUuid = "", copyActions = false, quick = null, quickOpen = false, kind = "shapeshift" }) {
+async function promptShapeshift({ target, boon, forms, powerLevel = null, alteration = null, alterationOf = "", formUuid = "", copyActions = false, quick = null, quickOpen = false, kind = "shapeshift", askPotent = false, potent = false }) {
   const polymorph = kind === "polymorph";
   const minPl = polymorph ? POLYMORPH_MIN_PL : MIN_PL;
   const maxPl = polymorph ? POLYMORPH_MAX_PL : MAX_PL;
@@ -945,7 +948,15 @@ async function promptShapeshift({ target, boon, forms, powerLevel = null, altera
     ${polymorph ? "" : `<div class="form-group">
       <label${alteration === null ? ` for="${id("alteration")}"` : ""}>Alteration Score${tip(alterationHint)}</label>
       <div class="form-fields">${alterationField}</div>
-    </div>`}${formBlock}
+    </div>`}${(polymorph && askPotent) ? `<div class="form-group">
+      <label for="${id("potent")}">Potent${tip(`A potent bane is harder to shake off: ${target.name} rolls to resist it at disadvantage 1.`)}</label>
+      <div class="form-fields">
+        <label class="checkbox" for="${id("potent")}">
+          <input id="${id("potent")}" type="checkbox" name="potent"${potent ? " checked" : ""}/>
+          <span>Resisted at disadvantage 1</span>
+        </label>
+      </div>
+    </div>` : ""}${formBlock}
     <div class="form-group ol-shapeshift-alteration" data-alteration-row hidden>
       <label>Alteration While Shifted${tip("Both forms have an Alteration score: choose the one that applies while shapeshifted.")}</label>
       <div class="form-fields">
@@ -986,7 +997,9 @@ async function promptShapeshift({ target, boon, forms, powerLevel = null, altera
       powerLevel,
       alteration: wholeNumber(field("alteration")?.value),
       alterationPick: root.querySelector('input[name="alterationPick"]:checked')?.value ?? "",
-      copyActions: !quickForm && !!field("copyActions")?.checked && !field("copyActions")?.disabled
+      copyActions: !quickForm && !!field("copyActions")?.checked && !field("copyActions")?.disabled,
+      // Only when the dialog asked: otherwise Potent stays what the invocation made it.
+      ...(field("potent") ? { potent: !!field("potent").checked } : {})
     };
   };
 
@@ -1300,9 +1313,12 @@ export async function applyShapeshift(actor, boon, { powerLevel = null, alterati
  * @param {number|null} [opts.powerLevel]   A decided level (an action's roll), or null to ask.
  * @param {string} [opts.invokerUuid]       The invoking actor or token, when known: a
  *   GM is then offered the forms of the player who owns it too.
- * @returns {Promise<{powerLevel: number, formName: string, payload: object, note: string, warnings: string[], borrowed: {actions: string[], weapons: number}}|null>}
+ * @param {boolean} [opts.askPotent]        Also ask whether the bane is Potent (the
+ *   answer comes back as `potent`), starting from `opts.potent`.
+ * @param {boolean} [opts.potent]
+ * @returns {Promise<{powerLevel: number, formName: string, payload: object, note: string, warnings: string[], borrowed: {actions: string[], weapons: number}, potent?: boolean}|null>}
  */
-export async function preparePolymorph(actor, bane, { powerLevel = null, invokerUuid = "" } = {}) {
+export async function preparePolymorph(actor, bane, { powerLevel = null, invokerUuid = "", askPotent = false, potent = false } = {}) {
   if ( !actor?.system?.attributes ) {
     ui.notifications?.warn(`${actor?.name ?? "That actor"} has no attributes to polymorph.`);
     return null;
@@ -1311,7 +1327,7 @@ export async function preparePolymorph(actor, bane, { powerLevel = null, invoker
   const invoker = invokerDoc?.actor ?? invokerDoc ?? null;
   const forms = shapeshiftForms([actor, invoker]).filter(f => f.uuid !== actor.uuid);
 
-  const picked = await promptShapeshift({ kind: "polymorph", target: actor, boon: bane, forms, powerLevel: powerLevel || null });
+  const picked = await promptShapeshift({ kind: "polymorph", target: actor, boon: bane, forms, powerLevel: powerLevel || null, askPotent, potent });
   if ( !picked ) return null;
   const formActor = picked.quick ? null : await fromUuid(picked.formUuid).catch(() => null);
   if ( !picked.quick && (!formActor || !SHAPESHIFT_FORM_TYPES.includes(formActor.type)) ) {
@@ -1348,7 +1364,8 @@ export async function preparePolymorph(actor, bane, { powerLevel = null, invoker
     payload,
     note: effectNote(form, plan, planLines(actor, form, plan, { borrowed })),
     warnings: plan.warnings,
-    borrowed
+    borrowed,
+    ...((typeof picked.potent === "boolean") ? { potent: picked.potent } : {})
   };
 }
 

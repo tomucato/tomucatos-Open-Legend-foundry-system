@@ -46,7 +46,7 @@ function requestEffects(effect, request) {
 }
 
 /** The <option>s of one request, under their group headings when it spans several. */
-function optionsHtml(request) {
+export function optionsHtml(request) {
   const cfg = CONFIG.OPENLEGEND ?? {};
   const selected = request.current || request.options[0];
   const option = id => `<option value="${escape(id)}"${id === selected ? " selected" : ""}>${escape(cfg.effectSubjects[id]?.label ?? id)}</option>`;
@@ -106,6 +106,24 @@ export async function promptEffectSubjects({ name, actorName = "", requests }) {
 /* -------------------------------------------- */
 
 /**
+ * What a list of effect CREATION DATA has to ask at the level it is being applied
+ * at: one request per distinct set, effects in the list offering the same set
+ * sharing it. Each carries `effects`, what its rows will do once answered.
+ * @param {object[]} list   Effect creation data.
+ * @returns {Array<object>} Requests, as from pendingPrompts, each with `effects` (string[]).
+ */
+export function effectDataRequests(list) {
+  const merged = new Map();
+  list.forEach(data => pendingPrompts(data).requests.forEach(request => {
+    const effects = requestEffects(data, request);
+    const existing = merged.get(request.signature);
+    if ( existing ) existing.effects.push(...effects);
+    else merged.set(request.signature, { ...request, effects });
+  }));
+  return [...merged.values()];
+}
+
+/**
  * Ask for every subject a list of effect CREATION DATA needs at the level it is
  * being applied at, and write the answers into the data (flags.openlegend
  * .changeChoices). Effects in the list offering the same set share one question.
@@ -114,27 +132,27 @@ export async function promptEffectSubjects({ name, actorName = "", requests }) {
  * @param {object} [context]
  * @param {string} [context.name]   The bane / boon / item being applied.
  * @param {Actor}  [context.actor]  Who it is being applied to.
+ * @param {Record<string, string>} [context.answers]  Subjects already picked, per
+ *   request signature (a dialog that asked for them itself, see
+ *   dialogs/apply-invocation.mjs): those sets are not asked about again.
  * @returns {Promise<string[]|null>}  The labels of what was picked (empty when there
  *   was nothing to ask), or null when the dialog was dismissed.
  */
-export async function resolveEffectDataPrompts(list, { name = "Effect", actor = null } = {}) {
+export async function resolveEffectDataPrompts(list, { name = "Effect", actor = null, answers: given = null } = {}) {
   const cfg = CONFIG.OPENLEGEND ?? {};
   const pending = list.map(data => pendingPrompts(data));
-
-  const merged = new Map();
-  pending.forEach((p, i) => p.requests.forEach(request => {
-    const effects = requestEffects(list[i], request);
-    const existing = merged.get(request.signature);
-    if ( existing ) existing.effects.push(...effects);
-    else merged.set(request.signature, { ...request, effects });
-  }));
-  const requests = [...merged.values()];
+  const requests = effectDataRequests(list);
 
   const answers = {};
-  if ( requests.length ) {
-    const picked = await promptEffectSubjects({ name, actorName: actor?.name ?? "", requests });
+  for ( const request of requests ) {
+    const answer = given?.[request.signature];
+    if ( answer && request.options.includes(answer) ) answers[request.signature] = answer;
+  }
+  const open = requests.filter(request => !(request.signature in answers));
+  if ( open.length ) {
+    const picked = await promptEffectSubjects({ name, actorName: actor?.name ?? "", requests: open });
     if ( !picked ) return null;
-    requests.forEach((request, i) => { answers[request.signature] = picked[i]; });
+    open.forEach((request, i) => { answers[request.signature] = picked[i]; });
   }
 
   list.forEach((data, i) => {
