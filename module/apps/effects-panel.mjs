@@ -9,13 +9,15 @@
  *   - right-click         → step the level/stack DOWN (or remove at the bottom)
  *   - shift / middle click → open the effect's config sheet to edit it
  *   - the ✕ button         → remove the condition entirely (effect + its bane/boon)
+ *   - the eye button       → Invisible / Concealment: change who still sees the token
  *
  * It is a non-popout ApplicationV2 anchored under the scene controls, kept in
  * sync by re-rendering on token control changes and effect/actor updates (wired
  * in openlegend.mjs).
  */
 import { resolveEffectPrompts, hasReachedPrompts, effectActsOnActor } from "../dialogs/effect-prompts.mjs";
-import { effectLevel } from "../helpers/effect-prompts.mjs";
+import { effectLevel, featOf } from "../helpers/effect-prompts.mjs";
+import { promptVisibilityAllowList } from "../dice/action-roll.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -37,7 +39,8 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
       remove: OpenLegendEffectsPanel.#onRemove,
       toggleSuspend: OpenLegendEffectsPanel.#onToggleSuspend,
       togglePotent: OpenLegendEffectsPanel.#onTogglePotent,
-      chooseSubjects: OpenLegendEffectsPanel.#onChooseSubjects
+      chooseSubjects: OpenLegendEffectsPanel.#onChooseSubjects,
+      changeSeers: OpenLegendEffectsPanel.#onChangeSeers
     }
   };
 
@@ -88,9 +91,10 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
         hasLevels: true, canRaise: stack < max, canLower: stack >= 1
       };
     }
-    const pl = Math.max(0, Math.floor(Number(fl.powerLevel) || 0));
+    // On a feat the level is the feat's tier (see effectLevel).
+    const pl = effectLevel(effect);
     return {
-      label: "PL", value: pl, badge: pl ? String(pl) : "",
+      label: featOf(effect) ? "Tier" : "PL", value: pl, badge: pl ? String(pl) : "",
       hasLevels: defined.length > 0,
       canRaise: defined.some(l => l > pl),
       canLower: defined.some(l => l < pl) || (pl > 0)
@@ -130,7 +134,7 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
       const changes = [];
       for ( const c of (effect.system?.changes ?? []) ) {
         const d = describe(c);
-        if ( effect.isChangeActive?.(c) ?? true ) changes.push({ label: d.subject, value: d.detail });
+        if ( effect.isChangeLive?.(c) ?? effect.isChangeActive?.(c) ?? true ) changes.push({ label: d.subject, value: d.detail });
         else if ( c.prompt && !c.prompt.choice && ((c.level ?? 0) <= level) ) {
           changes.push({ label: d.subject, value: d.detail, pending: true });
         }
@@ -164,6 +168,9 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
         canLower: ld.canLower,
         // Has a subject the user picks: offer to choose it (or choose again).
         canChoose: effectActsOnActor(effect) && hasReachedPrompts(effect),
+        // Invisible / Concealment: who still sees the token, and whether this
+        // user may change it (the GM, or an owner of the bearer).
+        ...OpenLegendEffectsPanel.#seers(effect, actor),
         changes,
         description
       });
@@ -355,6 +362,36 @@ export class OpenLegendEffectsPanel extends HandlebarsApplicationMixin(Applicati
     event.preventDefault();
     const effect = this.#anyEffectFromTarget(target);
     if ( effect ) await resolveEffectPrompts(effect, { rechoose: true });
+  }
+
+  /**
+   * Invisible / Concealment: the players who still see the bearer's token, as
+   * named in the hover card ("GM, Alice, Bob"). The GM always sees it.
+   * @param {ActiveEffect} effect
+   * @param {Actor} actor
+   * @returns {{seenBy: string|null, canChangeSeers: boolean}}
+   */
+  static #seers(effect, actor) {
+    const allow = effect.flags?.openlegend?.visibilityAllow;
+    if ( !Array.isArray(allow) ) return { seenBy: null, canChangeSeers: false };
+    const players = allow.map(id => game.users?.get(id)).filter(u => u && !u.isGM).map(u => u.name);
+    return {
+      seenBy: ["GM", ...players].join(", "),
+      canChangeSeers: (effect.parent === actor) && !!(game.user?.isGM || actor.isOwner)
+    };
+  }
+
+  /** Invisible / Concealment: pick again which players still see the token. */
+  static async #onChangeSeers(event, target) {
+    event.preventDefault();
+    const effect = this.#effectFromTarget(target);
+    const actor = this.actor;
+    if ( !effect || !actor || (effect.parent !== actor) ) return;
+    if ( !game.user?.isGM && !actor.isOwner ) return;
+    const fl = effect.flags?.openlegend ?? {};
+    const allow = await promptVisibilityAllowList(actor, fl.fromBoon ?? effect.name, fl.visibilityAllow ?? null);
+    if ( !allow ) return;
+    await effect.update({ "flags.openlegend.visibilityAllow": allow });
   }
 
   /** Toggle a bane effect's Potent flag (target resists at disadvantage 1). */

@@ -173,9 +173,9 @@
   {{/if}}
 
   {{#if showShapeshiftForm}}
-  <h3 class="form-section-title">Shapeshift Form</h3>
+  <h3 class="form-section-title">{{#if shapeshiftPolymorph}}Polymorph Form{{else}}Shapeshift Form{{/if}}</h3>
   {{#if shapeshiftNoFolder}}
-  <p class="form-hint form-warn">No shapeshift forms folder is set. Choose one in the system settings (Shapeshift Forms Folder).</p>
+  <p class="form-hint form-warn">No shapeshift forms folder is set{{#if shapeshiftPolymorph}}, and Polymorph takes its forms from it{{/if}}. Choose one in the system settings (Shapeshift &amp; Polymorph Forms Folder).</p>
   {{else}}
   {{#if shapeshiftNoForms}}
   <p class="form-hint form-warn">Your shapeshift forms folder has no NPC or character sheet yet. File one in it to assign it here.</p>
@@ -184,14 +184,18 @@
     <div class="form-field form-field-wide">
       <label>New Form</label>
       <select class="action-shapeshift-form">
-        <option value="none" {{#unless shapeshiftAssigned}}selected{{/unless}}>Ask when the boon is granted</option>
+        <option value="none" {{#unless shapeshiftAssigned}}selected{{/unless}}>{{#if shapeshiftPolymorph}}Ask when the bane is applied{{else}}Ask when the boon is granted{{/if}}</option>
         {{#each shapeshiftForms as |o|}}
         <option value="{{o.uuid}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>
         {{/each}}
       </select>
     </div>
   </div>
+  {{#if shapeshiftPolymorph}}
+  <p class="form-hint">The NPC or character sheet the target is turned into, from your Shapeshift forms folder (Polymorph uses the same folder as Shapeshift). Applying the bane from this action's chat card offers this form first, with the power level the roll reached; the target takes its attributes, speed and token until the bane ends. Leave it empty to choose the form each time.</p>
+  {{else}}
   <p class="form-hint">The NPC or character sheet the target turns into. Granting the boon from this action's chat card offers this form first, with the power level the roll reached and this character's Alteration score; the target takes its attributes, speeds, max HP and token until the boon is removed. Leave it empty to choose the form each time.</p>
+  {{/if}}
   {{/if}}
   {{/if}}
 

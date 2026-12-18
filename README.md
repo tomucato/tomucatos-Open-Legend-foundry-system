@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/tomucato/tomucatos-Open-Legend-foundry-system/stargazers"><img src="https://img.shields.io/github/stars/tomucato/tomucatos-Open-Legend-foundry-system?style=flat-square&logo=github" alt="GitHub stars"></a>
   <a href="https://github.com/tomucato/tomucatos-Open-Legend-foundry-system/issues"><img src="https://img.shields.io/github/issues/tomucato/tomucatos-Open-Legend-foundry-system?style=flat-square&logo=github" alt="Open issues"></a>
-  <a href="https://github.com/tomucato/tomucatos-Open-Legend-foundry-system/releases"><img src="https://img.shields.io/github/downloads/tomucato/tomucatos-Open-Legend-foundry-system/total?style=flat-square&label=downloads" alt="Total downloads"></a>
+  <a href="https://github.com/tomucato/tomucatos-Open-Legend-foundry-system/releases"><img src="https://img.shields.io/github/downloads/tomucato/tomucatos-Open-Legend-foundry-system/system.zip?displayAssetName=false&style=flat-square&label=downloads" alt="Installs and updates (system.zip downloads)"></a>
   <a href="https://github.com/tomucato/tomucatos-Open-Legend-foundry-system/commits/main"><img src="https://img.shields.io/github/last-commit/tomucato/tomucatos-Open-Legend-foundry-system?style=flat-square" alt="Last commit"></a>
   <a href="https://openlegendrpg.com/"><img src="https://img.shields.io/badge/Open%20Legend-RPG-8b0000?style=flat-square" alt="Open Legend RPG"></a>
 </p>

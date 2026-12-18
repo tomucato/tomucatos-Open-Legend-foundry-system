@@ -1,9 +1,10 @@
 {{!-- Shapeshift Forms Folder menu: which Actors folder holds the NPC and character
-      sheets a user can shapeshift into with the Shapeshift boon. A GM sees one row
+      sheets a user can shapeshift into with the Shapeshift boon, and turn a target
+      into with the Polymorph bane. A GM sees one row
       per user. The pickers are searchable boxes (module/shapeshift.mjs); "none"
       stands for no folder. --}}
 <div class="ol-shapeshift-folder">
-  <p class="hint">The NPC and character sheets in this folder (and its sub-folders) are the forms you can pick when the Shapeshift boon is granted. Other kinds of actor in it are ignored.{{#if isGM}} Players only see a folder that holds an actor they have permission to see, so give each player at least Limited permission on the sheets in their own folder.{{/if}}</p>
+  <p class="hint">The NPC and character sheets in this folder (and its sub-folders) are the forms you can pick when the Shapeshift boon is granted. The Polymorph bane uses the same folder: they are also the creatures you can turn a target into. Other kinds of actor in it are ignored.{{#if isGM}} Players only see a folder that holds an actor they have permission to see, so give each player at least Limited permission on the sheets in their own folder.{{/if}}</p>
   {{#each rows as |row|}}
   <div class="form-group">
     <label>{{#if ../isGM}}{{row.name}}{{else}}Your folder{{/if}}</label>

@@ -38,14 +38,29 @@ export function promptTokensAt(flags, key, index) {
 }
 
 /**
+ * The feat an effect sits on, when it is an effect document of a feat item.
+ * @param {ActiveEffect|object} effect
+ * @returns {Item|null}
+ */
+export function featOf(effect) {
+  const parent = effect?.parent;
+  return ((parent?.documentName === "Item") && (parent.type === "feat")) ? parent : null;
+}
+
+/**
  * The level an effect is at for unlocking its rows: its stack count when it is a
- * stacking condition, otherwise its power level.
+ * stacking condition, otherwise its power level. On a feat the level is the
+ * feat's tier (Tier 2 unlocks the Level 2 rows); the effect's Starting Level
+ * still counts when it is higher.
  * @param {ActiveEffect|object} effect
  * @returns {number}
  */
 export function effectLevel(effect) {
   const flags = sourceOf(effect).flags?.openlegend ?? {};
-  return int(flags.stacking ? flags.stackLevel : flags.powerLevel);
+  if ( flags.stacking ) return int(flags.stackLevel);
+  const start = int(flags.powerLevel);
+  const feat = featOf(effect);
+  return feat ? Math.max(start, int(feat.system?.purchasedTier)) : start;
 }
 
 /**
@@ -192,4 +207,72 @@ export function migratePromptEffect(data) {
     }
   }
   return { changes: next, changePrompts: prompts, changeChoices: choices };
+}
+
+/* -------------------------------------------- */
+/*  Conditions chosen when applied               */
+/* -------------------------------------------- */
+
+/**
+ * The conditions of an effect whose value is "Chosen when applied"
+ * (EFFECTS.CONDITION_ASK), one per condition type: every row of the effect with
+ * a condition of that type shares the pick (flags.openlegend.conditionChoices
+ * [type]). Only the rows the effect's level has reached ask; a type whose rows
+ * are all above it waits, like a user-picked subject.
+ * @param {ActiveEffect|object} effect
+ * @param {object} [options]
+ * @param {boolean} [options.includeAnswered]  Also return the types already picked
+ *   (each with its `current` pick), so a pick can be changed.
+ * @returns {Array<{type: string, level: number, current: string, rows: number[]}>}
+ */
+export function conditionPrompts(effect, { includeAnswered = false } = {}) {
+  const source = sourceOf(effect);
+  const flags = source.flags?.openlegend ?? {};
+  const level = effectLevel(effect);
+  const byType = new Map();
+  (source.system?.changes ?? []).forEach((change, index) => {
+    const conds = EFFECTS.normalizeConditions(entry(flags.changeConditions, index));
+    for ( const cond of conds ) {
+      if ( cond.value !== EFFECTS.CONDITION_ASK ) continue;
+      const rowLevel = int(entry(flags.changeLevels, index));
+      const existing = byType.get(cond.type);
+      if ( existing ) {
+        if ( !existing.rows.includes(index) ) existing.rows.push(index);
+        existing.level = Math.min(existing.level, rowLevel);
+      } else {
+        byType.set(cond.type, {
+          type: cond.type, level: rowLevel, rows: [index],
+          current: String(flags.conditionChoices?.[cond.type] ?? "")
+        });
+      }
+    }
+  });
+  return [...byType.values()]
+    .filter(r => (r.level <= level) && (includeAnswered || !r.current))
+    .sort((a, b) => (a.level - b.level) || (a.rows[0] - b.rows[0]));
+}
+
+/**
+ * The effect's flags.openlegend.conditionChoices once `answers` are in: the picks
+ * already stored, with the new ones laid over them. Types no condition of the
+ * effect asks about any more are dropped.
+ * @param {ActiveEffect|object} effect
+ * @param {Record<string, string>} [answers]  Pick per condition type.
+ * @returns {Record<string, string>}
+ */
+export function conditionChoicesWith(effect, answers = {}) {
+  const source = sourceOf(effect);
+  const flags = source.flags?.openlegend ?? {};
+  const asked = new Set();
+  (source.system?.changes ?? []).forEach((_c, index) => {
+    for ( const cond of EFFECTS.normalizeConditions(entry(flags.changeConditions, index)) ) {
+      if ( cond.value === EFFECTS.CONDITION_ASK ) asked.add(cond.type);
+    }
+  });
+  const out = {};
+  for ( const type of asked ) {
+    const value = String(answers[type] ?? flags.conditionChoices?.[type] ?? "");
+    if ( value ) out[type] = value;
+  }
+  return out;
 }

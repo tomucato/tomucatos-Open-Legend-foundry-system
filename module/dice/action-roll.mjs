@@ -1,6 +1,6 @@
 import { openRollDialog, actorRollModifiers, buildFormula } from "./roll-dialog.mjs";
 import { renderSummonHandles } from "../summons.mjs";
-import { isShapeshiftBoon, isShapeshiftAction, applyShapeshift, isPolymorphBane, preparePolymorph, shapeshiftSettled } from "../shapeshift.mjs";
+import { isShapeshiftBoon, isShapeshiftAction, applyShapeshift, isPolymorphBane, isPolymorphAction, preparePolymorph, shapeshiftSettled } from "../shapeshift.mjs";
 import { promptNullifyRemoval, promptRestorationDispel } from "../dialogs/bane-dialogs.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { missOptionsEnabled } from "../miss-options.mjs";
@@ -796,6 +796,20 @@ async function finishActionRoll({ action, actor, ctx, choice, roll }) {
 }
 
 /**
+ * The canvas Token that is rolling for `actor`, for the on-roll macro scope.
+ * An unlinked (synthetic) actor already knows its token; otherwise prefer the
+ * user's controlled token of that actor, then its first token on the scene.
+ * @param {Actor|null} actor
+ * @returns {Token|null}
+ */
+function rollerToken(actor) {
+  if ( !actor || !canvas?.ready ) return null;
+  if ( actor.token?.object ) return actor.token.object;
+  const controlled = canvas.tokens?.controlled?.find(t => t.actor === actor);
+  return controlled ?? actor.getActiveTokens?.(true)?.[0] ?? null;
+}
+
+/**
  * Execute an action's configured "on roll" macro (system.macroUuid), if any.
  * Runs AFTER the action's chat card is posted. The macro is executed with a
  * scope exposing the roll context, so a macro author can react to the result:
@@ -806,6 +820,8 @@ async function finishActionRoll({ action, actor, ctx, choice, roll }) {
  *   - message  : the posted ChatMessage
  *   - results  : the per-target result rows (hit/miss, damage, bane/boon, …)
  *   - targets  : the user's currently targeted Tokens (Set)
+ *   - token    : the rolling actor's Token on the canvas (null if none on the scene)
+ *   - tokenDocument : that token's TokenDocument (null if none)
  * A missing/unresolvable uuid is a no-op (warned once); a macro that throws is
  * caught and surfaced so one bad macro never breaks the roll.
  * @param {Item} action
@@ -823,8 +839,11 @@ export async function fireActionMacro(action, { actor = null, roll = null, messa
   try {
     // Macro#execute merges the given scope into the macro's execution context, so
     // `actor`, `roll`, `total`, etc. are available as locals in a script macro.
+    const token = rollerToken(actor);
     await macro.execute({
       actor,
+      token,
+      tokenDocument: token?.document ?? null,
       action,
       item: action,
       roll,
@@ -832,7 +851,7 @@ export async function fireActionMacro(action, { actor = null, roll = null, messa
       message,
       results: results ?? [],
       targets: game.user?.targets ?? new Set(),
-      speaker: ChatMessage.getSpeaker({ actor })
+      speaker: ChatMessage.getSpeaker({ actor, token: token?.document })
     });
   } catch ( err ) {
     console.error(`OpenLegend | on-roll macro "${macro.name}" threw:`, err);
@@ -1079,7 +1098,8 @@ function targetSnapshot(sys) {
     // Summon Creature: the creature count and the minions assigned to its slots,
     // so the card's summon chips survive re-targeting.
     summonCount: Number(sys.summonCount ?? 1), summonActors: [...(sys.summonActors ?? [])],
-    // Shapeshift: the form assigned to the action, offered first when the boon is granted.
+    // Shapeshift / Polymorph: the form assigned to the action, offered first when
+    // the boon is granted or the bane applied.
     shapeshiftActor: sys.shapeshiftActor ?? "",
     // Aura radiated bane/boon — carried so the Grant button can flag the granted
     // Aura effect for the live-aura engine (and survive re-targeting).
@@ -1314,7 +1334,7 @@ export async function retargetActionMessage(message) {
  * @param {number} powerLevel The invoked power level.
  * @returns {{dice: string, formula: string, text: string}|null}
  */
-function invocationRollFor(item, powerLevel = 0) {
+export function invocationRollFor(item, powerLevel = 0) {
   const pl = Math.max(0, Math.floor(Number(powerLevel) || 0));
   const entries = (item?.system?.powerEffects ?? [])
     .filter(pe => Number(pe.powerLevel ?? 0) <= pl)
@@ -1644,7 +1664,7 @@ function renderRolledAimButtons(kind, amount, { extraordinary = false } = {}) {
  * @param {object} template Region shape descriptor from areaTemplateData.
  * @returns {string} HTML.
  */
-function renderTemplateHandle(action, sys, template) {
+export function renderTemplateHandle(action, sys, template) {
   const cfg = CONFIG.OPENLEGEND ?? {};
   const escape = foundry.utils.escapeHTML ?? (s => s);
   const shapeLabel = cfg.areaShapes?.[sys.area?.shape] ?? sys.area?.shape ?? "Area";
@@ -1687,8 +1707,11 @@ function renderBaneHandle(sys, invokeRoll = null, damageTargets = []) {
   const pl = Number(sys.invokePowerLevel ?? 0);
   const plText = pl ? ` (PL ${pl})` : "";
   const potent = !!sys.potent;
+  // Polymorph: the form assigned to the action rides along, offered first in the
+  // dialog the drop opens (undefined is left out of the payload).
+  const formFor = name => (isPolymorphBane(name) && sys.shapeshiftActor) ? String(sys.shapeshiftActor) : undefined;
   const payload = escape(JSON.stringify({
-    type: "openlegend.bane", baneUuid: sys.baneUuid, powerLevel: pl, potent
+    type: "openlegend.bane", baneUuid: sys.baneUuid, powerLevel: pl, potent, formUuid: formFor(sys.baneName)
   }));
   // Compact chip: just the bane name + PL (+ Potent), both as the label and tooltip.
   const label = `${escape(sys.baneName)}${plText}${potent ? " · Potent" : ""}`;
@@ -1701,7 +1724,7 @@ function renderBaneHandle(sys, invokeRoll = null, damageTargets = []) {
   // own PL; never Potent — Potent is a single-bane option).
   for ( const xb of (sys.extraBanes ?? []) ) {
     const xpl = Number(xb.powerLevel ?? 0);
-    const xPayload = escape(JSON.stringify({ type: "openlegend.bane", baneUuid: xb.uuid, powerLevel: xpl, potent: false }));
+    const xPayload = escape(JSON.stringify({ type: "openlegend.bane", baneUuid: xb.uuid, powerLevel: xpl, potent: false, formUuid: formFor(xb.name) }));
     const xLabel = `${escape(xb.name)}${xpl ? ` (PL ${xpl})` : ""}`;
     html += `
     <span class="ol-bane-handle" draggable="true" data-bane="${xPayload}"
@@ -2536,8 +2559,15 @@ function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = f
   const out = [];
   for ( const token of actionTargetTokens() ) {
     const tActor = token.actor;
-    const baseDefenseValue = Number(tActor?.system?.defenses?.[defKey]?.value);
-    if ( !tActor || !Number.isFinite(baseDefenseValue) ) continue;
+    const sheetDefenseValue = Number(tActor?.system?.defenses?.[defKey]?.value);
+    if ( !tActor || !Number.isFinite(sheetDefenseValue) ) continue;
+    // The target's effects that apply to this attack only ("Guard −3 only while
+    // the attack's damage type is Fire"): the defense they leave. See
+    // OpenLegendActiveEffect.attackModifiers.
+    const fx = CONFIG.ActiveEffect?.documentClass?.attackModifiers?.(tActor, {
+      damageType: energyKey, defense: defKey
+    }) ?? null;
+    const baseDefenseValue = fx ? fx.defense(sheetDefenseValue) : sheetDefenseValue;
 
     // Mount/vehicle defense immunity (SRD: "Immune" listed for a defense means
     // attacks targeting that defense have no effect).
@@ -2604,6 +2634,9 @@ function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = f
       baneName: rowBane?.name ?? baneName,
       banePowerLevel: rowBane?.powerLevel ?? banePowerLevel,
       banePotent: rowBane?.potent ?? banePotent,
+      // Polymorph: the form assigned to the action, carried to the Apply button
+      // of that bane so its dialog offers this form first.
+      polymorphForm: isBane ? String(sys.shapeshiftActor ?? "") : "",
       extraBanes: baneChecks.filter(b => (b !== rowBane) && b.lands)
         .map(b => ({ uuid: b.uuid, name: b.name, powerLevel: b.powerLevel })),
       // Banes of the same roll this target's Bane Resistance kept out (the row's
@@ -2634,6 +2667,10 @@ function resolveTargets({ action, total, attrScore = Infinity, suppressGrant = f
       // source granted it ("feat" Energy Resistance, "damage-feat" Damage
       // Resistance, "bane-feat" Bane Resistance, "boon" Resistance) — or a mount/
       // vehicle's listed defense immunity ("vehicle" source, labeled by defense).
+      // The target's effects on this attack: the defense they moved it by (for
+      // the result-row notes).
+      effectDefenseDelta: baseDefenseValue - sheetDefenseValue,
+      effectDefenseSources: fx?.defenseSources ?? [],
       resistTier: resist?.tier ?? 0,
       resistBonus: resist?.defenseBonus ?? 0,
       resistImmune: immune,
@@ -2911,13 +2948,15 @@ function renderResultsBlock({ rollerName, attrLabel, attrScore, results, retarge
            <i class="fas fa-hands-holding"></i> Grant ${esc(r.boonName)}${r.boonPowerLevel && !showPlPicker ? ` (PL ${r.boonPowerLevel})` : ""}
          </button>`;
     } else if ( r.applicable && r.isBane ) {
-      apply = `<button type="button" class="ol-apply-bane ol-apply-mini" data-token-uuid="${r.tokenUuid}" data-bane-uuid="${esc(r.baneUuid)}" data-power-level="${r.banePowerLevel}" data-potent="${r.banePotent ? 1 : 0}" data-tooltip="Apply ${esc(r.baneName)}${r.banePowerLevel ? ` PL ${r.banePowerLevel}` : ""}${r.banePotent ? " (Potent)" : ""}">
+      // Polymorph: its Apply button carries the form assigned to the action.
+      const formAttr = name => (r.polymorphForm && isPolymorphBane(name)) ? ` data-polymorph-form="${esc(r.polymorphForm)}"` : "";
+      apply = `<button type="button" class="ol-apply-bane ol-apply-mini" data-token-uuid="${r.tokenUuid}" data-bane-uuid="${esc(r.baneUuid)}" data-power-level="${r.banePowerLevel}" data-potent="${r.banePotent ? 1 : 0}"${formAttr(r.baneName)} data-tooltip="Apply ${esc(r.baneName)}${r.banePowerLevel ? ` PL ${r.banePowerLevel}` : ""}${r.banePotent ? " (Potent)" : ""}">
            <i class="fas fa-skull"></i> Apply ${esc(r.baneName)}${r.banePowerLevel ? ` (PL ${r.banePowerLevel})` : ""}${r.banePotent ? ` <i class="fas fa-biohazard" title="Potent"></i>` : ""}
          </button>`;
       // Multi-Bane Specialist: one Apply button per ADDITIONAL bane (same hit; each
       // applied + resisted independently).
       for ( const xb of (r.extraBanes ?? []) ) {
-        apply += `<button type="button" class="ol-apply-bane ol-apply-mini" data-token-uuid="${r.tokenUuid}" data-bane-uuid="${esc(xb.uuid)}" data-power-level="${xb.powerLevel}" data-potent="0" data-tooltip="Apply ${esc(xb.name)}${xb.powerLevel ? ` PL ${xb.powerLevel}` : ""}">
+        apply += `<button type="button" class="ol-apply-bane ol-apply-mini" data-token-uuid="${r.tokenUuid}" data-bane-uuid="${esc(xb.uuid)}" data-power-level="${xb.powerLevel}" data-potent="0"${formAttr(xb.name)} data-tooltip="Apply ${esc(xb.name)}${xb.powerLevel ? ` PL ${xb.powerLevel}` : ""}">
              <i class="fas fa-skull"></i> Apply ${esc(xb.name)}${xb.powerLevel ? ` (PL ${xb.powerLevel})` : ""}
            </button>`;
       }
@@ -3001,6 +3040,13 @@ function renderResultsBlock({ rollerName, attrLabel, attrScore, results, retarge
       notes.push(r.resistImmune
         ? `<span class="ol-chip ol-tr-resist"><i class="fas fa-shield-halved"></i> Immune (${resistName}${r.resistLabel ? `: ${esc(r.resistLabel)}` : ""})</span>`
         : `<span class="ol-chip ol-tr-resist"><i class="fas fa-shield-halved"></i> +${r.resistBonus} ${resistName}${r.resistLabel ? ` (${esc(r.resistLabel)})` : ""}</span>`);
+    }
+    // The target's effects on this attack: a defense moved for this attack only
+    // (e.g. a vulnerability to its damage type).
+    if ( Number(r.effectDefenseDelta) ) {
+      const d = Number(r.effectDefenseDelta);
+      const from = (r.effectDefenseSources ?? []).map(esc).join(", ");
+      notes.push(`<span class="ol-chip ${d < 0 ? "ol-tr-vulnerable" : "ol-tr-resist"}" title="The target's effects changed its ${esc(r.defenseLabel)} against this attack${from ? `: ${from}` : ""}"><i class="fas ${d < 0 ? "fa-heart-crack" : "fa-shield-halved"}"></i> ${d > 0 ? "+" : "−"}${Math.abs(d)} ${esc(r.defenseLabel)}${from ? ` (${from})` : ""}</span>`);
     }
     // Multi-bane attack: the banes of the roll this target's Bane Resistance kept
     // out while another one landed (or was the row's own).
@@ -3736,6 +3782,22 @@ export function baneActiveEffectData(bane, powerLevel = 0) {
  * @returns {Promise<number|null>}
  */
 /**
+ * The tokens that can be named as the provoker of a Provoked creature: every
+ * token of the scene for the GM, only the VISIBLE ones for a player, minus the
+ * afflicted creature's own, sorted by name.
+ * @param {Actor} afflicted  The creature receiving Provoked.
+ * @returns {Token[]}
+ */
+export function provokerCandidates(afflicted) {
+  return (canvas?.tokens?.placeables ?? [])
+    // A player only sees (and may pick) tokens visible to them; the GM sees all.
+    .filter(t => game.user?.isGM || t.visible)
+    // The provoker is someone ELSE — never the afflicted creature's own token.
+    .filter(t => t.actor && (t.actor !== afflicted))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+/**
  * Prompt for the PROVOKING token when the Provoked bane is applied: a select of
  * scene tokens — every token for the GM, only VISIBLE ones for a player — minus
  * the afflicted creature's own token(s). The pick is stored on the condition
@@ -3748,12 +3810,7 @@ export function baneActiveEffectData(bane, powerLevel = 0) {
  */
 async function promptProvokerToken(afflicted) {
   const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
-  const candidates = (canvas?.tokens?.placeables ?? [])
-    // A player only sees (and may pick) tokens visible to them; the GM sees all.
-    .filter(t => game.user?.isGM || t.visible)
-    // The provoker is someone ELSE — never the afflicted creature's own token.
-    .filter(t => t.actor && (t.actor !== afflicted))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const candidates = provokerCandidates(afflicted);
   if ( !candidates.length ) {
     ui.notifications?.warn("No candidate tokens on the scene — Provoked is applied without a stored provoker.");
     return null;
@@ -3820,7 +3877,7 @@ async function promptDetectionType(boonName) {
  * @param {string[]|null} [current]  The existing allow-list, when updating.
  * @returns {Promise<string[]|null>}  Allowed user ids, or null when dismissed.
  */
-async function promptVisibilityAllowList(actor, boonName, current = null) {
+export async function promptVisibilityAllowList(actor, boonName, current = null) {
   const users = (game.users?.contents ?? []).filter(u => !u.isGM);
   // No players in the world: invisible to every (hypothetical) player.
   if ( !users.length ) return [];
@@ -3849,18 +3906,22 @@ async function promptVisibilityAllowList(actor, boonName, current = null) {
   return Array.isArray(result) ? result : null;
 }
 
-async function promptInvocationPowerLevel(item) {
-  const sys = item.system ?? {};
+/**
+ * The power levels a bane or boon can be invoked at, lowest first: only the
+ * levels at which it actually changes — its minimum and each distinct
+ * power-effect threshold at or above it (Bolster → 3, 6, 8), not every integer
+ * in between — each with that level's effect text where there is one.
+ * @param {Item} item  The bane or boon.
+ * @returns {Array<{level: number, text: string}>}  Never empty.
+ */
+export function invocationLevelChoices(item) {
+  const sys = item?.system ?? {};
   const min = Math.max(0, Math.floor(Number(sys.powerLevel) || 0));
   // Effect text per level, for labels.
   const textFor = lvl => {
     const exact = (sys.powerEffects ?? []).find(pe => Number(pe.powerLevel) === lvl);
     return exact?.effect ? String(exact.effect).trim() : "";
   };
-
-  // Offer only the breakpoint levels: each distinct power-effect threshold that
-  // is at or above the item's minimum. These are the levels where the applied
-  // condition actually differs.
   const breakpoints = (sys.powerEffects ?? [])
     .map(pe => Math.max(0, Math.floor(Number(pe.powerLevel) || 0)))
     .filter(l => l >= min);
@@ -3868,12 +3929,17 @@ async function promptInvocationPowerLevel(item) {
     .filter(l => l >= 1)
     .sort((a, b) => a - b);
   if ( !levels.length ) levels.push(Math.max(1, min));
+  return levels.map(level => ({ level, text: textFor(level) }));
+}
 
+async function promptInvocationPowerLevel(item) {
+  const sys = item.system ?? {};
+  const min = Math.max(0, Math.floor(Number(sys.powerLevel) || 0));
+  // Offer only the breakpoint levels: the levels where the applied condition
+  // actually differs.
   const escape = foundry.utils.escapeHTML ?? (s => s);
-  const options = levels.map(l => {
-    const t = textFor(l);
-    return `<option value="${l}"${l === min ? " selected" : ""}>PL ${l}${t ? ` — ${escape(t).slice(0, 80)}` : ""}</option>`;
-  }).join("");
+  const options = invocationLevelChoices(item).map(({ level: l, text: t }) =>
+    `<option value="${l}"${l === min ? " selected" : ""}>PL ${l}${t ? ` — ${escape(t).slice(0, 80)}` : ""}</option>`).join("");
 
   const result = await OpenLegendDialog.wait({
     window: { title: `Invoke ${item.name}` },
@@ -4067,9 +4133,19 @@ function renderBarrierNote(barrier) {
  *   targeted, stamped on the Undo button so it can re-enable that button.
  * @param {string} [opts.invokerUuid]  The invoking actor or token, when known
  *   (the speaker of the chat card): Polymorph offers its player's forms too.
+ * @param {{tokenUuid: string, name: string}|null} [opts.provoker]  Provoked: who
+ *   provokes, when a dialog already asked (null = nobody stored). Left out, the
+ *   bane asks for it itself.
+ * @param {Record<string, string>|null} [opts.subjects]  Subjects already picked for
+ *   the bane's "Ask the user…" rows, per request signature; a set not answered
+ *   here is still asked about.
+ * @param {boolean} [opts.askPotent]  Polymorph: have its own dialog ask whether the
+ *   bane is Potent, when nothing asked before it.
+ * @param {string} [opts.formUuid]  Polymorph: the form assigned to the action that
+ *   invoked it, offered first in its dialog.
  * @returns {Promise<void>}
  */
-export async function applyBaneToActor(actor, baneUuid, powerLevel = null, potent = false, { sourceTokenUuid = "", invokerUuid = "" } = {}) {
+export async function applyBaneToActor(actor, baneUuid, powerLevel = null, potent = false, { sourceTokenUuid = "", invokerUuid = "", provoker: givenProvoker = undefined, subjects = null, askPotent = false, formUuid = "" } = {}) {
   if ( !actor ) return;
   // A GM can afflict anyone; a player may apply only to a character they own
   // (e.g. dropping a bane onto their own sheet).
@@ -4178,9 +4254,10 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
   // A dismissed dialog applies nothing.
   let polymorph = null;
   if ( isPolymorphBane(bane) ) {
-    polymorph = await preparePolymorph(actor, bane, { powerLevel: powerLevel || null, invokerUuid });
+    polymorph = await preparePolymorph(actor, bane, { powerLevel: powerLevel || null, invokerUuid, formUuid, askPotent, potent });
     if ( !polymorph ) return;
     powerLevel = polymorph.powerLevel;
+    if ( typeof polymorph.potent === "boolean" ) potent = polymorph.potent;
   }
 
   // No explicit level (a drop) → ask which power level to invoke at.
@@ -4196,15 +4273,19 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
   // anything is written (cancel = nothing applied; no candidates = unlinked).
   let provoker = null;
   if ( (bane.name === "Provoked") && game.settings.get("tomucatos-open-legend-rpg-system", "provokedAutomation") ) {
-    provoker = await promptProvokerToken(actor);
-    if ( provoker === false ) return; // dismissed
+    // Already asked by the dialog that applies it (dialogs/apply-invocation.mjs).
+    if ( givenProvoker !== undefined ) provoker = givenProvoker?.tokenUuid ? givenProvoker : null;
+    else {
+      provoker = await promptProvokerToken(actor);
+      if ( provoker === false ) return; // dismissed
+    }
   }
 
   // A bane whose effect leaves a subject to the user ("Ask the user…" rows) asks
   // for it now, for the rows the invoked level unlocks — BEFORE anything is
   // written, so a cancelled prompt applies nothing (see dialogs/effect-prompts.mjs).
   const effectDataList = baneActiveEffectData(bane, powerLevel);
-  const chosenSubjects = await resolveEffectDataPrompts(effectDataList, { name: bane.name, actor });
+  const chosenSubjects = await resolveEffectDataPrompts(effectDataList, { name: bane.name, actor, answers: subjects });
   if ( chosenSubjects === null ) return; // dismissed
 
   const [baneItem] = await actor.createEmbeddedDocuments("Item", [bane.toObject()]);
@@ -4286,14 +4367,14 @@ export async function applyBaneToActor(actor, baneUuid, powerLevel = null, poten
  * @param {boolean} [potent]
  * @returns {Promise<void>}
  */
-export async function applyBaneByTokenUuid(tokenUuid, baneUuid, powerLevel = 0, potent = false, { invokerUuid = "" } = {}) {
+export async function applyBaneByTokenUuid(tokenUuid, baneUuid, powerLevel = 0, potent = false, { invokerUuid = "", formUuid = "" } = {}) {
   const tokenDoc = await fromUuid(tokenUuid);
   const actor = tokenDoc?.actor ?? tokenDoc;
   if ( !actor ) {
     ui.notifications?.warn("Could not find the target to apply the bane.");
     return;
   }
-  return applyBaneToActor(actor, baneUuid, powerLevel, potent, { sourceTokenUuid: tokenUuid, invokerUuid });
+  return applyBaneToActor(actor, baneUuid, powerLevel, potent, { sourceTokenUuid: tokenUuid, invokerUuid, formUuid });
 }
 
 /**
@@ -4619,9 +4700,13 @@ export async function crushingKnockdown(tokenUuid) {
  * @param {number} x  Canvas x.
  * @param {number} y  Canvas y.
  * @param {number|null} [powerLevel]
+ * @param {boolean} [potent]
+ * @param {object} [opts]
+ * @param {string} [opts.formUuid]  Polymorph: the form assigned to the action the
+ *   chip came from, offered first in its dialog.
  * @returns {Promise<void>}
  */
-export async function applyBaneToTokenAt(baneUuid, x, y, powerLevel = null, potent = false) {
+export async function applyBaneToTokenAt(baneUuid, x, y, powerLevel = null, potent = false, { formUuid = "" } = {}) {
   const token = canvas.tokens?.placeables.find(t => {
     const b = t.bounds;
     return b && (x >= b.x) && (x <= b.x + b.width) && (y >= b.y) && (y <= b.y + b.height);
@@ -4630,7 +4715,7 @@ export async function applyBaneToTokenAt(baneUuid, x, y, powerLevel = null, pote
     ui.notifications?.warn("Drop the bane directly onto a token to apply it.");
     return;
   }
-  return applyBaneToActor(token.actor, baneUuid, powerLevel, potent);
+  return applyBaneToActor(token.actor, baneUuid, powerLevel, potent, { formUuid });
 }
 
 /* -------------------------------------------- */
@@ -4754,6 +4839,24 @@ function leveledEffectData(source, powerLevel, { kind, sourceFlag, defaultImg })
 }
 
 /**
+ * The still-running "Nullify Boon Cancelation" effect that keeps a boon from
+ * being granted to an actor (SRD: a canceled boon "cannot benefit ... or be
+ * invoked upon them for 1 minute"), if there is one. An expired blocker (its
+ * duration run out but not yet cleaned up) or a disabled one does not block.
+ * @param {Actor} actor
+ * @param {string} boonName
+ * @returns {ActiveEffect|undefined}
+ */
+export function boonBlocker(actor, boonName) {
+  return actor?.effects?.find(e => {
+    if ( e.disabled ) return false;
+    if ( (e.flags?.openlegend?.blocksBoon ?? "") !== boonName ) return false;
+    const remaining = e.duration?.remaining;
+    return !(Number.isFinite(remaining) && (remaining <= 0));
+  });
+}
+
+/**
  * Grant a boon to an actor: embed the boon item (keeping its full data) and add
  * a derived Active Effect at the given power level directly on the actor (so it
  * shows in the Effects tab regardless of compendium effect-storage quirks).
@@ -4765,9 +4868,17 @@ function leveledEffectData(source, powerLevel, { kind, sourceFlag, defaultImg })
  * @param {Actor} actor       The recipient actor.
  * @param {string} boonUuid   The boon Item's UUID.
  * @param {number|null} [powerLevel]
+ * @param {object} [opts]  What the invocation already decided, so it is not asked
+ *   again: `aura` (what an Aura radiates), `barrier` (a Barrier's properties),
+ *   `resistanceType` (a Resistance's damage type), `shapeshift` (form and
+ *   Alteration score), `detectionType` (a Detection's phenomenon, a key of
+ *   CONFIG.OPENLEGEND.detectionTypes), `visibilityAllow` (the user ids who still
+ *   see an Invisible / Concealment bearer) and `subjects` (subjects picked for the
+ *   boon's "Ask the user…" rows, per request signature). `fromAura` marks a boon
+ *   an aura granted; `rollCtx` is the invocation's roll (Restoration).
  * @returns {Promise<void>}
  */
-export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aura = null, fromAura = "", barrier = null, resistanceType = null, rollCtx = null, shapeshift = null } = {}) {
+export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aura = null, fromAura = "", barrier = null, resistanceType = null, rollCtx = null, shapeshift = null, detectionType = null, visibilityAllow = null, subjects = null } = {}) {
   if ( !actor ) return;
   // A GM can grant to anyone; a player may grant only to a character they own
   // (e.g. dropping a boon onto their own sheet).
@@ -4785,12 +4896,7 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
   // boon (flags.openlegend.blocksBoon, applied by promptNullifyRemoval) refuses
   // the grant. An expired blocker (duration run out but not yet cleaned up) or a
   // disabled one does not block.
-  const blocker = actor.effects.find(e => {
-    if ( e.disabled ) return false;
-    if ( (e.flags?.openlegend?.blocksBoon ?? "") !== boon.name ) return false;
-    const remaining = e.duration?.remaining;
-    return !(Number.isFinite(remaining) && (remaining <= 0));
-  });
+  const blocker = boonBlocker(actor, boon.name);
   if ( blocker ) {
     const escapeB = foundry.utils.escapeHTML ?? (s => s);
     await ChatMessage.create({
@@ -4864,8 +4970,8 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
   if ( alreadyBoon ) {
     const escape0 = foundry.utils.escapeHTML ?? (s => s);
     if ( isInvisibility ) {
-      const allow = await promptVisibilityAllowList(actor, boon.name,
-        alreadyBoon.flags?.openlegend?.visibilityAllow ?? null);
+      const allow = Array.isArray(visibilityAllow) ? visibilityAllow
+        : await promptVisibilityAllowList(actor, boon.name, alreadyBoon.flags?.openlegend?.visibilityAllow ?? null);
       if ( allow === null ) return; // dismissed → keep the current list
       await alreadyBoon.update({ "flags.openlegend.visibilityAllow": allow });
       await ChatMessage.create({
@@ -4905,7 +5011,8 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
   // matching GM-placed "Detection Aura" glows on tokens (drawDetectionGlow).
   // Resolved BEFORE anything is written, so a cancelled prompt applies nothing.
   if ( String(boon.name).trim().toLowerCase() === "detection" ) {
-    const choice = await promptDetectionType(boon.name);
+    const known = CONFIG.OPENLEGEND?.detectionTypes?.[detectionType];
+    const choice = known ? { key: detectionType, label: known.label } : await promptDetectionType(boon.name);
     if ( !choice ) return; // dismissed
     const first = effectDataList[0];
     first.name = `${boon.name} (${choice.label})${powerLevel ? ` PL ${powerLevel}` : ""}`;
@@ -4919,7 +5026,7 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
   // always sees it). Re-applying the boon later re-opens this picker to update
   // the list. Resolved BEFORE anything is written (cancel = no grant).
   if ( isInvisibility ) {
-    const allow = await promptVisibilityAllowList(actor, boon.name);
+    const allow = Array.isArray(visibilityAllow) ? visibilityAllow : await promptVisibilityAllowList(actor, boon.name);
     if ( allow === null ) return; // dismissed
     const first = effectDataList[0];
     first.flags ??= {};
@@ -4931,7 +5038,7 @@ export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aur
   // the pick is stored on the effect, and a row offering a different choice asks
   // again when the level is later raised to it (see dialogs/effect-prompts.mjs).
   // Done BEFORE anything is written, so a cancelled prompt applies nothing.
-  const chosenSubjects = await resolveEffectDataPrompts(effectDataList, { name: boon.name, actor });
+  const chosenSubjects = await resolveEffectDataPrompts(effectDataList, { name: boon.name, actor, answers: subjects });
   if ( chosenSubjects === null ) return; // dismissed
 
   // Resistance boon: the invoker chooses one damage type the bearer resists. The

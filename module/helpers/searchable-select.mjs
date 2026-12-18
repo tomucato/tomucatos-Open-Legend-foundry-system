@@ -20,6 +20,9 @@
  * The box follows the select from then on: it is disabled while the select is,
  * and shows a value set on the select from code once a "change" event is
  * dispatched on it.
+ *
+ * An <option> carrying `data-img` is listed with that picture before its label
+ * (a bane's or a boon's icon).
  * @param {HTMLSelectElement} select
  * @param {object} [options]
  * @param {string} [options.placeholder]     Placeholder of the search box.
@@ -125,6 +128,13 @@ export function searchableSelect(select, { placeholder = "Type to search…", co
       if ( option.disabled ) li.className = "ol-search-select-disabled";
       else li.dataset.index = matches.indexOf(option);
       li.textContent = labelOf(option);
+      if ( option.dataset.img ) {
+        const img = document.createElement("img");
+        img.src = option.dataset.img;
+        img.alt = "";
+        li.prepend(img);
+        li.classList.add("ol-search-select-pictured");
+      }
       list.append(li);
     });
     if ( !shown.length ) {

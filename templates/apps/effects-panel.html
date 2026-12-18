@@ -37,6 +37,10 @@
       </ul>
       {{/if}}
 
+      {{#if fx.seenBy}}
+      <p class="ol-ep-seers"><i class="fas fa-eye"></i> Still seen by: <strong>{{fx.seenBy}}</strong></p>
+      {{/if}}
+
       {{#if fx.description}}
       <div class="ol-ep-desc">{{{fx.description}}}</div>
       {{/if}}
@@ -52,6 +56,9 @@
         {{/if}}
         {{#if fx.canChoose}}
         <button type="button" class="ol-ep-ctl" data-action="chooseSubjects" data-tooltip="Choose what it affects"><i class="fas fa-hand-pointer"></i></button>
+        {{/if}}
+        {{#if fx.canChangeSeers}}
+        <button type="button" class="ol-ep-ctl" data-action="changeSeers" data-tooltip="Change who still sees the token"><i class="fas fa-eye"></i></button>
         {{/if}}
         <button type="button" class="ol-ep-ctl ol-ep-suspend {{#if fx.disabled}}is-on{{/if}}" data-action="toggleSuspend" data-tooltip="{{#if fx.disabled}}Suspended — click to resume{{else}}Suspend (disable without removing){{/if}}"><i class="fas {{#if fx.disabled}}fa-play{{else}}fa-pause{{/if}}"></i></button>
         <button type="button" class="ol-ep-ctl" data-action="edit" data-tooltip="Edit"><i class="fas fa-pen-to-square"></i></button>

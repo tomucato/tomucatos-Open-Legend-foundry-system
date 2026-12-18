@@ -1,7 +1,7 @@
 import { prepareActionRoll } from "../dice/action-roll.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { isSummonAction, summonSlots, summonableMinions, summonFoldersFor } from "../summons.mjs";
-import { isShapeshiftAction, shapeshiftForms, shapeshiftFoldersFor, SHAPESHIFT_FORM_TYPES } from "../shapeshift.mjs";
+import { isShapeshiftAction, isPolymorphAction, isPolymorphBane, shapeshiftForms, shapeshiftFoldersFor, SHAPESHIFT_FORM_TYPES } from "../shapeshift.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -1408,6 +1408,10 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     // invoke (boons store their invoking attribute(s) directly, not an attack).
     context.showBoon = (sys.actionCategory === "boon");
     if ( context.showBoon ) await this._prepareBoonOptions(context, sys, actor);
+    // Polymorph (the bane) takes its form from the same folder as Shapeshift: a
+    // Polymorph action gets the same form picker. After the Multi-Bane context,
+    // whose pair may be the one to hold Polymorph.
+    if ( context.showBane ) this._prepareShapeshiftOptions(context, sys);
 
     // Powerful (Extraordinary): a bane/boon invocation made WITH an item that has
     // the Powerful property gains advantage equal to its value. Offer a picker of
@@ -1788,13 +1792,19 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
    * Build the Shapeshift form picker. A Shapeshift action can be assigned one
    * form from the user's shapeshift forms folder (see module/shapeshift.mjs): it
    * is the form offered first when the boon is granted. Left unassigned, the
-   * grant simply asks. Decorates `context` with showShapeshiftForm + the options.
+   * grant simply asks. A Polymorph action (the bane, alone or as one of a
+   * Multi-Bane Specialist pair) gets the same picker, from the same folder, for
+   * the creature its target is turned into. Decorates `context` with
+   * showShapeshiftForm, shapeshiftPolymorph + the options.
    * @param {object} context
    * @param {object} sys
    * @private
    */
   _prepareShapeshiftOptions(context, sys) {
-    context.showShapeshiftForm = isShapeshiftAction(sys);
+    const paired = !!context.multiBaneOn
+      && String(context.multiBanePairValue ?? "").split("&").some(name => isPolymorphBane(name));
+    context.shapeshiftPolymorph = context.multiBaneOn ? paired : isPolymorphAction(sys);
+    context.showShapeshiftForm = isShapeshiftAction(sys) || context.shapeshiftPolymorph;
     if ( !context.showShapeshiftForm ) return;
     const actor = this.item.actor;
     const folders = shapeshiftFoldersFor([actor]);
@@ -2486,8 +2496,9 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
   }
 
   /**
-   * Store the form assigned to a Shapeshift action: `system.shapeshiftActor`, an
-   * actor uuid, or "" to be asked for the form each time the boon is granted.
+   * Store the form assigned to a Shapeshift or Polymorph action:
+   * `system.shapeshiftActor`, an actor uuid, or "" to be asked for the form each
+   * time the boon is granted or the bane applied.
    * @param {Event} event
    * @private
    */

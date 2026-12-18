@@ -7,10 +7,11 @@
         to flags.openlegend.changePrompts[i] (comma-separated), a pick already made
         to flags.openlegend.changeChoices[i].
       - Action: Bonus (+) / Penalty (−) / Override (=). Not stored — derived
-        from the native value's sign + type. The select posts nothing; the
-        config's _onChangeForm re-signs the native value field when it changes.
+        from the native value's sign + type. Posted as olActions[i] (not a
+        field: the config's _processFormData reads it and drops it).
       - Modifier: Flat / Adv-Dis, posted to flags.openlegend.changeModes[i].
-      - Value: the native (signed) change value — what core persists.
+      - Value: always shown and typed as a positive amount; on save the config
+        signs it from the Action (Penalty → stored negative, as core needs).
       The native type field is a hidden input driven by the Action select.
       Every select is turned into a searchable box by the config's _onRender. --}}
 <li data-index="{{index}}">
@@ -33,7 +34,7 @@
         </select>
     </div>
     <div class="action">
-        <select data-action-select{{#if change.toggleAction}} disabled{{/if}}>
+        <select name="olActions.{{index}}" data-action-select{{#if change.toggleAction}} disabled{{/if}}>
             {{#each actions as |label act|}}
             <option value="{{act}}"{{#if (eq act ../change.action)}} selected{{/if}}>{{label}}</option>
             {{/each}}
@@ -49,9 +50,9 @@
     <div class="value">
         {{!-- readonly (not disabled) on Half/Double and toggle subjects so the
               forced value still posts; the field is self-set, not user-editable. --}}
-        <input type="number" name="{{change.valuePath}}" value="{{change.value}}" step="any"{{#if change.factorAction}} readonly{{/if}}{{#if change.toggleAction}} readonly{{/if}}/>
+        <input type="number" name="{{change.valuePath}}" value="{{change.displayValue}}" min="0" step="any"{{#if change.factorAction}} readonly{{/if}}{{#if change.toggleAction}} readonly{{/if}}/>
     </div>
-    <div class="level" title="Power level this row unlocks at (0 = always active). For each target, the strongest unlocked row applies.">
+    <div class="level" title="{{#if onFeat}}The feat tier this row applies from (0 = always active).{{else}}Power level this row unlocks at (0 = always active).{{/if}} For each target, the strongest unlocked row applies.">
         <input type="number" name="{{change.levelPath}}" value="{{change.level}}" min="0" step="1"/>
     </div>
     <input type="hidden" name="{{change.typePath}}" value="{{change.type}}">
@@ -82,5 +83,14 @@
             Chosen: <strong>{{change.choiceLabel}}</strong>
             <a data-action="clearPromptChoice" data-tooltip="Forget this pick: the user is asked again when the effect is saved."><i class="fa-solid fa-rotate-left"></i> ask again</a>
         </span>
+    </div>
+    {{!-- "Only while": the row applies only while every condition holds. The
+          lines are drawn by the config sheet from the hidden input (the row's
+          conditions as JSON, posted to flags.openlegend.changeConditions[i]). --}}
+    <div class="ol-change-conditions" data-conditions>
+        <span class="ol-cond-label">Only while <i class="fas fa-circle-info ol-info-tip" data-tooltip-direction="UP" data-tooltip-html="The change applies only while &lt;strong&gt;every&lt;/strong&gt; condition holds, and stops by itself when one no longer does.&lt;br&gt;&lt;br&gt;&lt;strong&gt;Incoming attack&lt;/strong&gt; conditions (the attack's damage type, the defense it targets) are checked when an attack against the character is resolved: use them on a defense, e.g. Guard Penalty 3 only while the attack's damage type is Fire."></i></span>
+        <div class="ol-cond-lines" data-cond-lines></div>
+        <a class="ol-cond-add" data-action="addCondition"><i class="fa-solid fa-plus"></i> Add condition</a>
+        <input type="hidden" name="{{change.conditionsPath}}" value="{{change.conditionsJson}}" data-conditions-json>
     </div>
 </li>

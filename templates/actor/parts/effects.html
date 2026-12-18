@@ -138,7 +138,7 @@
             <a class="item-control feat-step {{#unless effect.canRaise}}is-disabled{{/unless}}" data-action="effectLevelStep" data-direction="up" title="Raise power level"><i class="fas fa-plus"></i></a>
           </span>
           {{else if effect.powerLevel}}
-          <span class="feat-tier-now">{{effect.powerLevel}}</span>
+          <span class="feat-tier-now"{{#if effect.levelTitle}} title="{{effect.levelTitle}}"{{/if}}>{{effect.powerLevel}}</span>
           {{else}}
           <span class="feat-tier-now">&mdash;</span>
           {{/if}}

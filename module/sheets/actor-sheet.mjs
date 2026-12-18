@@ -7,6 +7,7 @@ import { openFormTokenConfig } from "../dialogs/form-token-config.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
 import { selectableDocuments } from "../helpers/utils.mjs";
 import { resolveEffectPrompts, hasReachedPrompts, effectActsOnActor } from "../dialogs/effect-prompts.mjs";
+import { effectLevel } from "../helpers/effect-prompts.mjs";
 import { endShapeshift } from "../shapeshift.mjs";
 import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
@@ -1023,7 +1024,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         const stack = Math.max(1, Math.floor(Number(fl.stackLevel) || 1));
         return { pl: stack, defined, stacking: true, canRaise: stack < max, canLower: stack > 1 };
       }
-      const pl = Number(fl.powerLevel ?? 0);
+      // On a feat the level is the feat's tier (see effectLevel).
+      const pl = effectLevel(effect);
       return { pl, defined, stacking: false, canRaise: defined.some(l => l > pl), canLower: defined.some(l => l < pl) };
     };
 
@@ -1081,7 +1083,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           label: d.subject,
           value: d.detail,
           level: Math.max(0, Math.floor(Number(c.level ?? changeLevels[i]) || 0)),
-          active: !effect.disabled && (effect.isChangeActive?.(c) ?? true)
+          active: !effect.disabled && (effect.isChangeLive?.(c) ?? effect.isChangeActive?.(c) ?? true)
         };
       });
 
@@ -1142,6 +1144,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           editable: false,
           hasLevels: false,
           powerLevel: pl,
+          // On a feat the column shows the feat's tier.
+          levelTitle: (item.type === "feat") ? "The feat's tier" : "Power Level",
           canRaise: false,
           canLower: false,
           canChoose: canChoose(effect)
@@ -2392,8 +2396,10 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       foundry.utils.setProperty(data, "flags.openlegend.substitution", { primary: sub.primary, dependent: sub.dependent });
     }
 
-    // Multi-take feats: each copy must be a different choice.
-    if ( owned.length && sys.multi ) {
+    // Multi-take feats: each copy must be a different choice. A feat with no
+    // choice of its own (its copies differ by what their effect's conditions
+    // "Chosen when applied" are set to, asked once it is added) may be taken again.
+    if ( owned.length && sys.multi && data.system.choice?.value ) {
       const norm = s => String(s ?? "").trim().toLowerCase();
       if ( owned.some(i => norm(i.system?.choice?.value) === norm(data.system.choice?.value)) ) {
         ui.notifications?.warn(

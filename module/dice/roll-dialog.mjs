@@ -112,11 +112,23 @@ export function actorRollModifiers(actor, { attack = false, attribute = null } =
     if ( n > 0 ) out.push({ label, advantage: n });
     else if ( n < 0 ) out.push({ label, disadvantage: -n });
   };
+  // One row per effect that set a flag, named after it (recorded while the
+  // effects applied); whatever no effect accounts for (an effect from another
+  // module writing the flag directly) stays as a generic row.
+  const recorded = actor?._olRollModSources ?? {};
+  const pushNamed = (key, total, scope, fallback) => {
+    let rest = Number(total ?? 0);
+    for ( const [name, n] of Object.entries(recorded[key] ?? {}) ) {
+      push(scope ? `${name} (${scope})` : name, n);
+      rest -= n;
+    }
+    push(fallback, rest);
+  };
   // Current model: signed net flags written by the new Adv/Dis modifier.
-  push("Active effects", f.rollMod);
+  pushNamed("flags.openlegend.rollMod", f.rollMod, "", "Active effects");
   if ( attribute ) {
     const attr = CONFIG.OPENLEGEND?.attributeLabels?.[attribute] ?? attribute;
-    push(`Active effects (${attr})`, f.attrMod?.[attribute]);
+    pushNamed(`flags.openlegend.attrMod.${attribute}`, f.attrMod?.[attribute], attr, `Active effects (${attr})`);
     // Extraordinary item granting Advantage on the actor's OWN attribute: when
     // the actor's score leads its item attribute by 1–2, the item gives up its
     // (lower) score and instead grants Advantage 1 on rolls with their own. That
@@ -125,10 +137,10 @@ export function actorRollModifiers(actor, { attack = false, attribute = null } =
     const ia = (actor?.system?.itemAttributes ?? []).find(a => (a.key === attribute) && (a.mode === "own+adv"));
     if ( ia?.advantage > 0 ) push(`Extraordinary item (${ia.source})`, ia.advantage);
   }
-  if ( attack ) push("Active effects (attacks)", f.attackMod);
+  if ( attack ) pushNamed("flags.openlegend.attackMod", f.attackMod, "attacks", "Active effects (attacks)");
   // Non-attack scope: every action roll EXCEPT an attack (attribute checks, boon
   // invocations, interrupt/defend rolls). Skipped when this is an attack roll.
-  else push("Active effects (non-attack)", f.nonAttackMod);
+  else pushNamed("flags.openlegend.nonAttackMod", f.nonAttackMod, "non-attack", "Active effects (non-attack)");
   // Mount/vehicle damage level (SRD Damage Threshold): disadvantage equal to the
   // current damage level on ALL of the mount's action rolls.
   const mountDamage = CONFIG.OPENLEGEND?.mountDamageState?.(actor);
@@ -198,8 +210,8 @@ export async function openRollDialog({ title, bonusDice, advantage = 0, disadvan
     const adv = Math.max(0, Number(m.advantage ?? 0));
     const dis = Math.max(0, Number(m.disadvantage ?? 0));
     const parts = [];
-    if ( adv ) parts.push(`<strong class="ol-src-adv">+${adv} Adv</strong>`);
-    if ( dis ) parts.push(`<strong class="ol-src-dis">&minus;${dis} Dis</strong>`);
+    if ( adv ) parts.push(`<strong class="ol-src-adv">${adv} Adv</strong>`);
+    if ( dis ) parts.push(`<strong class="ol-src-dis">${dis} Dis</strong>`);
     // Informational source (no adv/dis), e.g. Guided Weapons' extra d20.
     if ( m.note ) parts.push(`<strong class="ol-src-adv">${esc(m.note)}</strong>`);
     if ( !parts.length ) return "";
@@ -527,7 +539,7 @@ export async function openRollDialog({ title, bonusDice, advantage = 0, disadvan
             const red = Math.max(0, Math.floor(Number(res.reduction) || 0));
             if ( state.targetingDis > 0 ) {
               const feat = red > 0 ? ` (${raw} &minus; ${red} ${esc(res.reductionLabel ?? "feat")})` : "";
-              penalty.innerHTML = `Multi-targeting: <strong class="ol-src-dis">&minus;${state.targetingDis} Dis</strong>${feat}`;
+              penalty.innerHTML = `Multi-targeting: <strong class="ol-src-dis">${state.targetingDis} Dis</strong>${feat}`;
             } else if ( raw > 0 ) {
               penalty.innerHTML = `Multi-targeting: <strong class="ol-src-adv">no penalty</strong> &mdash; negated by ${esc(res.reductionLabel ?? "feats")}`;
             } else {
