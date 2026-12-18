@@ -1,6 +1,42 @@
 import { buildFormula } from "../dice/roll-dialog.mjs";
 import { shapeshiftEffect } from "../shapeshift.mjs";
 
+/**
+ * Round a speed DOWN to the nearest 5' increment, never below 0.
+ * @param {number} feet
+ * @returns {number}
+ */
+function roundSpeedDown(feet) {
+  return Math.max(0, Math.floor((Number(feet) || 0) / 5) * 5);
+}
+
+/**
+ * A flat Active Effect on Speed (Fatigued's half speed, a −10' penalty) applies
+ * in the final phase, after prepareDerivedData worked Speed out. Round what it
+ * leaves DOWN to the nearest 5' (25' halved → 10'), itemize it in the Speed
+ * breakdown, and carry it to the climb / fly / swim speeds a feat makes equal
+ * to Speed. A plain function, not a private method: an unlinked token's actor
+ * is prepared inside the base constructor, before private methods exist.
+ * @param {Actor} actor
+ */
+function roundEffectSpeed(actor) {
+  const speed = actor.system?.speed;
+  const before = actor._olSpeedBeforeEffects;
+  if ( !speed || !Number.isFinite(before) ) return;
+  const raw = Number(speed.value);
+  if ( !Number.isFinite(raw) || (raw === before) ) return;
+  const rounded = roundSpeedDown(raw);
+  const rows = actor.system.speedBreakdown;
+  if ( Array.isArray(rows) ) {
+    rows.push({ label: "Active effects", value: raw - before });
+    if ( rounded !== raw ) rows.push({ label: "Rounded down to 5'", value: rounded - raw });
+  }
+  speed.value = rounded;
+  for ( const mode of ["climb", "fly", "swim"] ) {
+    if ( speed.modeSource?.[mode] === "feat" ) speed[mode] = rounded;
+  }
+}
+
 export class OpenLegendActor extends Actor {
   /**
    * The actor types whose climb / fly / swim speeds can be set by hand (the Speed
@@ -34,7 +70,21 @@ export class OpenLegendActor extends Actor {
    */
   prepareData() {
     super.prepareData();
+    roundEffectSpeed(this);
+    // What the sheet worked out, kept for the next preparation: an effect row
+    // that must apply before the sheet is worked out (a flat change to an
+    // attribute) reads its "Only while" conditions on max HP, the defenses or
+    // Speed from here (helpers/effect-conditions.mjs).
+    const sys = this.system ?? {};
+    this._olConditionState = {
+      hpMax: Number(sys.health?.max ?? 0),
+      guard: Number(sys.defenses?.guard?.value ?? 0),
+      toughness: Number(sys.defenses?.toughness?.value ?? 0),
+      resolve: Number(sys.defenses?.resolve?.value ?? 0),
+      speed: Number(sys.speed?.value ?? 0)
+    };
   }
+
 
   /**
    * @override
@@ -48,6 +98,9 @@ export class OpenLegendActor extends Actor {
    */
   prepareBaseData() {
     super.prepareBaseData();
+    // Which effect gave each adv/dis roll flag its value (filled while the
+    // effects apply, read by the roll dialog to name the sources).
+    this._olRollModSources = {};
     const effect = shapeshiftEffect(this);
     if ( !effect ) {
       if ( this.system ) delete this.system.shapeshift;
@@ -719,8 +772,9 @@ export class OpenLegendActor extends Actor {
         rows.push({ label, value: -armorSpeedPenalty });
         spd -= armorSpeedPenalty;
       }
-      const ceil = Math.max(0, Math.ceil(spd));
-      if ( ceil !== spd ) rows.push({ label: "Rounded", value: ceil - spd });
+      // A changed speed rounds DOWN to the nearest 5' (25' halved is 10', not 12.5').
+      const ceil = (spd === base) ? Math.max(0, spd) : roundSpeedDown(spd);
+      if ( ceil !== spd ) rows.push({ label: "Rounded down to 5'", value: ceil - spd });
       sys.speed.value = ceil;
       sys.speedBreakdown = rows;
 
@@ -742,6 +796,8 @@ export class OpenLegendActor extends Actor {
         sys.speed.modeSource[mode] = set ? "override" : (feats[mode] ? "feat" : "");
       }
     }
+    // Speed before the final-phase effects, for #roundEffectSpeed.
+    this._olSpeedBeforeEffects = sys.speed ? Number(sys.speed.value) : undefined;
 
     // Initiative is derived from Agility (overridable later).
     if ( sys.initiative ) {

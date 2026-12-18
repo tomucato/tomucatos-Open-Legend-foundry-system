@@ -1,6 +1,7 @@
 {{!-- The Changes tab. Mirrors core changes.hbs plus: the effect's current
       Power Level (which level's rows apply), and a Level column header for the
-      per-row level inputs (see change.hbs). The help of a field is the tooltip
+      per-row level inputs (see change.hbs). On a feat the level is the feat's
+      tier, so the field reads "Starting Tier" and the column "Tier". The help of a field is the tooltip
       of the info icon beside its label (`ol-info-tip`), not a line under it. --}}
 <section class="tab changes{{#if tab.active}} active{{/if}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
     <div class="form-group ol-effect-stacking">
@@ -10,7 +11,7 @@
         </div>
     </div>
     <div class="form-group ol-effect-pl">
-        <label>{{#if stacking}}Stack Level{{else}}Starting Power Level{{/if}} <i class="fas fa-circle-info ol-info-tip" data-tooltip-direction="UP" data-tooltip="{{#if stacking}}Rows apply cumulatively while this stack level reaches their Level.{{else}}Rows with a Level apply only while this power level reaches it — for each key, the strongest unlocked row wins. Level 0 rows always apply.{{/if}}"></i></label>
+        <label>{{#if stacking}}Stack Level{{else if onFeat}}Starting Tier{{else}}Starting Power Level{{/if}} <i class="fas fa-circle-info ol-info-tip" data-tooltip-direction="UP" data-tooltip="{{#if stacking}}Rows apply cumulatively while this stack level reaches their Level.{{else if onFeat}}A row applies from the feat tier in its Tier column: Tier 1 rows from Tier 1, Tier 2 rows once the feat is at Tier 2, and so on; for each key, the strongest unlocked row wins. Tier 0 rows always apply. The effect is at the feat's tier, or at this Starting Tier when it is higher.{{#if featTier}} The feat is at Tier {{featTier}} now.{{/if}}{{else}}Rows with a Level apply only while this power level reaches it — for each key, the strongest unlocked row wins. Level 0 rows always apply.{{/if}}"></i></label>
         <div class="form-fields">
             <input type="number" name="flags.openlegend.{{#if stacking}}stackLevel{{else}}powerLevel{{/if}}" value="{{currentLevel}}" min="0" step="1"/>
         </div>
@@ -24,7 +25,7 @@
         <div class="action">Action</div>
         <div class="modifier">Modifier</div>
         <div class="value">Value</div>
-        <div class="level">Level</div>
+        <div class="level">{{#if onFeat}}Tier <i class="fas fa-circle-info ol-info-tip" data-tooltip-direction="UP" data-tooltip="The feat tier a row applies from: a Tier 2 row applies once the feat is at Tier 2. Tier 0 rows always apply."></i>{{else}}Level{{/if}}</div>
         <div class="controls">
             <button type="button" class="inline-control icon fa-regular fa-square-plus" data-action="addChange"></button>
         </div>

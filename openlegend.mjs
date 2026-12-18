@@ -336,7 +336,7 @@ Hooks.once('init', async function() {
   registerMacroSyncSetting();
   game.settings.registerMenu(OPENLEGEND.SYSTEM_ID, "summonFolderMenu", {
     name: "Summoned Monsters Folder",
-    label: "Choose Summoned Monsters Folder",
+    label: "Change Folder",
     hint: "Pick the Actors folder holding the minions you can assign to a Summon Creature action. Each user has their own.",
     icon: "fas fa-ghost",
     type: OpenLegendSummonFolderConfig,
@@ -348,9 +348,9 @@ Hooks.once('init', async function() {
   // Open to players — everyone picks their own.
   registerShapeshiftSettings();
   game.settings.registerMenu(OPENLEGEND.SYSTEM_ID, "shapeshiftFolderMenu", {
-    name: "Shapeshift Forms Folder",
-    label: "Choose Shapeshift Forms Folder",
-    hint: "Pick the Actors folder holding the NPC and character sheets you can shapeshift into with the Shapeshift boon. Each user has their own.",
+    name: "Shapeshift & Polymorph Forms Folder",
+    label: "Choose Forms Folder",
+    hint: "Pick the Actors folder holding the NPC and character sheets you can shapeshift into with the Shapeshift boon. The Polymorph bane uses this same folder: its forms are the creatures you can turn a target into. Each user has their own.",
     icon: "fas fa-paw",
     type: OpenLegendShapeshiftFolderConfig,
     restricted: false
@@ -1036,12 +1036,13 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
     btn.addEventListener("click", async ev => {
       ev.preventDefault();
       btn.disabled = true;
-      const { tokenUuid, baneUuid, powerLevel, potent } = btn.dataset;
+      // data-polymorph-form: the form assigned to a Polymorph action, offered first.
+      const { tokenUuid, baneUuid, powerLevel, potent, polymorphForm } = btn.dataset;
       // Who invoked it (the card's speaker): Polymorph offers that player's forms.
       const speaker = message?.speaker ?? {};
       const invokerUuid = (speaker.scene && speaker.token) ? `Scene.${speaker.scene}.Token.${speaker.token}`
         : (speaker.actor ? `Actor.${speaker.actor}` : "");
-      await applyBaneByTokenUuid(tokenUuid, baneUuid, Number(powerLevel), potent === "1", { invokerUuid });
+      await applyBaneByTokenUuid(tokenUuid, baneUuid, Number(powerLevel), potent === "1", { invokerUuid, formUuid: polymorphForm ?? "" });
       btn.classList.add("is-applied");
       // Keep the pristine label so the afflicted card's Undo can restore it.
       btn.dataset.origHtml = btn.innerHTML;
@@ -1204,7 +1205,7 @@ Hooks.on("dropCanvasData", (canvas, data) => {
   // Our bane handle (from a bane-attack chat card): apply the bane at the chosen
   // power level to the token at the drop point.
   if ( data?.type === "openlegend.bane" && data.baneUuid ) {
-    applyBaneToTokenAt(data.baneUuid, data.x, data.y, Number(data.powerLevel) || 0, !!data.potent);
+    applyBaneToTokenAt(data.baneUuid, data.x, data.y, Number(data.powerLevel) || 0, !!data.potent, { formUuid: data.formUuid ?? "" });
     return false;
   }
 

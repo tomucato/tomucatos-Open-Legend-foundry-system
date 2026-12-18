@@ -281,6 +281,11 @@ export function isPolymorphBane(bane) {
   return String(name ?? "").trim().toLowerCase() === "polymorph";
 }
 
+/** Whether an action invokes the Polymorph bane. */
+export function isPolymorphAction(sys = {}) {
+  return (sys.actionCategory === "bane") && isPolymorphBane(sys.baneName);
+}
+
 /** Whether a payload is a Polymorph's (a bane) rather than a Shapeshift's (a boon). */
 function isPolymorph(payload) {
   return payload?.kind === "polymorph";
@@ -910,7 +915,7 @@ async function promptShapeshift({ target, boon, forms, powerLevel = null, altera
       </div>
       <div class="ol-shapeshift-tab-panel" role="tabpanel" data-form-panel="pick"${startMode === "pick" ? "" : " hidden"}>
         ${noForms
-          ? `<p class="ol-shapeshift-no-forms">No form in the Shapeshift forms folder yet. File NPC or character sheets in it (system settings: Shapeshift Forms Folder), or use the Quick form tab.</p>`
+          ? `<p class="ol-shapeshift-no-forms">No form in the Shapeshift forms folder yet. File NPC or character sheets in it (system settings: Shapeshift & Polymorph Forms Folder), or use the Quick form tab.</p>`
           : `<div class="form-fields"><select id="${id("form")}" name="formUuid" aria-label="New form">${formOptions}</select></div>`}
       </div>
       <div class="ol-shapeshift-tab-panel" role="tabpanel" data-form-panel="quick"${startMode === "quick" ? "" : " hidden"}>
@@ -1313,12 +1318,13 @@ export async function applyShapeshift(actor, boon, { powerLevel = null, alterati
  * @param {number|null} [opts.powerLevel]   A decided level (an action's roll), or null to ask.
  * @param {string} [opts.invokerUuid]       The invoking actor or token, when known: a
  *   GM is then offered the forms of the player who owns it too.
+ * @param {string} [opts.formUuid]          The form assigned to the action, offered first.
  * @param {boolean} [opts.askPotent]        Also ask whether the bane is Potent (the
  *   answer comes back as `potent`), starting from `opts.potent`.
  * @param {boolean} [opts.potent]
  * @returns {Promise<{powerLevel: number, formName: string, payload: object, note: string, warnings: string[], borrowed: {actions: string[], weapons: number}, potent?: boolean}|null>}
  */
-export async function preparePolymorph(actor, bane, { powerLevel = null, invokerUuid = "", askPotent = false, potent = false } = {}) {
+export async function preparePolymorph(actor, bane, { powerLevel = null, invokerUuid = "", formUuid = "", askPotent = false, potent = false } = {}) {
   if ( !actor?.system?.attributes ) {
     ui.notifications?.warn(`${actor?.name ?? "That actor"} has no attributes to polymorph.`);
     return null;
@@ -1326,8 +1332,13 @@ export async function preparePolymorph(actor, bane, { powerLevel = null, invoker
   const invokerDoc = invokerUuid ? await fromUuid(invokerUuid).catch(() => null) : null;
   const invoker = invokerDoc?.actor ?? invokerDoc ?? null;
   const forms = shapeshiftForms([actor, invoker]).filter(f => f.uuid !== actor.uuid);
+  // A form assigned to the action stays offered even when it has since left the folder.
+  if ( formUuid && (formUuid !== actor.uuid) && !forms.some(f => f.uuid === formUuid) ) {
+    const assigned = foundry.utils.fromUuidSync(formUuid, { strict: false });
+    if ( assigned && SHAPESHIFT_FORM_TYPES.includes(assigned.type) ) forms.unshift(formEntry(assigned, assigned.folder?.name ?? ""));
+  }
 
-  const picked = await promptShapeshift({ kind: "polymorph", target: actor, boon: bane, forms, powerLevel: powerLevel || null, askPotent, potent });
+  const picked = await promptShapeshift({ kind: "polymorph", target: actor, boon: bane, forms, formUuid, powerLevel: powerLevel || null, askPotent, potent });
   if ( !picked ) return null;
   const formActor = picked.quick ? null : await fromUuid(picked.formUuid).catch(() => null);
   if ( !picked.quick && (!formActor || !SHAPESHIFT_FORM_TYPES.includes(formActor.type)) ) {
@@ -1742,7 +1753,7 @@ export function registerShapeshiftHooks() {
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 /**
- * "Shapeshift Forms Folder" settings menu. A player picks their own folder; a GM
+ * "Shapeshift & Polymorph Forms Folder" settings menu. A player picks their own folder; a GM
  * gets one row per user.
  */
 export class OpenLegendShapeshiftFolderConfig extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -1752,7 +1763,7 @@ export class OpenLegendShapeshiftFolderConfig extends HandlebarsApplicationMixin
     id: "openlegend-shapeshift-folder-config",
     classes: ["openlegend", "ol-defense-report", "ol-dialog", "ol-shapeshift-folder-config"],
     tag: "form",
-    window: { title: "Shapeshift Forms Folder", icon: "fas fa-paw", contentClasses: ["standard-form"] },
+    window: { title: "Shapeshift & Polymorph Forms Folder", icon: "fas fa-paw", contentClasses: ["standard-form"] },
     position: { width: 480 },
     form: { handler: OpenLegendShapeshiftFolderConfig.#onSubmit, closeOnSubmit: true }
   };

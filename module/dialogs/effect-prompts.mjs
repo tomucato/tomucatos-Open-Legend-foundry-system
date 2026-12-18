@@ -1,5 +1,6 @@
 /**
- * Asking the user for the subject of an effect's "Ask the user…" change rows.
+ * Asking the user for the subject of an effect's "Ask the user…" change rows,
+ * and for the value of its conditions that are "Chosen when applied".
  *
  * Three entry points, all ending in the same dialog:
  *   - resolveEffectDataPrompts  before a bane / boon / effect item is applied, on
@@ -13,7 +14,8 @@
  *
  * What there is to ask is worked out in helpers/effect-prompts.mjs.
  */
-import { pendingPrompts, choicesWith, promptRows } from "../helpers/effect-prompts.mjs";
+import { pendingPrompts, choicesWith, promptRows, conditionPrompts, conditionChoicesWith } from "../helpers/effect-prompts.mjs";
+import { conditionRefLists } from "../helpers/effect-conditions.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
 import { OpenLegendDialog } from "../helpers/dialog.mjs";
 
@@ -58,6 +60,67 @@ export function optionsHtml(request) {
 }
 
 /**
+ * What the rows of a "Chosen when applied" condition do, e.g. "All Defenses —
+ * Penalty 3".
+ * @param {ActiveEffect|object} effect
+ * @param {{rows: number[]}} request
+ * @returns {string[]}
+ */
+function conditionEffects(effect, request) {
+  const cfg = CONFIG.OPENLEGEND ?? {};
+  const source = sourceOf(effect);
+  const flags = source.flags?.openlegend ?? {};
+  const unit = flags.stacking ? "level" : "PL";
+  return request.rows.map(index => {
+    const change = source.system?.changes?.[index] ?? {};
+    const picked = cfg.isPromptKey?.(change.key) ? (flags.changeChoices?.[index] || "") : change.key;
+    const { subject, detail } = cfg.describeChange({ ...change, key: picked || change.key, modifierType: flags.changeModes?.[index] });
+    const level = Math.max(0, Math.floor(Number(flags.changeLevels?.[index]) || 0));
+    const text = subject ? `${subject} — ${detail}` : detail;
+    return level ? `${text} from ${unit} ${level}` : text;
+  });
+}
+
+/** The banes, boons, feats… a condition can name, read once per dialog. */
+let refListsCache = null;
+
+/**
+ * What a "Chosen when applied" condition can be set to: its fixed entries
+ * ("Any energy type", the damage types, the defenses…) and the banes, boons,
+ * feats, perks and flaws of the compendiums and the world.
+ * @param {string} type  A condition type.
+ * @returns {Promise<Array<{value: string, label: string, img?: string}>>}
+ */
+async function conditionOptions(type) {
+  const cfg = CONFIG.OPENLEGEND ?? {};
+  const meta = cfg.effectConditions?.[type];
+  if ( !meta?.ref ) return [];
+  const fixed = Object.entries(cfg.conditionFixedRefOptions?.(meta.ref) ?? {}).map(([value, label]) => ({ value, label }));
+  let read = [];
+  if ( ["bane", "boon", "feat", "perk", "flaw"].includes(meta.ref) ) {
+    refListsCache ??= conditionRefLists().finally(() => setTimeout(() => { refListsCache = null; }, 30000));
+    read = (await refListsCache)[meta.ref] ?? [];
+  }
+  return [...fixed, ...read];
+}
+
+/**
+ * The condition requests of an effect (or effect data), ready for the dialog.
+ * @param {ActiveEffect|object} effect
+ * @param {object} [options]  As for conditionPrompts.
+ * @returns {Promise<Array<object>>}
+ */
+async function conditionRequests(effect, options = {}) {
+  const out = [];
+  for ( const request of conditionPrompts(effect, options) ) {
+    const choices = await conditionOptions(request.type);
+    if ( !choices.length ) continue;
+    out.push({ ...request, choices, effects: conditionEffects(effect, request) });
+  }
+  return out;
+}
+
+/**
  * The dialog: one searchable picker per request.
  * @param {object} config
  * @param {string} config.name          The effect (or its bane / boon), for the title.
@@ -66,9 +129,9 @@ export function optionsHtml(request) {
  *   `effects` (string[], what its rows do).
  * @returns {Promise<string[]|null>}  The subject id picked per request, or null when dismissed.
  */
-export async function promptEffectSubjects({ name, actorName = "", requests }) {
+export async function promptEffectSubjects({ name, actorName = "", requests = [], conditions = [] }) {
   const cfg = CONFIG.OPENLEGEND ?? {};
-  const fields = requests.map((request, i) => {
+  const subjectFields = requests.map((request, i) => {
     const hint = request.effects?.length ? `<p class="hint">${escape(request.effects.join(" · "))}</p>` : "";
     return `
       <div class="form-group ol-effect-prompt-field">
@@ -79,28 +142,61 @@ export async function promptEffectSubjects({ name, actorName = "", requests }) {
         ${hint}
       </div>`;
   }).join("");
-  const nouns = requests.map(r => cfg.promptSetNoun(r.tokens));
-  const what = (requests.length === 1) ? nouns[0] : "Subjects";
+  // A condition "Chosen when applied": its value, e.g. the attack's damage type.
+  const conditionFields = conditions.map((request, i) => {
+    const meta = cfg.effectConditions?.[request.type] ?? {};
+    const hint = request.effects?.length ? `<p class="hint">Limits: ${escape(request.effects.join(" · "))}</p>` : "";
+    const selected = request.current || "";
+    const options = [`<option value=""${selected ? "" : " selected"}></option>`, ...request.choices.map(o =>
+      `<option value="${escape(o.value)}"${o.value === selected ? " selected" : ""}${o.img ? ` data-img="${escape(o.img)}"` : ""}>${escape(o.label)}</option>`)];
+    return `
+      <div class="form-group ol-effect-prompt-field">
+        <label for="ol-effect-cond-${i}">${escape(meta.label ?? request.type)}</label>
+        <div class="form-fields">
+          <select id="ol-effect-cond-${i}" name="cond${i}">${options.join("")}</select>
+        </div>
+        ${hint}
+      </div>`;
+  }).join("");
+  const fields = subjectFields + conditionFields;
+  const nouns = [
+    ...requests.map(r => cfg.promptSetNoun(r.tokens)),
+    ...conditions.map(r => cfg.effectConditions?.[r.type]?.label ?? r.type)
+  ];
+  const what = (nouns.length === 1) ? nouns[0] : (conditions.length ? "Choices" : "Subjects");
   const on = actorName ? ` on <strong>${escape(actorName)}</strong>` : "";
+  const intro = conditions.length
+    ? `Choose for <strong>${escape(name)}</strong>${on}.`
+    : `Choose what <strong>${escape(name)}</strong> affects${on}.`;
 
   const picked = await OpenLegendDialog.wait({
     window: { title: `${name} — Choose ${what}` },
     classes: ["openlegend", "ol-effect-prompt"],
     position: { width: 420 },
-    content: `<p class="ol-effect-prompt-intro">Choose what <strong>${escape(name)}</strong> affects${on}.</p>${fields}`,
+    content: `<p class="ol-effect-prompt-intro">${intro}</p>${fields}`,
     rejectClose: false,
     render: (event, dialog) => {
       const selects = [...dialog.element.querySelectorAll(".ol-effect-prompt-field select")];
-      selects.forEach(select => searchableSelect(select));
+      selects.forEach(select => searchableSelect(select, { allowEmpty: select.name.startsWith("cond") }));
     },
     buttons: [
       { action: "ok", label: "Choose", icon: "fas fa-check", default: true,
-        callback: (event, button) => requests.map((r, i) => button.form.elements[`prompt${i}`]?.value ?? "") },
+        callback: (event, button) => ({
+          subjects: requests.map((r, i) => button.form.elements[`prompt${i}`]?.value ?? ""),
+          conditions: conditions.map((r, i) => button.form.elements[`cond${i}`]?.value ?? "")
+        }) },
       { action: "cancel", label: "Cancel", icon: "fas fa-times", callback: () => null }
     ]
   });
-  if ( !Array.isArray(picked) ) return null;
-  return picked.every((id, i) => requests[i].options.includes(id)) ? picked : null;
+  if ( !picked || !Array.isArray(picked.subjects) ) return null;
+  if ( !picked.subjects.every((id, i) => requests[i].options.includes(id)) ) return null;
+  // A condition left empty stays to be chosen (its rows wait for it).
+  const conditionAnswers = {};
+  conditions.forEach((request, i) => {
+    const value = picked.conditions[i];
+    if ( value && request.choices.some(o => o.value === value) ) conditionAnswers[request.type] = value;
+  });
+  return { subjects: picked.subjects, conditions: conditionAnswers };
 }
 
 /* -------------------------------------------- */
@@ -149,19 +245,31 @@ export async function resolveEffectDataPrompts(list, { name = "Effect", actor = 
     if ( answer && request.options.includes(answer) ) answers[request.signature] = answer;
   }
   const open = requests.filter(request => !(request.signature in answers));
-  if ( open.length ) {
-    const picked = await promptEffectSubjects({ name, actorName: actor?.name ?? "", requests: open });
+  // Conditions "Chosen when applied", one question per condition type across the list.
+  const conditions = [];
+  for ( const data of list ) {
+    for ( const request of await conditionRequests(data) ) {
+      const existing = conditions.find(r => r.type === request.type);
+      if ( existing ) existing.effects.push(...request.effects);
+      else conditions.push(request);
+    }
+  }
+  let conditionAnswers = {};
+  if ( open.length || conditions.length ) {
+    const picked = await promptEffectSubjects({ name, actorName: actor?.name ?? "", requests: open, conditions });
     if ( !picked ) return null;
-    open.forEach((request, i) => { answers[request.signature] = picked[i]; });
+    open.forEach((request, i) => { answers[request.signature] = picked.subjects[i]; });
+    conditionAnswers = picked.conditions;
   }
 
   list.forEach((data, i) => {
-    if ( !promptRows(data).length ) return;
+    const subjects = promptRows(data).length > 0;
+    const conds = Object.keys(conditionChoicesWith(data, conditionAnswers)).length > 0;
+    if ( !subjects && !conds ) return;
     data.flags = { ...(data.flags ?? {}) };
-    data.flags.openlegend = {
-      ...(data.flags.openlegend ?? {}),
-      changeChoices: choicesWith(data, answers, pending[i].fills)
-    };
+    data.flags.openlegend = { ...(data.flags.openlegend ?? {}) };
+    if ( subjects ) data.flags.openlegend.changeChoices = choicesWith(data, answers, pending[i].fills);
+    if ( conds ) data.flags.openlegend.conditionChoices = conditionChoicesWith(data, conditionAnswers);
   });
   return requests.map(request => cfg.effectSubjects[answers[request.signature]]?.label ?? answers[request.signature]);
 }
@@ -196,7 +304,7 @@ export function effectActsOnActor(effect) {
 /** Whether an effect has any user-picked row its level has reached (answered or not). */
 export function hasReachedPrompts(effect) {
   const { requests } = pendingPrompts(effect, { includeAnswered: true });
-  return requests.length > 0;
+  return (requests.length > 0) || (conditionPrompts(effect, { includeAnswered: true }).length > 0);
 }
 
 /**
@@ -210,25 +318,71 @@ export function hasReachedPrompts(effect) {
 export async function resolveEffectPrompts(effect, { rechoose = false } = {}) {
   if ( !effect?.isOwner || !effectActsOnActor(effect) ) return false;
   const { requests, fills } = pendingPrompts(effect, { includeAnswered: rechoose });
+  const conditions = await conditionRequests(effect, { includeAnswered: rechoose });
   const answers = {};
-  if ( requests.length ) {
+  let conditionAnswers = {};
+  if ( requests.length || conditions.length ) {
     const fl = effect.flags?.openlegend ?? {};
     const picked = await promptEffectSubjects({
-      name: fl.fromBane ?? fl.fromBoon ?? effect.name,
+      name: fl.fromBane ?? fl.fromBoon ?? effectOwnerName(effect),
       actorName: actorOf(effect)?.name ?? "",
-      requests: requests.map(request => ({ ...request, effects: requestEffects(effect, request) }))
+      requests: requests.map(request => ({ ...request, effects: requestEffects(effect, request) })),
+      conditions
     });
-    if ( picked ) requests.forEach((request, i) => { answers[request.signature] = picked[i]; });
+    if ( picked ) {
+      requests.forEach((request, i) => { answers[request.signature] = picked.subjects[i]; });
+      conditionAnswers = picked.conditions;
+    }
   }
-  if ( !Object.keys(answers).length && !Object.keys(fills).length ) return false;
+  if ( !Object.keys(answers).length && !Object.keys(fills).length && !Object.keys(conditionAnswers).length ) return false;
   // The effect may have changed, or gone, while the dialog was open.
   const live = await fromUuid(effect.uuid).catch(() => null);
   if ( !live ) return false;
+  const update = {};
   const next = choicesWith(live, answers, pendingPrompts(live).fills);
   const current = live.flags?.openlegend?.changeChoices ?? [];
-  if ( (next.length === current.length) && next.every((c, i) => c === current[i]) ) return false;
-  await live.update({ "flags.openlegend.changeChoices": next });
+  if ( !((next.length === current.length) && next.every((c, i) => c === current[i])) ) {
+    update["flags.openlegend.changeChoices"] = next;
+  }
+  const nextConds = conditionChoicesWith(live, conditionAnswers);
+  const condsChanged = !foundry.utils.objectsEqual(nextConds, live.flags?.openlegend?.conditionChoices ?? {});
+  if ( !Object.keys(update).length && !condsChanged ) return false;
+  // Replaced whole, so picks no condition asks for any more are cleared.
+  if ( condsChanged ) await live.update({ "flags.openlegend.-=conditionChoices": null });
+  if ( condsChanged ) update["flags.openlegend.conditionChoices"] = nextConds;
+  await live.update(update);
+  await nameFeatAfterPicks(live);
   return true;
+}
+
+/**
+ * The name to show for an effect in the dialog: the feat (or other item) it sits
+ * on when there is one, else the effect's own.
+ * @param {ActiveEffect} effect
+ * @returns {string}
+ */
+function effectOwnerName(effect) {
+  const parent = effect?.parent;
+  return (parent?.documentName === "Item") ? (parent.system?.baseName || parent.name) : effect.name;
+}
+
+/**
+ * A feat whose effect has conditions "Chosen when applied" and no choice of its
+ * own takes the picks in its name ("Vulnerability — Fire"), so two copies taken
+ * for different picks read apart on the sheet.
+ * @param {ActiveEffect} effect
+ */
+async function nameFeatAfterPicks(effect) {
+  const feat = effect?.parent;
+  if ( (feat?.documentName !== "Item") || (feat.type !== "feat") || !feat.isOwner ) return;
+  if ( feat.system?.choice?.value ) return;
+  const cfg = CONFIG.OPENLEGEND ?? {};
+  const picks = Object.entries(effect.flags?.openlegend?.conditionChoices ?? {})
+    .map(([type, value]) => cfg.conditionValueLabel?.({ type, op: "", value }) || value)
+    .filter(Boolean);
+  const base = feat.system?.baseName || feat.name.split(" — ")[0];
+  const name = picks.length ? `${base} — ${picks.join(", ")}` : base;
+  if ( name !== feat.name ) await feat.update({ name });
 }
 
 /* -------------------------------------------- */
@@ -237,7 +391,7 @@ export async function resolveEffectPrompts(effect, { rechoose = false } = {}) {
 const WATCHED = [
   "flags.openlegend.powerLevel", "flags.openlegend.stackLevel", "flags.openlegend.stacking",
   "flags.openlegend.changePrompts", "flags.openlegend.changeChoices", "flags.openlegend.changeLevels",
-  "system.changes", "disabled", "transfer"
+  "flags.openlegend.changeConditions", "system.changes", "disabled", "transfer"
 ];
 
 /** One dialog at a time, and never two for the same effect. */
@@ -247,7 +401,7 @@ const waiting = new Set();
 function queuePrompt(effect) {
   if ( !effect || effect.disabled || !effect.isOwner || !effectActsOnActor(effect) ) return;
   const { requests, fills } = pendingPrompts(effect);
-  if ( !requests.length && !Object.keys(fills).length ) return;
+  if ( !requests.length && !Object.keys(fills).length && !conditionPrompts(effect).length ) return;
   const uuid = effect.uuid;
   if ( waiting.has(uuid) ) return;
   waiting.add(uuid);

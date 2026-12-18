@@ -1,5 +1,6 @@
-import { promptTokensAt } from "../helpers/effect-prompts.mjs";
+import { promptTokensAt, featOf } from "../helpers/effect-prompts.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
+import { conditionRefLists } from "../helpers/effect-conditions.mjs";
 
 const { ActiveEffectConfig } = foundry.applications.sheets;
 
@@ -39,6 +40,12 @@ const { ActiveEffectConfig } = foundry.applications.sheets;
  *      (see EFFECTS.PROMPT_SUBJECT_KEY). Rows offering the same set share one
  *      answer; a row with another set is asked about when its Level is reached.
  *
+ *   6. A row can apply "Only while" conditions hold (Hit Points below half, a
+ *      bane on the token, the attack's damage type…): the lines under the row,
+ *      stored in flags.openlegend.changeConditions parallel to system.changes
+ *      (see EFFECTS.effectConditions). The lines are drawn from a hidden input
+ *      holding the row's list as JSON, the one thing that is saved.
+ *
  * Every dropdown of the sheet is a searchable box (helpers/searchable-select.mjs).
  *
  * The application phase is still assigned automatically from the subject: flat
@@ -60,7 +67,9 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       addChange: OpenLegendActiveEffectConfig.#onAddChange,
       deleteChange: OpenLegendActiveEffectConfig.#onDeleteChange,
       removePromptToken: OpenLegendActiveEffectConfig.#onRemovePromptToken,
-      clearPromptChoice: OpenLegendActiveEffectConfig.#onClearPromptChoice
+      clearPromptChoice: OpenLegendActiveEffectConfig.#onClearPromptChoice,
+      addCondition: OpenLegendActiveEffectConfig.#onAddCondition,
+      removeCondition: OpenLegendActiveEffectConfig.#onRemoveCondition
     }
   };
 
@@ -86,10 +95,17 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
   async _preparePartContext(partId, context) {
     const partContext = await super._preparePartContext(partId, context);
     if ( partId === "changes" ) {
+      // The banes, boons, feats, perks and flaws a condition can name.
+      this.#refLists = await conditionRefLists();
       const fl = this.document.flags?.openlegend ?? {};
       const stacking = !!fl.stacking;
       partContext.stacking = stacking;
       partContext.currentLevel = Math.max(0, Math.floor(Number(stacking ? fl.stackLevel : fl.powerLevel) || 0));
+      // On a feat the level is the feat's tier: the field reads "Starting
+      // Level" and its tooltip says so (with the tier it is at, once owned).
+      const feat = featOf(this.document);
+      partContext.onFeat = !!feat;
+      partContext.featTier = (feat?.actor && !stacking) ? Math.max(0, Math.floor(Number(feat.system?.purchasedTier) || 0)) : 0;
     }
     // Details tab: Hidden, and the players a hidden effect still shows to. A
     // GM's to decide: a player is not offered either.
@@ -132,6 +148,8 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     change.choice = (isPrompt && cfg.expandPromptTokens(tokens).includes(picked)) ? picked : "";
     change.choiceLabel = cfg.effectSubjects?.[change.choice]?.label ?? "";
     context.promptKey = cfg.PROMPT_SUBJECT_KEY;
+    // On a feat a row's Level is a tier.
+    context.onFeat = !!featOf(this.document) && !fl.stacking;
     context.promptOptions = OpenLegendActiveEffectConfig.#promptOptions();
 
     const groups = CONFIG.OPENLEGEND?.effectChangeKeys ?? [];
@@ -146,11 +164,10 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
 
     // Action (bonus/penalty/override/half/double) is DERIVED from the native
     // value + type — it is not stored. A negative ADD reads back as a "penalty";
-    // a "multiply" by ½ / 2 reads back as half / double. The value box shows the
-    // native (signed) value, which is what core persists; the Action <select>
-    // posts nothing — _onChangeForm rewrites the native value + type live when
-    // the Action changes, so everything survives save / add / delete with no
-    // parallel value array.
+    // a "multiply" by ½ / 2 reads back as half / double. The value box shows
+    // the amount without its sign (the user only ever types a positive number);
+    // the Action <select> posts as olActions[i] and _processFormData signs the
+    // native value from it, so a penalty is still stored negative for core.
     const numeric = Number(change.value);
     const factors = CONFIG.OPENLEGEND?.effectFactorActions ?? {};
     if ( change.type === "multiply" ) {
@@ -173,6 +190,7 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       change.action = "override";
       change.value = "1";
     }
+    change.displayValue = OpenLegendActiveEffectConfig.#magnitude(change.value);
 
     // Modifier type (flat/advdis), from the flag array parallel to changes.
     // Toggle subjects are always flat.
@@ -184,6 +202,10 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     const levels = this.document.flags?.openlegend?.changeLevels;
     change.level = Math.max(0, Math.floor(Number(Array.isArray(levels) ? levels[index] : 0) || 0));
     change.levelPath = `flags.openlegend.changeLevels.${index}`;
+
+    // "Only while" conditions, from the flag array parallel to system.changes.
+    change.conditionsPath = `flags.openlegend.changeConditions.${index}`;
+    change.conditionsJson = JSON.stringify(cfg.normalizeConditions?.(fl.changeConditions?.[index]) ?? []);
 
     return foundry.applications.handlebars.renderTemplate(
       "systems/tomucatos-open-legend-rpg-system/templates/effects/change.hbs", context
@@ -223,7 +245,12 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     const levels = [];
     const prompts = [];
     const choices = [];
+    const conditions = [];
+    const actions = submitData.olActions;
+    delete submitData.olActions;                         // the Action selects: not a field
     changeList.forEach((change, i) => {
+      conditions[i] = cfg.normalizeConditions?.(byIndex(fl.changeConditions, i)) ?? [];
+
       // A subject the user picks keeps its set, and the pick already made while
       // the set still offers it; any other row carries neither.
       const isPrompt = !!cfg.isPromptKey?.(change?.key);
@@ -252,20 +279,33 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
         const v = Number(change.value);
         change.value = String((v === 2) ? 2 : ((v === 0.5) ? 0.5 : (Math.abs(v) >= 1.5 ? 2 : 0.5)));
       }
+      // The Value box holds a positive amount; the Action gives it its sign. A
+      // row whose Action wasn't posted keeps the sign it was stored with.
+      else if ( !OpenLegendActiveEffectConfig.#isBlank(change?.value) ) {
+        const mag = Number(OpenLegendActiveEffectConfig.#magnitude(change.value));
+        const action = byIndex(actions, i);
+        const negative = (change.type === "add")
+          && ((action === "penalty") || ((action === undefined) && (Number(change.value) < 0)));
+        if ( Number.isFinite(mag) ) change.value = String(negative ? -mag : mag);
+      }
       modes[i] = isFactor ? "flat" : ((byIndex(fl.changeModes, i) === "advdis") ? "advdis" : "flat");
       levels[i] = Math.max(0, Math.floor(Number(byIndex(fl.changeLevels, i)) || 0));
 
       // Phase: a flat change to a derived value (defenses, Speed, max HP) applies
       // "final"; adv/dis writes a flag (never derived) → always initial. Factor
       // ops on a derived subject are flat too, so they follow the same rule.
+      // A row with conditions applies as late as it can (see changePhaseFor).
       const flat = (modes[i] !== "advdis");
-      change.phase = (flat && finalKeys?.has(change.key) && subjects[change.key]?.flat) ? "final" : "initial";
+      change.phase = cfg.changePhaseFor
+        ? cfg.changePhaseFor(change.key, !flat, conditions[i].length > 0)
+        : ((flat && finalKeys?.has(change.key) && subjects[change.key]?.flat) ? "final" : "initial");
     });
 
     foundry.utils.setProperty(submitData, "flags.openlegend.changeModes", modes.slice(0, changeCount));
     foundry.utils.setProperty(submitData, "flags.openlegend.changeLevels", levels.slice(0, changeCount));
     foundry.utils.setProperty(submitData, "flags.openlegend.changePrompts", prompts.slice(0, changeCount));
     foundry.utils.setProperty(submitData, "flags.openlegend.changeChoices", choices.slice(0, changeCount));
+    foundry.utils.setProperty(submitData, "flags.openlegend.changeConditions", conditions.slice(0, changeCount));
     return submitData;
   }
 
@@ -274,14 +314,22 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
    * When the Action <select> changes, rewrite the row's native value + type to
    * match (so the choice lives in fields core persists), and enable/disable the
    * Value and Modifier inputs:
-   *   - bonus   → type add, value = +|v|
-   *   - penalty → type add, value = −|v|
+   *   - bonus   → type add   (value box keeps |v|; signed + on save)
+   *   - penalty → type add   (value box keeps |v|; signed − on save)
    *   - override→ type override
    *   - half    → type multiply, value 0.5, Value + Modifier disabled
    *   - double  → type multiply, value 2,   Value + Modifier disabled
    */
   _onChangeForm(formConfig, event) {
     const el = event.target;
+
+    // A control of an "Only while" line: not a form field. Write the line back to
+    // the row's list (a new condition type starts afresh and redraws the line).
+    const line = el?.closest?.("[data-cond-line]");
+    if ( line ) {
+      this.#onConditionControl(line, el);
+      return;
+    }
 
     // The "add to the choice" picker of a user-picked row: not a form field. Add
     // the picked group / subject to the row's set and empty the picker again.
@@ -320,6 +368,12 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       if ( modeSelect ) modeSelect.disabled = isToggle;
     }
 
+    // The Value box takes a positive amount only: a typed "-3" becomes "3" and
+    // the Action (Bonus / Penalty) alone decides the sign.
+    if ( el?.matches?.('input[name^="system.changes."][name$=".value"]') && !el.readOnly ) {
+      el.value = OpenLegendActiveEffectConfig.#magnitude(el.value);
+    }
+
     if ( el?.matches?.('select[data-action-select]') ) {
       const row = el.closest("li");
       const valueInput = row?.querySelector('input[name$=".value"]');
@@ -333,8 +387,8 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       if ( valueInput ) {
         if ( isFactor ) valueInput.value = String(factors[action]);
         else if ( action !== "override" ) {
-          const mag = Math.abs(Number(valueInput.value) || 0);
-          valueInput.value = String(action === "penalty" ? -mag : mag);
+          // The box only ever shows a positive amount; the sign is applied on save.
+          valueInput.value = OpenLegendActiveEffectConfig.#magnitude(valueInput.value);
         }
         // readonly (not disabled) so the factor value still submits on save.
         valueInput.readOnly = isFactor;
@@ -348,6 +402,23 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       }
     }
     super._onChangeForm(formConfig, event);
+  }
+
+  /**
+   * A change value without its sign, as the Value box shows it ("-3" → "3").
+   * Blank or non-numeric text is kept as it is.
+   * @param {*} value
+   * @returns {string}
+   */
+  static #magnitude(value) {
+    if ( OpenLegendActiveEffectConfig.#isBlank(value) ) return "";
+    const n = Number(value);
+    return Number.isFinite(n) ? String(Math.abs(n)) : String(value);
+  }
+
+  /** @param {*} value  @returns {boolean}  Whether a change value is empty. */
+  static #isBlank(value) {
+    return (value === null) || (value === undefined) || (String(value).trim() === "") || (value === "null");
   }
 
   /**
@@ -390,6 +461,7 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       searchableSelect(row.querySelector("select[data-action-select]"));
       searchableSelect(row.querySelector('select[name*=".changeModes."]'));
       searchableSelect(row.querySelector("select[data-prompt-add]"), { placeholder: "Add a group or a subject…" });
+      this.#drawConditions(row);
     }
     // The dropdowns of the other tabs (duration units, expiry, icon display) too.
     for ( const select of this.element.querySelectorAll(".tab:not(.changes) select") ) {
@@ -511,6 +583,194 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
     OpenLegendActiveEffectConfig.#forgetChoice(target.closest("li"));
   }
 
+  /* -------------------------------------------- */
+  /*  "Only while" conditions                     */
+  /* -------------------------------------------- */
+
+  /**
+   * The banes, boons, feats, perks and flaws a condition can name, read when the
+   * Changes tab is prepared (see conditionRefLists).
+   * @type {Record<string, Array<{value: string, label: string, img: string}>>}
+   */
+  #refLists = {};
+
+  /**
+   * A row's conditions as the form holds them, lines not finished yet (no type
+   * picked) included.
+   * @param {HTMLLIElement} row
+   * @returns {Array<{type: string, op: string, value: (number|string)}>}
+   */
+  static #readConditions(row) {
+    const raw = row?.querySelector("[data-conditions-json]")?.value ?? "[]";
+    try {
+      const list = JSON.parse(raw || "[]");
+      return Array.isArray(list) ? list.map(c => ({ type: String(c?.type ?? ""), op: String(c?.op ?? ""), value: c?.value ?? "" })) : [];
+    } catch ( _err ) {
+      return [];
+    }
+  }
+
+  /** Write a row's conditions back to its hidden input and redraw them. */
+  #writeConditions(row, list) {
+    const input = row?.querySelector("[data-conditions-json]");
+    if ( !input ) return;
+    input.value = JSON.stringify(list);
+    this.#drawConditions(row);
+  }
+
+  /**
+   * Draw the "Only while" lines of a row from its hidden input: the condition, its
+   * comparison, its number or what it names, and a remove button. Each dropdown is
+   * a searchable box.
+   * @param {HTMLLIElement} row
+   */
+  #drawConditions(row) {
+    const holder = row?.querySelector("[data-cond-lines]");
+    if ( !holder ) return;
+    const list = OpenLegendActiveEffectConfig.#readConditions(row);
+    holder.replaceChildren(...list.map((cond, j) => this.#conditionLine(cond, j)));
+    row.querySelector("[data-conditions]")?.classList.toggle("has-conditions", list.length > 0);
+    for ( const line of holder.querySelectorAll("[data-cond-line]") ) {
+      searchableSelect(line.querySelector("select[data-cond-type]"), { placeholder: "Choose a condition…" });
+      searchableSelect(line.querySelector("select[data-cond-op]"));
+      searchableSelect(line.querySelector("select[data-cond-ref]"), { placeholder: "Type to search…" });
+    }
+  }
+
+  /**
+   * One "Only while" line.
+   * @param {{type: string, op: string, value: (number|string)}} cond
+   * @param {number} index
+   * @returns {HTMLDivElement}
+   */
+  #conditionLine(cond, index) {
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const meta = cfg.effectConditions?.[cond.type];
+    const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+    const option = (value, label, selected, img) => {
+      const o = make("option", { value, textContent: label, selected });
+      if ( img ) o.dataset.img = img;
+      return o;
+    };
+    const line = make("div", { className: "ol-cond-line" });
+    line.dataset.condLine = String(index);
+
+    // The condition.
+    const type = make("select", { className: "ol-cond-type" });
+    type.dataset.condType = "";
+    type.setAttribute("aria-label", "Condition");
+    type.append(option("", "", !meta));
+    for ( const g of (cfg.conditionGroups?.() ?? []) ) {
+      const group = make("optgroup", { label: g.group });
+      for ( const [id, label] of Object.entries(g.options) ) group.append(option(id, label, id === cond.type));
+      type.append(group);
+    }
+    line.append(make("div", { className: "ol-cond-cell ol-cond-type-cell" }));
+    line.lastChild.append(type);
+
+    if ( meta ) {
+      // The comparison.
+      const ops = cfg.conditionOpsFor(cond.type);
+      const op = make("select", { className: "ol-cond-op" });
+      op.dataset.condOp = "";
+      op.setAttribute("aria-label", "Comparison");
+      const current = (cond.op in ops) ? cond.op : Object.keys(ops)[0];
+      for ( const [k, label] of Object.entries(ops) ) op.append(option(k, label, k === current));
+      line.append(make("div", { className: "ol-cond-cell ol-cond-op-cell" }));
+      line.lastChild.append(op);
+
+      // The number, or what the condition names.
+      if ( meta.kind === "number" ) {
+        const cell = make("div", { className: "ol-cond-cell ol-cond-value-cell" });
+        const input = make("input", { type: "number", step: "any", value: String(Number(cond.value) || 0) });
+        input.dataset.condValue = "";
+        input.setAttribute("aria-label", "Value");
+        cell.append(input);
+        if ( meta.unit ) cell.append(make("span", { className: "ol-cond-unit", textContent: meta.unit }));
+        line.append(cell);
+      } else if ( meta.ref ) {
+        const ref = make("select", { className: "ol-cond-ref" });
+        ref.dataset.condRef = "";
+        ref.setAttribute("aria-label", meta.label);
+        ref.append(option("", "", !cond.value));
+        const entries = [
+          ...Object.entries(cfg.conditionRefOptions?.(meta.ref) ?? {}).map(([value, label]) => ({ value, label })),
+          ...(this.#refLists[meta.ref] ?? [])
+        ];
+        if ( cond.value && !entries.some(e => e.value === cond.value) ) entries.push({ value: String(cond.value), label: String(cond.value) });
+        for ( const e of entries ) ref.append(option(e.value, e.label, e.value === cond.value, e.img));
+        line.append(make("div", { className: "ol-cond-cell ol-cond-value-cell" }));
+        line.lastChild.append(ref);
+      }
+    }
+
+    const remove = make("a", { className: "ol-cond-remove" });
+    remove.dataset.action = "removeCondition";
+    remove.dataset.tooltip = "Remove this condition";
+    remove.setAttribute("aria-label", "Remove this condition");
+    remove.append(make("i", { className: "fa-solid fa-xmark" }));
+    line.append(remove);
+    return line;
+  }
+
+  /**
+   * A control of an "Only while" line changed: write it to the row's list. A new
+   * condition type starts with its first comparison and an empty value.
+   * @param {HTMLDivElement} line
+   * @param {HTMLElement} el
+   */
+  #onConditionControl(line, el) {
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const row = line.closest("li");
+    const index = Number(line.dataset.condLine);
+    const list = OpenLegendActiveEffectConfig.#readConditions(row);
+    const cond = list[index];
+    if ( !cond ) return;
+    if ( el.matches("select[data-cond-type]") ) {
+      if ( el.value === cond.type ) return;
+      const meta = cfg.effectConditions?.[el.value];
+      cond.type = el.value;
+      cond.op = Object.keys(cfg.conditionOpsFor?.(el.value) ?? {})[0] ?? "";
+      cond.value = (meta?.kind === "number") ? ((el.value === "hpPct") ? 50 : 0) : "";
+      this.#writeConditions(row, list);
+      return;
+    }
+    if ( el.matches("select[data-cond-op]") ) cond.op = el.value;
+    else if ( el.matches("input[data-cond-value]") ) cond.value = Number(el.value) || 0;
+    else if ( el.matches("select[data-cond-ref]") ) cond.value = el.value;
+    else return;
+    // Only the hidden input changes: the line already shows what was picked.
+    const input = row?.querySelector("[data-conditions-json]");
+    if ( input ) input.value = JSON.stringify(list);
+  }
+
+  /**
+   * Add an "Only while" line to a row; its condition is picked next.
+   * @this {OpenLegendActiveEffectConfig}
+   */
+  static #onAddCondition(event, target) {
+    const row = target.closest("li");
+    const list = OpenLegendActiveEffectConfig.#readConditions(row);
+    list.push({ type: "", op: "", value: "" });
+    this.#writeConditions(row, list);
+    // Open the new line's condition box at once.
+    const lines = row.querySelectorAll("[data-cond-line]");
+    lines[lines.length - 1]?.querySelector(".ol-search-select input")?.focus();
+  }
+
+  /**
+   * Remove an "Only while" line.
+   * @this {OpenLegendActiveEffectConfig}
+   */
+  static #onRemoveCondition(event, target) {
+    const row = target.closest("li");
+    const index = Number(target.closest("[data-cond-line]")?.dataset.condLine);
+    const list = OpenLegendActiveEffectConfig.#readConditions(row);
+    if ( !Number.isInteger(index) ) return;
+    list.splice(index, 1);
+    this.#writeConditions(row, list);
+  }
+
   /**
    * Add a change row, then keep the parallel flag arrays (Modifier, Level, the
    * user-picked set and pick) aligned by appending a default entry for the new row.
@@ -525,7 +785,8 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       changeModes: [...(fl.changeModes ?? []), "flat"],
       changeLevels: [...(fl.changeLevels ?? []), 0],
       changePrompts: [...(fl.changePrompts ?? []), []],
-      changeChoices: [...(fl.changeChoices ?? []), ""]
+      changeChoices: [...(fl.changeChoices ?? []), ""],
+      changeConditions: [...(fl.changeConditions ?? []), []]
     } } } });
   }
 
@@ -548,7 +809,8 @@ export class OpenLegendActiveEffectConfig extends ActiveEffectConfig {
       changeModes: without(fl.changeModes),
       changeLevels: without(fl.changeLevels),
       changePrompts: without(fl.changePrompts),
-      changeChoices: without(fl.changeChoices)
+      changeChoices: without(fl.changeChoices),
+      changeConditions: without(fl.changeConditions)
     } } } });
   }
 }

@@ -98,6 +98,10 @@
     <h3 class="bane-heading">Special</h3>
     <textarea class="feat-text-edit" name="system.special" rows="2" placeholder="Special rules (e.g. may be taken multiple times).">{{system.special}}</textarea>
 
+    <label class="feat-multi-edit" title="The feat may be taken again. Each copy asks again for what its effect's conditions &quot;Chosen when applied&quot; are set to (e.g. once for Fire, once for Cold).">
+      <input type="checkbox" name="system.multi" {{checked system.multi}}/> May be taken more than once
+    </label>
+
     {{else}}
     <ol class="feat-tier-list">
       <li class="feat-tier-row feat-tier-head">

@@ -209,36 +209,24 @@ function levelOptions(levels, previous) {
   return levels.map(l => `<option value="${l}"${l === keep ? " selected" : ""}>PL ${l}</option>`).join("");
 }
 
-/** How much of a level's effect text fits beside "PL n" in its box. */
-const LEVEL_TEXT_FITS = 34;
-
 /**
- * The power level: the levels at which the bane or boon changes, each with what
- * it does ("PL 6 — Advantage 2"). A text too long for the box is written out
- * under it for the level picked. One level only is stated, not asked.
+ * The power level: the levels at which the bane or boon changes, as bare
+ * numbers. One level only is stated, not asked.
  * @returns {Row}
  */
 function levelRow(item, id) {
   const choices = invocationLevelChoices(item);
-  const text = new Map(choices.map(c => [c.level, c.text]));
   const single = choices.length === 1;
   const field = single
     ? `<span class="ol-invocation-fixed">${choices[0].level}</span><input type="hidden" name="powerLevel" value="${choices[0].level}"/>`
     : `<select id="${id("pl")}" name="powerLevel">${choices.map((c, i) =>
-        `<option value="${c.level}"${i === 0 ? " selected" : ""}>PL ${c.level}${c.text ? ` — ${escape(c.text.slice(0, 80))}` : ""}</option>`).join("")}</select>`;
+        `<option value="${c.level}"${i === 0 ? " selected" : ""}>${c.level}</option>`).join("")}</select>`;
   return {
     html: `
       <div class="form-group">
         <label${single ? "" : ` for="${id("pl")}"`}>Power Level</label>
         <div class="form-fields">${field}</div>
-        <p class="hint" data-level-text hidden></p>
       </div>`,
-    sync: (root, pl) => {
-      const hint = root.querySelector("[data-level-text]");
-      const full = text.get(pl) ?? "";
-      hint.textContent = (single || (full.length > LEVEL_TEXT_FITS)) ? full : "";
-      show(hint, !!hint.textContent);
-    },
     read: (root, pl) => ({ powerLevel: pl })
   };
 }

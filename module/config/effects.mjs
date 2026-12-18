@@ -6,6 +6,7 @@
  * attribute data in stats.mjs.
  */
 import STATS from "./stats.mjs";
+import DAMAGE from "./damage.mjs";
 
 const EFFECTS = {};
 export default EFFECTS;
@@ -76,6 +77,15 @@ EFFECTS.effectSubjects = {
   guard: { label: "Guard", flat: "system.defenses.guard.value", finalPhase: true },
   toughness: { label: "Toughness", flat: "system.defenses.toughness.value", finalPhase: true },
   resolve: { label: "Resolve", flat: "system.defenses.resolve.value", finalPhase: true },
+  // One change to all three defenses at once. `flat` names Guard (so phase and
+  // "has a number" checks treat it like any defense); `flatAll` lists every path
+  // the change writes. @see OpenLegendActiveEffect.applyChange
+  allDefenses: {
+    label: "All Defenses",
+    flat: "system.defenses.guard.value",
+    flatAll: ["system.defenses.guard.value", "system.defenses.toughness.value", "system.defenses.resolve.value"],
+    finalPhase: true
+  },
   hpCurrent: { label: "Hit Points (current)", flat: "system.health.value" },
   hpMax: { label: "Hit Points (max)", flat: "system.health.max", finalPhase: true },
   // Speed is recomputed in prepareDerivedData (encumbrance + armor penalties
@@ -112,7 +122,7 @@ EFFECTS.effectChangeKeys = [
   {
     group: "Defenses",
     keys: {
-      guard: "Guard", toughness: "Toughness", resolve: "Resolve",
+      allDefenses: "All Defenses", guard: "Guard", toughness: "Toughness", resolve: "Resolve",
       defenseAttrLoss: "Lose Attribute Defense Bonuses"
     }
   },
@@ -315,9 +325,252 @@ EFFECTS.promptSetNoun = function(tokens) {
  * @param {boolean} [advdis]  Whether the row is an adv/dis modifier.
  * @returns {"initial"|"final"}
  */
-EFFECTS.changePhaseFor = function(key, advdis = false) {
+EFFECTS.changePhaseFor = function(key, advdis = false, conditioned = false) {
   const subject = EFFECTS.effectSubjects[key];
+  // A row with conditions applies as late as it can, so that what its conditions
+  // read (max HP, the defenses, Speed) is worked out by then. Only a flat change
+  // to an attribute (which the defenses and HP are worked out from) and an on/off
+  // subject must still come first.
+  if ( conditioned && !subject?.toggle && !(subject?.attr && !advdis) ) return "final";
   return (!advdis && subject?.flat && subject.finalPhase) ? "final" : "initial";
+};
+
+/* -------------------------------------------- */
+/*  Conditions ("Only while")                   */
+/* -------------------------------------------- */
+
+/*
+ * A change row can carry CONDITIONS: it applies only while every one of them
+ * holds ("Only while Hit Points, % of the Maximum < 50"). They are stored in
+ * flags.openlegend.changeConditions, an array parallel to system.changes whose
+ * entries are arrays of { type, op, value }:
+ *   type   an id of EFFECTS.effectConditions below.
+ *   op     a key of the comparisons its kind offers (EFFECTS.conditionOps).
+ *   value  a number (a "number" condition) or the id / name it is about (the
+ *          damage type, the bane, the feat…). Unused by a "flag" condition.
+ *
+ * Most conditions read the character and are checked whenever its sheet is
+ * worked out (helpers/effect-conditions.mjs). Those marked `attack` read the
+ * attack being made against the character instead ("Attack's damage type is
+ * Fire"): a row with one does nothing on the sheet, and is applied when a
+ * damaging or bane attack against the character is resolved, to the defense it
+ * targets.
+ */
+
+/** The comparisons each kind of condition offers. @type {Record<string, Record<string, string>>} */
+EFFECTS.conditionOps = {
+  number: { gte: "≥ At least", lte: "≤ At most", gt: "> More than", lt: "< Less than", eq: "= Exactly", ne: "≠ Not" },
+  is: { is: "Is", not: "Is not" },
+  has: { has: "Has", not: "Does not have" },
+  flag: { yes: "Yes", no: "No" }
+};
+
+/** Special values of the reference lists (see EFFECTS.conditionRefSpecials). */
+EFFECTS.CONDITION_ANY = "@any";
+/**
+ * "Chosen when applied": the condition's value is picked by whoever puts the
+ * effect on a character (a feat taken, a bane or boon applied), in the same
+ * dialog as the "Ask the user…" subjects. The pick is stored on the applied
+ * effect in flags.openlegend.conditionChoices, keyed by condition type, so every
+ * row of the effect with that condition shares it. Unpicked, the condition
+ * does not hold. See helpers/effect-prompts.mjs (conditionPrompts).
+ */
+EFFECTS.CONDITION_ASK = "@ask";
+EFFECTS.CONDITION_ASK_LABEL = "Chosen when applied";
+EFFECTS.CONDITION_PHYSICAL = "@physical";
+EFFECTS.CONDITION_ENERGY = "@energy";
+
+/**
+ * Every condition a change row can be limited by. Keyed by its type id.
+ *   - label:  its name in the picker; group: the picker's heading.
+ *   - kind:   "number" (compared with a number), "is" / "has" (about one of the
+ *             `ref` list), "flag" (yes / no).
+ *   - ref:    which list its value is picked from: damageType, defense, bane,
+ *             boon, feat, perk, flaw, weaponProperty.
+ *   - ops:    labels that replace the kind's own ("Is on" / "Is not on").
+ *   - path:   the data path a number condition reads.
+ *   - derived:its number is worked out with the sheet (max HP, defenses, Speed).
+ *   - unit:   shown after the number box.
+ *   - attack: read from the attack against the character (see above).
+ * @type {Record<string, object>}
+ */
+EFFECTS.effectConditions = {
+  attackDamageType: { label: "Attack's damage type", group: "Incoming attack", kind: "is", ref: "damageType", attack: true },
+  attackDefense: { label: "Attack targets", group: "Incoming attack", kind: "is", ref: "defense", attack: true },
+  hp: { label: "Hit Points", group: "Hit points", kind: "number", path: "system.health.value" },
+  hpPct: { label: "Hit Points, % of the Maximum", group: "Hit points", kind: "number", unit: "%", derived: true },
+  lethal: { label: "Lethal Damage", group: "Hit points", kind: "number", path: "system.health.lethal" },
+  guard: { label: "Guard", group: "Defenses", kind: "number", path: "system.defenses.guard.value", derived: true },
+  toughness: { label: "Toughness", group: "Defenses", kind: "number", path: "system.defenses.toughness.value", derived: true },
+  resolve: { label: "Resolve", group: "Defenses", kind: "number", path: "system.defenses.resolve.value", derived: true },
+  ...Object.fromEntries(Object.values(STATS.categories).flatMap(cat => cat.attributes.map(k => [`attr.${k}`, {
+    label: STATS.attributeLabels[k] ?? k, group: `${cat.label} attributes`, kind: "number", path: `system.attributes.${k}.value`
+  }]))),
+  bane: { label: "Bane on the token", group: "Banes and boons", kind: "has", ref: "bane", ops: { has: "Is on", not: "Is not on" } },
+  boon: { label: "Boon on the token", group: "Banes and boons", kind: "has", ref: "boon", ops: { has: "Is on", not: "Is not on" } },
+  feat: { label: "Feat", group: "Feats, perks and flaws", kind: "has", ref: "feat" },
+  perk: { label: "Perk", group: "Feats, perks and flaws", kind: "has", ref: "perk" },
+  flaw: { label: "Flaw", group: "Feats, perks and flaws", kind: "has", ref: "flaw" },
+  armor: { label: "Wearing armor", group: "Equipment", kind: "flag" },
+  weapon: { label: "Wielding a weapon", group: "Equipment", kind: "flag" },
+  twoWeapons: { label: "Wielding two weapons", group: "Equipment", kind: "flag" },
+  weaponProperty: { label: "Weapon with a property", group: "Equipment", kind: "has", ref: "weaponProperty",
+    ops: { has: "Wielding one", not: "Wielding none" } },
+  speed: { label: "Speed", group: "Character", kind: "number", path: "system.speed.value", derived: true, unit: "ft" },
+  level: { label: "Level", group: "Character", kind: "number", path: "system.level" },
+  wealth: { label: "Wealth Level", group: "Character", kind: "number", path: "system.wealthLevel" },
+  legend: { label: "Legend Points", group: "Character", kind: "number", path: "system.legendPoint" },
+  shapeshifted: { label: "Shapeshifted or polymorphed", group: "Character", kind: "flag" }
+};
+
+/**
+ * The conditions grouped for the picker, in catalog order.
+ * @returns {Array<{group: string, options: Record<string, string>}>}
+ */
+EFFECTS.conditionGroups = function() {
+  const groups = [];
+  for ( const [id, c] of Object.entries(EFFECTS.effectConditions) ) {
+    let group = groups.find(g => g.group === c.group);
+    if ( !group ) groups.push(group = { group: c.group, options: {} });
+    group.options[id] = c.label;
+  }
+  return groups;
+};
+
+/** The comparisons a condition type offers, labelled. */
+EFFECTS.conditionOpsFor = function(type) {
+  const c = EFFECTS.effectConditions[type];
+  if ( !c ) return {};
+  return { ...EFFECTS.conditionOps[c.kind], ...(c.ops ?? {}) };
+};
+
+/** Whether a condition is read from the attack against the character. */
+EFFECTS.isAttackCondition = function(cond) {
+  return !!EFFECTS.effectConditions[cond?.type]?.attack;
+};
+
+/**
+ * Clean a stored or submitted list of conditions: an array, a JSON string (the
+ * config sheet's hidden input) or a form's {0: …} object. Unknown types are
+ * dropped; a missing or unknown comparison becomes the kind's first one.
+ * @param {Array|string|object|null} raw
+ * @returns {Array<{type: string, op: string, value: (number|string)}>}
+ */
+EFFECTS.normalizeConditions = function(raw) {
+  let list = raw;
+  if ( typeof list === "string" ) {
+    try { list = list.trim() ? JSON.parse(list) : []; } catch ( _err ) { list = []; }
+  }
+  if ( list && !Array.isArray(list) && (typeof list === "object") ) list = Object.values(list);
+  if ( !Array.isArray(list) ) return [];
+  const out = [];
+  for ( const entry of list ) {
+    const c = EFFECTS.effectConditions[entry?.type];
+    if ( !c ) continue;
+    const ops = Object.keys(EFFECTS.conditionOpsFor(entry.type));
+    const op = ops.includes(entry.op) ? entry.op : ops[0];
+    let value;
+    if ( c.kind === "number" ) value = Number.isFinite(Number(entry.value)) ? Number(entry.value) : 0;
+    else if ( c.kind === "flag" ) value = "";
+    else value = String(entry.value ?? "").trim();
+    out.push({ type: entry.type, op, value });
+  }
+  return out;
+};
+
+/** What identifies a list of conditions: rows with the same one compete for the same subject. */
+EFFECTS.conditionSignature = function(conds) {
+  return (conds ?? []).map(c => `${c.type}:${c.op}:${c.value}`).sort().join("&");
+};
+
+/**
+ * The entries of a reference list the effect config offers before the banes,
+ * boons, feats, perks and flaws it reads from the compendiums and the world:
+ * "Chosen when applied" first, then the fixed entries.
+ * @param {string} ref
+ * @returns {Record<string, string>}
+ */
+EFFECTS.conditionRefOptions = function(ref) {
+  const fixed = EFFECTS.conditionFixedRefOptions(ref);
+  // Every named condition can be left to whoever applies the effect.
+  return { [EFFECTS.CONDITION_ASK]: EFFECTS.CONDITION_ASK_LABEL, ...(fixed ?? {}) };
+};
+
+/**
+ * The fixed entries of a reference list, without "Chosen when applied": what
+ * the apply dialog offers (with the banes, boons, feats… read from the packs).
+ * @param {string} ref
+ * @returns {Record<string, string>|null}  null for a list read elsewhere.
+ */
+EFFECTS.conditionFixedRefOptions = function(ref) {
+  switch ( ref ) {
+    case "damageType": {
+      const labels = DAMAGE.allDamageTypes();
+      const types = Object.fromEntries(Object.entries(labels).sort((a, b) => a[1].localeCompare(b[1])));
+      return {
+        [EFFECTS.CONDITION_PHYSICAL]: "Any physical type (Force, Precision)",
+        [EFFECTS.CONDITION_ENERGY]: "Any energy type",
+        ...types
+      };
+    }
+    case "defense":
+      return { guard: "Guard", toughness: "Toughness", resolve: "Resolve" };
+    case "weaponProperty": {
+      const props = globalThis.CONFIG?.OPENLEGEND?.weaponProperties ?? {};
+      return Object.fromEntries(Object.entries(props).map(([k, p]) => [k, p.label ?? k]));
+    }
+    case "bane":
+    case "boon":
+      return { [EFFECTS.CONDITION_ANY]: `Any ${ref}` };
+    default:
+      return null;
+  }
+};
+
+/** Readable value of a condition ("Fire", "Slowed", "Any bane"). */
+EFFECTS.conditionValueLabel = function(cond) {
+  const c = EFFECTS.effectConditions[cond?.type];
+  if ( !c ) return "";
+  if ( cond.value === EFFECTS.CONDITION_ASK ) return EFFECTS.CONDITION_ASK_LABEL;
+  if ( c.kind === "number" ) return `${cond.value}${c.unit === "%" ? "%" : (c.unit ? ` ${c.unit}` : "")}`;
+  if ( c.kind === "flag" ) return "";
+  const fixed = EFFECTS.conditionRefOptions(c.ref);
+  return fixed?.[cond.value] ?? String(cond.value || "—");
+};
+
+/**
+ * One condition in words: "Hit Points, % of the Maximum < 50%", "Attack's damage
+ * type is Fire", "Wearing armor".
+ * @param {{type: string, op: string, value: (number|string)}} cond
+ * @returns {string}
+ */
+EFFECTS.describeCondition = function(cond) {
+  const c = EFFECTS.effectConditions[cond?.type];
+  if ( !c ) return "";
+  if ( c.kind === "flag" ) return (cond.op === "no") ? `not ${c.label.charAt(0).toLowerCase()}${c.label.slice(1)}` : c.label;
+  if ( c.kind === "number" ) {
+    const sign = { gte: "≥", lte: "≤", gt: ">", lt: "<", eq: "=", ne: "≠" }[cond.op] ?? cond.op;
+    return `${c.label} ${sign} ${EFFECTS.conditionValueLabel(cond)}`;
+  }
+  const value = EFFECTS.conditionValueLabel(cond);
+  const not = (cond.op === "not");
+  switch ( cond.type ) {
+    case "attackDamageType": {
+      // "any energy type", "chosen when applied": not a name, so not capitalised.
+      const named = String(cond.value).startsWith("@") ? `${value.charAt(0).toLowerCase()}${value.slice(1)}` : value;
+      return `the attack's damage type ${not ? "is not" : "is"} ${named}`;
+    }
+    case "attackDefense": return `the attack ${not ? "does not target" : "targets"} ${value}`;
+    case "bane":
+    case "boon": return `${(cond.value === EFFECTS.CONDITION_ANY) ? value.toLowerCase() : value} ${not ? "is not" : "is"} on the token`;
+    case "weaponProperty": return `${not ? "not wielding" : "wielding"} a ${value} weapon`;
+    default: return `${not ? "not having" : "having"} the ${c.label.toLowerCase()} ${value}`;
+  }
+};
+
+/** A whole list of conditions in words, joined by "and". "" when there are none. */
+EFFECTS.describeConditions = function(conds) {
+  return (conds ?? []).map(EFFECTS.describeCondition).filter(Boolean).join(" and ");
 };
 
 /**
@@ -329,6 +582,14 @@ EFFECTS.changePhaseFor = function(key, advdis = false) {
  * @returns {{subject: string, detail: string}}
  */
 EFFECTS.describeChange = function(change) {
+  const result = describeChangeBody(change);
+  const when = EFFECTS.describeConditions(EFFECTS.normalizeConditions(change?.conditions));
+  if ( when ) result.detail = `${result.detail} · only while ${when}`;
+  return result;
+};
+
+/** describeChange without the conditions. */
+function describeChangeBody(change) {
   const subj = EFFECTS.effectSubjects[change?.key];
   let subject = subj?.label ?? change?.key ?? "—";
   // A subject the user has yet to pick: name what they will pick from.
@@ -351,4 +612,4 @@ EFFECTS.describeChange = function(change) {
   }
   const n = Number.isFinite(num) ? num : 0;
   return { subject, detail: (n < 0) ? `Penalty ${Math.abs(n)}` : `Bonus ${n}` };
-};
+}
