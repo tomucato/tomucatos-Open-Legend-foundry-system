@@ -24,25 +24,30 @@ An **unofficial, automation-heavy implementation of the [Open Legend RPG](https:
 
 ---
 
-## ✨ Features
+## Features
 
-- 🎲 **Open Legend dice engine** — attribute dice with advantage/disadvantage, exploding dice, and post-roll patches for feats like Vicious Strike and legendary Unfailing items.
-- ⚔️ **Actions, built once** — damaging, bane, boon, and utility actions with attribute, range, area, and damage type baked in; generate one straight from a weapon.
-- 🃏 **Smart chat cards** — per-target success/failure, apply damage/bane/boon buttons, and a *Change targets* button that re-resolves the same roll against a new selection.
-- 🧿 **Banes & boons as real effects** — leveled Active Effects with automatic mechanics, a PF2e-style Effects Panel on the canvas, resist rolls, and sustain/duration handling.
-- 🌀 **Live auras** — boon auras draw a ring on the canvas and automatically grant boons to allies (or bane-attack enemies) that enter.
-- 📐 **Areas & templates** — interactive ghost-template previews with corner snapping, chained line placement, and optional auto-targeting (friends / foes / all).
-- 🤖 **Automated feats** — Battle Trance, Boon Focus, Attack Specialization, Bane Focus, Battlefield Retribution, Energy Resistance, and many more work without manual bookkeeping. See the [feats reference](TUTORIAL.md#13-automated-feats-reference).
-- 🗡️ **Extraordinary & legendary items** — items that grant attributes, boons, banes, and properties while equipped; legendary properties like Intelligent, Unfailing, and Slaying.
-- 🐉 **Every actor you need** — characters, NPCs, bosses, companions, minions (with the Power Level stat table), mounts/vehicles with damage thresholds, and in-place alternate forms.
-- 📦 **Full compendiums** — banes, boons, feats, perks, flaws, weapons, armor, extraordinary items, effects, and utility macros.
+- **Open Legend dice engine** — attribute dice with advantage/disadvantage, exploding dice, and post-roll patches for feats like Vicious Strike and legendary Unfailing items.
+- **Actions, built once** — damaging, bane, boon, and utility actions with attribute, range, area, and damage type baked in; generate one straight from a weapon.
+- **Smart chat cards** — per-target success/failure, apply damage/bane/boon buttons, and a *Change targets* button that re-resolves the same roll against a new selection.
+- **Banes & boons as real effects** — leveled Active Effects with automatic mechanics, a PF2e-style Effects Panel on the canvas, resist rolls, and sustain/duration handling.
+- **Effects on every item type** — banes, boons, feats, perks, flaws, extraordinary items, or plain Effect items carry Active Effects that change many parts of the sheet: attributes, defenses, HP, speed, rolls and more. Rows can be set to *Ask the user…*, so whoever applies the effect picks the attribute or defense it affects. *Only while* conditions make a row apply only in certain situations, such as below half HP, while wielding a weapon, while a given bane is on the token, or against a given damage type. Values can also be *Chosen when applied*.
+- **Macros** — attach your own macro to any action (drag it onto the action sheet). It runs automatically each time the action is rolled, and gets the roll's data and the rolling character's token. Attribute rolls, actions, Resist, feat toggles and bane/boon chips can all be dragged to the hotbar, and the Macros compendium ships ready-made tools (Apply Bane / Boon, Deal Damage, Resist All, Rest All) that stay up to date with the system.
+- **Live auras** — boon auras draw a ring on the canvas and automatically grant boons to allies (or bane-attack enemies) that enter.
+- **Areas & templates** — interactive ghost-template previews with corner snapping, chained line placement, and optional auto-targeting (friends / foes / all).
+- **Automated feats** — Battle Trance, Boon Focus, Attack Specialization, Bane Focus, Battlefield Retribution, Energy Resistance, and many more work without manual bookkeeping. See the [feats reference](TUTORIAL.md#13-automated-feats-reference).
+- **Extraordinary & legendary items** — items that grant attributes, boons, banes, and properties while equipped; legendary properties like Intelligent, Unfailing, and Slaying.
+- **Every actor you need** — characters, NPCs, bosses, companions, minions (with the Power Level stat table), mounts/vehicles with damage thresholds, and in-place alternate forms.
+- **Generate NPCs** — a *Generate NPC* button in the Actors sidebar builds an NPC or Boss from a level and a type, with stats from the build tables and optional prefilled weapons, armor, feats and actions.
+- **Visibility controls** — Invisible and Concealment let you choose which players still see the token, and you can change it later from the Effects Panel. Detection Auras (Holy, Unholy, Life, Death, Magic) put a glow on tokens that only the GM and players with a matching Detection boon can see.
+- **Automatic token changes** — alternate forms, Shapeshift and Polymorph swap the token's image and settings (size, scale, anchor, mirroring, opacity) on every scene, and put the original back when the form or effect ends.
+- **Full compendiums** — banes, boons, feats, perks, flaws, weapons, armor, extraordinary items, effects, and utility macros.
 
 <p align="center">
   <img src="docs/images/effects-panel.png" alt="Effects panel" width="45%">
   <img src="docs/images/boon-effect-levels.png" alt="Boon effect levels" width="45%">
 </p>
 
-## 📥 Installation
+## Installation
 
 1. In Foundry VTT, go to **Game Systems → Install System**.
 2. Paste this manifest URL into the **Manifest URL** field:
@@ -55,15 +60,15 @@ An **unofficial, automation-heavy implementation of the [Open Legend RPG](https:
 
 **Compatibility:** Foundry VTT v11 – v14 (verified on v14).
 
-## 📖 Getting started
+## Getting started
 
 New to the system? Read the **[User Tutorial](TUTORIAL.md)** — it walks through actors, the sheet, building actions, banes & boons, areas, combat, and GM tools, with screenshots.
 
-## 🤝 Contributing
+## Contributing
 
 Issues and pull requests are welcome! If you hit a bug or want a rule automated, [open an issue](https://github.com/tomucato/tomucatos-Open-Legend-foundry-system/issues).
 
-## ⚖️ License
+## License
 
 The code in this repository is released under the [MIT License](LICENSE).
 

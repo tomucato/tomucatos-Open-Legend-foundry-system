@@ -24,21 +24,6 @@ function deadlyAdvantage(weapon) {
 }
 
 /**
- * The advantage a bane/boon invocation gains from an item's Powerful Extraordinary
- * property: equal to its Powerful value (capped at 3), but only while the item is
- * ACTIVE (equipped for weapon/armor; gear always). 0 otherwise.
- * @param {Item} item
- * @returns {number}
- */
-function powerfulAdvantage(item) {
-  if ( !item?.system?.extraordinary ) return 0;
-  if ( ((item.type === "weapon") || (item.type === "armor")) && !item.system.equipped ) return 0;
-  const prop = (item.system.extraordinaryProperties ?? []).find(p => p.name === "powerful");
-  if ( !prop ) return 0;
-  return Math.max(0, Math.min(3, Math.floor(Number(prop.value) || 0)));
-}
-
-/**
  * Whether an item's rolls are Unfailing (legendary property): any die rolled
  * when using the item's abilities treats a 1 as its maximum AND explodes.
  * A weapon/armor must be equipped (like the other wielded-property gates);
@@ -255,19 +240,42 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
   const actorAttrScore = cfg.substitutedAttributeScore
     ? cfg.substitutedAttributeScore(actor, attrKey, substitutionPurpose)
     : Math.max(0, Math.min(9, Number(actor.system.attributes?.[attrKey]?.value ?? 0)));
+  // Item attribute: the action's picked item (system.weaponId — any physical
+  // item, not only a weapon) is an active extraordinary item granting the
+  // action's attribute. The item's score is rolled instead of the actor's own,
+  // unless the actor's leads it by one or two: then they roll their own and the
+  // item grants advantage 1 (see CONFIG.itemAttributeRule). An item-granted
+  // bane/boon invocation takes precedence — its listed value supplies the dice.
+  const ownAttrScore = Math.max(0, Math.min(9, actorAttrScore));
+  const itemAttr = fromItemInvocation ? null
+    : (cfg.actionItemAttribute?.(sys, actor, { ownScore: ownAttrScore }) ?? null);
+  const fromItemAttribute = itemAttr?.mode === "item";
   const score = fromItemInvocation
     ? itemScore
-    : Math.max(0, Math.min(9, actorAttrScore));
+    : (fromItemAttribute ? Math.max(0, Math.min(9, itemAttr.score)) : ownAttrScore);
+  // The score shown on the card and capping what the roll can invoke: the item's
+  // (invocation value or attribute score) when it supplies the dice, else the
+  // actor's own.
+  const attrScore = (fromItemInvocation || fromItemAttribute)
+    ? score
+    : Number(actor.system.attributes?.[attrKey]?.value ?? 0);
   // Extraordinary Focus: treat the chosen attribute as one greater for ATTRIBUTE
-  // DICE only (not item invocations, which use the item's value; not the score
-  // shown on the card). Bump the dice-ladder index, clamped to the ladder max.
-  const focusBonus = fromItemInvocation ? 0 : (cfg.extraordinaryFocusBonus?.(actor, attrKey) ?? 0);
+  // DICE only (not when an item supplies the dice — an invocation or the item's
+  // own attribute score; not the score shown on the card). Bump the dice-ladder
+  // index, clamped to the ladder max.
+  const focusBonus = (fromItemInvocation || fromItemAttribute) ? 0 : (cfg.extraordinaryFocusBonus?.(actor, attrKey) ?? 0);
   // Martial Focus: an ATTACK with the chosen weapon (or unarmed) AND attribute is
   // treated as one greater for attribute dice (same dice-only bump). The weapon is
-  // the one configured on the action (null = unarmed). Only damaging/bane attacks.
+  // the one configured on the action (null = unarmed). Only damaging/bane attacks
+  // rolled with the actor's own attribute: an attack whose dice an item supplies,
+  // or made with an item that is not a weapon, is neither a weapon attack nor an
+  // unarmed one, and Martial Focus leaves it alone.
   const mfIsAttack = (sys.actionCategory === "damaging") || (sys.actionCategory === "bane");
-  const mfWeapon = (mfIsAttack && sys.weaponId) ? actor.items.get(sys.weaponId) : null;
-  const martialFocusMatch = mfIsAttack && !fromItemInvocation
+  const pickedItem = sys.weaponId ? (actor.items.get(sys.weaponId) ?? null) : null;
+  const mfWeapon = (mfIsAttack && (pickedItem?.type === "weapon")) ? pickedItem : null;
+  const mfApplies = mfIsAttack && !fromItemInvocation && !fromItemAttribute
+    && (!pickedItem || (pickedItem.type === "weapon"));
+  const martialFocusMatch = mfApplies
     && (cfg.martialFocusMatches?.(actor, { weapon: mfWeapon, attrKey }) ?? false);
   const martialFocusBonus = martialFocusMatch ? 1 : 0;
   const diceScore = Math.max(0, Math.min(cfg.maxScore ?? 10, score + focusBonus + martialFocusBonus));
@@ -369,15 +377,13 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
   }
 
   // Powerful (Extraordinary): a bane/boon invocation made WITH an item that has
-  // the Powerful property gains advantage equal to its value. The item is chosen
-  // on the action sheet (system.powerfulItemId); only active items count.
-  let powerfulAdv = 0;
-  let powerfulItem = null;
-  if ( ((sys.actionCategory === "bane") || (sys.actionCategory === "boon")) && sys.powerfulItemId ) {
-    const it = actor.items.get(sys.powerfulItemId);
-    const v = powerfulAdvantage(it);
-    if ( v > 0 ) { powerfulItem = it; powerfulAdv = v; }
-  }
+  // the Powerful property gains advantage equal to its value. The item is the one
+  // the action already invokes with — the item whose bane / boon it invokes, or
+  // the picked item whose attribute it rolls — so nothing is chosen for it (see
+  // CONFIG.actionPowerful); only active items count.
+  const powerful = cfg.actionPowerful?.(sys, actor) ?? null;
+  const powerfulAdv = powerful?.value ?? 0;
+  const powerfulItem = powerful?.item ?? null;
 
   // Defend interrupts rolled straight from the sheet: a wielded Defensive
   // weapon grants advantage equal to its Defensive value (capped at 3). Defensive
@@ -488,7 +494,7 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
   // Martial Focus (feat): a matching attack (chosen weapon/unarmed + attribute) gets
   // the +1 attribute-dice step above; EVERY OTHER attack — damaging or bane, with any
   // other weapon/attribute — suffers disadvantage 1. (Item invocations bypass it.)
-  if ( isAttack && !fromItemInvocation && cfg.martialFocus?.(actor) && !martialFocusMatch ) {
+  if ( mfApplies && cfg.martialFocus?.(actor) && !martialFocusMatch ) {
     sources.push({ label: "Martial Focus — not your focus", disadvantage: 1 });
   }
   // Boon Focus (feat): the actor is specialized in a particular boon. Resolve the
@@ -532,9 +538,7 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
   let extraD20 = 0;
   if ( (actor.type === "mount") && isAttack ) {
     const props = actor.system?.properties ?? {};
-    const mountScore = fromItemInvocation
-      ? itemScore
-      : Number(actor.system.attributes?.[attrKey]?.value ?? 0);
+    const mountScore = attrScore;
     if ( props.guidedWeapons && (sys.targetDefense === "guard") && (mountScore > 0) ) {
       extraD20 = 1;
       sources.push({ label: "Guided Weapons (vs Guard)", note: "+1d20, keep highest" });
@@ -551,7 +555,23 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
 
   // Active-effect roll modifiers on the actor: all-rolls, this action's
   // attribute, and (for attacks) attack-scoped.
-  sources.push(...actorRollModifiers(actor, { attack: isAttack, attribute: attrKey }));
+  sources.push(...actorRollModifiers(actor, {
+    attack: isAttack, attribute: attrKey, ownAttribute: !(fromItemInvocation || fromItemAttribute)
+  }));
+
+  // The picked item's attribute (see itemAttr above). Rolling the item's score is
+  // shown as an informational row; when the actor rolls their own instead, the
+  // item grants advantage 1 — unless actorRollModifiers already seeded it (it
+  // does so for the actor's highest item score in the attribute).
+  if ( fromItemAttribute ) {
+    sources.push({
+      label: `${itemAttr.label} ${itemAttr.itemScore} (${itemAttr.source})`,
+      note: `in place of your ${itemAttr.label} ${itemAttr.ownScore}`
+    });
+  } else if ( itemAttr ) {
+    const seeded = (actor.system?.itemAttributes ?? []).some(a => (a.key === attrKey) && (a.mode === "own+adv"));
+    if ( !seeded ) sources.push({ label: `Extraordinary item (${itemAttr.source})`, advantage: itemAttr.advantage });
+  }
 
   // Auto-success for a boon invocation with NO action roll (skip dialog/roll, post a
   // success card; null total → the boon resolver bypasses the CR check, grant handle
@@ -566,7 +586,7 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
     && (cfg.reliableAutoSuccess?.(invokingItem, sys.targets) ?? false);
   let autoSuccess = null;
   if ( focus?.autoSuccess || expertAutoSuccess || reliableAutoSuccess ) {
-    const autoScore = fromItemInvocation ? itemScore : Number(actor.system.attributes?.[attrKey]?.value ?? 0);
+    const autoScore = attrScore;
     const autoLabel = fromItemInvocation ? (invokingItem?.name ?? "Item") : attrLabel;
     // Boon Focus takes precedence for its extra notes; else name the trigger.
     const reason = focus?.autoSuccess ? "Boon Focus"
@@ -603,6 +623,7 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
 
   return {
     sys, cfg, attrKey, attrLabel, fromItemInvocation, itemScore, invokingItem,
+    itemAttr, fromItemAttribute, attrScore,
     bonusDice, isAttack, weapon, grip, multiBane, martialFocusMatch, focus,
     sources, explodeBelowMax, extraD20, extraToggles, lethalStrike, autoSuccess, augmentOptions,
     areaWeapon
@@ -621,6 +642,7 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
 async function finishActionRoll({ action, actor, ctx, choice, roll }) {
   const {
     sys, cfg, attrKey, attrLabel, fromItemInvocation, itemScore, invokingItem,
+    itemAttr, fromItemAttribute, attrScore,
     isAttack, weapon, grip, multiBane, martialFocusMatch, explodeBelowMax, lethalStrike, focus
   } = ctx;
 
@@ -631,7 +653,9 @@ async function finishActionRoll({ action, actor, ctx, choice, roll }) {
   // below — and BEFORE it, so an upgraded d20 counts as a natural 20 for it).
   const unfailingItem = fromItemInvocation
     ? (itemUnfailing(invokingItem) ? invokingItem : null)
-    : ((weapon && itemUnfailing(weapon)) ? weapon : null);
+    : ((weapon && itemUnfailing(weapon)) ? weapon
+      // Rolling an item's own attribute score is using that item's abilities.
+      : ((fromItemAttribute && itemUnfailing(itemAttr.item)) ? itemAttr.item : null));
   const unfailing = unfailingItem ? await applyUnfailing(roll) : false;
 
   // Vicious Strike (feat): on a NATURAL 20 on the attack d20, every subsequent d20
@@ -644,9 +668,13 @@ async function finishActionRoll({ action, actor, ctx, choice, roll }) {
 
   // "<Action> (<Attribute|Item N>[ · Weapon][ · vs. Defense | · CR N][ · Type])[ — N Advantage]".
   // An item invocation rolls the item's value (dice) instead of an attribute.
+  // An item's attribute reads "<Attribute> N (<Item>)" — "(item)" when the item
+  // is the weapon named right after it.
   const bits = [fromItemInvocation
     ? `${invokingItem?.name ?? "Item"} ${itemScore}`
-    : attrLabel];
+    : (fromItemAttribute
+      ? `${attrLabel} ${itemAttr.itemScore} (${(weapon && (weapon.id === itemAttr.item.id)) ? "item" : itemAttr.source})`
+      : attrLabel)];
   if ( weapon ) {
     const gripTag = grip === "dual-wield" ? " (dual)" : grip === "two-handed" ? " (2H)" : "";
     bits.push(`${weapon.name}${gripTag}`);
@@ -661,7 +689,7 @@ async function finishActionRoll({ action, actor, ctx, choice, roll }) {
     // level it clears, capped by the score — so show the CR span of the levels the
     // score can attempt (a single level shows one CR).
     const boonDoc = sys.boonUuid ? await fromUuid(sys.boonUuid).catch(() => null) : null;
-    const boonCap = fromItemInvocation ? itemScore : Number(actor.system.attributes?.[attrKey]?.value ?? 0);
+    const boonCap = attrScore;
     let crLevels = [...new Set((boonDoc?.system?.powerEffects ?? [])
       .map(pe => Math.floor(Number(pe.powerLevel)))
       .filter(n => Number.isFinite(n) && (n > 0) && (n <= boonCap)))];
@@ -694,10 +722,8 @@ async function finishActionRoll({ action, actor, ctx, choice, roll }) {
   let flavor = renderCardHeader({ title: action.name, sub: bits.join(" · "), tags });
 
   // The attacker's effective SCORE (not the roll total) is shown on each line —
-  // the item's listed value for an item invocation, else the attribute score.
-  const attrScore = fromItemInvocation
-    ? itemScore
-    : Number(actor.system.attributes?.[attrKey]?.value ?? 0);
+  // the item's listed value for an item invocation, the item's attribute score
+  // when the item supplies the attribute, else the actor's (ctx.attrScore).
   // Label shown alongside the per-target score (item source for an item invocation).
   const scoreLabel = fromItemInvocation ? (invokingItem?.name ?? "Item") : attrLabel;
   const rollerName = actor.name;

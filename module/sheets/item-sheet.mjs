@@ -1160,6 +1160,10 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     context.targetDefenses = cfg.targetDefenses ?? {};
     context.attributeLabels = cfg.attributeLabels ?? {};
     context.interruptTypes = cfg.interruptTypes ?? {};
+    // The Item picker (weapons, and extraordinary items granting an attribute, a
+    // bane or a boon) and what the picked item changes: the Attribute options,
+    // the grip, the hints. Before everything that reads the action's attribute.
+    await this._prepareActionItem(context, sys, this.item.actor);
     // On-roll macro: resolve its name for the field hint (null if the uuid is
     // unset or no longer resolves).
     context.macroName = sys.macroUuid
@@ -1240,9 +1244,14 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       range = band ? `${band.feet} ft (${band.label.replace(/\s*\(.*\)/, "")} increment)` : "";
     } else if ( sys.rangeMode === "non-physical" ) {
       if ( actor ) {
-        const score = Number(actor.system?.attributes?.[sys.attribute]?.value ?? 0);
+        // An item's bane / boon is invoked at its listed level, which stands in
+        // for the attribute score here as it does for the dice.
+        const invocation = OpenLegendItemSheet.#itemInvocation(sys, actor);
+        const score = invocation ? invocation.score : OpenLegendItemSheet.#actionScore(sys, actor);
         const feet = cfg.nonPhysicalRange ? cfg.nonPhysicalRange(score) : 0;
-        const label = cfg.attributeLabels?.[sys.attribute] ?? sys.attribute;
+        const label = invocation
+          ? `${invocation.name}, level`
+          : (cfg.attributeLabels?.[sys.attribute] ?? sys.attribute);
         range = feet ? `${feet} ft (${label} ${score})` : `— (${label} ${score})`;
       } else {
         range = "By attribute score (25/50/75 ft)";
@@ -1363,23 +1372,6 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       context.areaLineDimensions = `5' × ${n * 10}' × 10'`;
     }
 
-    // Weapon wielding (damaging / bane actions on an actor): a picker listing
-    // the actor's weapons plus the grip modes the chosen weapon offers. Picking
-    // a weapon cascades attribute / damage type / default grip in the item's
-    // _preUpdate (Precise → Agility/precision, Forceful → Might/force); the grip
-    // feeds advantage 1 into the attack roll for two-handed or dual wielding
-    // (see rollAction). A 2H-only weapon's sole grip is locked.
-    const isAttack = (sys.actionCategory === "damaging") || (sys.actionCategory === "bane");
-    context.showWeapon = isAttack && !!actor && actor.items.some(i => i.type === "weapon");
-    if ( context.showWeapon ) this._prepareWeaponWielding(context, sys, actor);
-
-    // Defend interrupts instead pick from the actor's DEFENSIVE weapons only: a
-    // defensive weapon grants advantage equal to its Defensive value on the
-    // defend roll (seeded in rollDefend / rollAction). No grip — wielding a
-    // defensive item forfeits the 1H/2H attack advantage anyway.
-    const isDefend = (sys.actionCategory === "interrupt") && (sys.interruptType === "defend");
-    if ( isDefend && actor ) this._prepareDefendWeapon(context, sys, actor);
-
     // Bane actions: a picker listing the banes the chosen attribute can invoke,
     // filtered by the actor's score in that attribute (power level ≤ score), and
     // a power-level selector (bane minimum → score).
@@ -1414,51 +1406,266 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     if ( context.showBane ) this._prepareShapeshiftOptions(context, sys);
 
     // Powerful (Extraordinary): a bane/boon invocation made WITH an item that has
-    // the Powerful property gains advantage equal to its value. Offer a picker of
-    // the actor's active extraordinary items carrying Powerful, on bane/boon
-    // actions only (invocations).
-    if ( (context.showBane || context.showBoon) && actor ) this._preparePowerfulItem(context, sys, actor);
-  }
-
-  /**
-   * Build the Powerful-item picker for a bane/boon action: the actor's ACTIVE
-   * extraordinary items (equipped weapon/armor, or any gear) that carry the
-   * Powerful property, each labelled with its value. Selecting one adds advantage
-   * equal to that value to the invocation roll (see rollAction). Mutates context.
-   * @param {object} context
-   * @param {object} sys
-   * @param {Actor} actor
-   * @private
-   */
-  _preparePowerfulItem(context, sys, actor) {
-    const items = actor.items.filter(i => OpenLegendItemSheet.#itemPowerful(i) > 0);
-    context.showPowerful = items.length > 0;
-    if ( !context.showPowerful ) return;
-    context.powerfulOptions = items
-      .map(i => ({ id: i.id, name: `${i.name} (Powerful ${OpenLegendItemSheet.#itemPowerful(i)})`, selected: i.id === sys.powerfulItemId }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    const chosen = items.find(i => i.id === sys.powerfulItemId) ?? null;
-    const val = chosen ? OpenLegendItemSheet.#itemPowerful(chosen) : 0;
-    context.powerfulHint = val
-      ? `${chosen.name} is Powerful ${val}: this invocation gains advantage ${val}.`
+    // the Powerful property gains advantage equal to its value. The item is the
+    // one the action already uses — the item whose bane / boon it invokes, or the
+    // picked item whose attribute it rolls — so there is nothing to choose: the
+    // Item section just says when it applies (see CONFIG.actionPowerful).
+    const powerful = actor ? (cfg.actionPowerful?.(sys, actor) ?? null) : null;
+    context.powerfulHint = powerful
+      ? `${powerful.item.name} is Powerful ${powerful.value}: this invocation gains advantage ${powerful.value}.`
       : "";
   }
 
-  /** An item's Powerful Extraordinary value (0 unless it is an ACTIVE — equipped
-   *  for weapon/armor, always for gear — extraordinary item with the property),
-   *  capped at 3. Mirrors powerfulAdvantage() in action-roll.mjs. */
-  static #itemPowerful(item) {
-    if ( !item?.system?.extraordinary ) return 0;
-    if ( ((item.type === "weapon") || (item.type === "armor")) && !item.system.equipped ) return 0;
-    const prop = (item.system.extraordinaryProperties ?? []).find(p => p.name === "powerful");
-    if ( !prop ) return 0;
-    return Math.max(0, Math.min(3, Math.floor(Number(prop.value) || 0)));
+  /**
+   * Build the action's Item picker and everything the picked item changes on the
+   * sheet. The pick is stored in `system.weaponId`, which holds any physical
+   * item, not only a weapon. What is listed depends on the action:
+   *   damaging:  the actor's weapons, and extraordinary items granting an attribute
+   *   bane:      those, and extraordinary items granting a bane
+   *   boon:      extraordinary items granting an attribute or a boon
+   *   defend:    Defensive weapons, and extraordinary items granting an attribute
+   *   improvise: extraordinary items granting an attribute
+   * An extraordinary item counts while its grants are in force (weapon or armor:
+   * equipped; gear: owned); the item already picked is always listed.
+   *
+   * A weapon brings its wielding rules (grip, Deadly, Defensive). An item
+   * granting the action's attribute has that attribute rolled at the item's
+   * score, or at the actor's own with advantage 1 when theirs is one or two
+   * higher (CONFIG.actionItemAttribute). Picking an item that is not a weapon
+   * narrows the Attribute options to the ones it grants. Mutates `context`.
+   * @param {object} context
+   * @param {object} sys        The action's system data.
+   * @param {Actor|null} actor  The owning actor.
+   * @private
+   */
+  async _prepareActionItem(context, sys, actor) {
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    context.showItem = false;
+    context.gripOptions = [];
+    context.actionAttributeOptions = { ...(cfg.attributeLabels ?? {}) };
+    if ( !actor || !cfg.actionUsesItem?.(sys) ) return;
+
+    const category = sys.actionCategory;
+    const isAttack = (category === "damaging") || (category === "bane");
+    const isDefend = (category === "interrupt") && (sys.interruptType === "defend");
+    const grantField = OpenLegendItemSheet.#invocationField(sys);
+    const selectedId = OpenLegendItemSheet.#actionItemId(sys, actor);
+    // The EFFECTIVE defensive value reflects Defensive Mastery (+1 when owned).
+    const defensiveValue = w => cfg.effectiveDefensiveValue
+      ? cfg.effectiveDefensiveValue(w, actor)
+      : (cfg.weaponDefensiveValue ? cfg.weaponDefensiveValue(w) : 0);
+    const hasDefensive = w => cfg.weaponDefensiveValue ? cfg.weaponDefensiveValue(w) > 0 : false;
+
+    const weapons = [];
+    const others = [];
+    for ( const item of actor.items ) {
+      if ( !OpenLegendItemSheet.#PHYSICAL_TYPES.includes(item.type) ) continue;
+      const selected = item.id === selectedId;
+      const attrs = cfg.itemGrantedAttributes?.(item) ?? [];
+      const grants = grantField ? OpenLegendItemSheet.#invocationGrants(item, grantField) : [];
+      const asWeapon = (item.type === "weapon") && (isAttack || (isDefend && hasDefensive(item)));
+      const asGrantor = (attrs.length || grants.length) && (cfg.extraordinaryItemActive?.(item) || selected);
+      if ( !asWeapon && !asGrantor && !selected ) continue;
+      // Surface what picking the item brings: a weapon's Deadly / Defensive value
+      // (the advantage the roll gains), and the attributes, banes or boons it grants.
+      const tags = [];
+      if ( isAttack ) {
+        const deadly = OpenLegendItemSheet.#weaponDeadly(item);
+        if ( deadly ) tags.push(`Deadly ${deadly}`);
+      }
+      if ( isDefend && (item.type === "weapon") && hasDefensive(item) ) tags.push(`Defensive ${defensiveValue(item)}`);
+      // Powerful counts on an invocation the item makes possible: with a bane /
+      // boon it grants, or with an attribute it grants.
+      const powerful = (grantField && (attrs.length || grants.length)) ? (cfg.itemPowerfulValue?.(item) ?? 0) : 0;
+      if ( powerful ) tags.push(`Powerful ${powerful}`);
+      const granted = [...attrs.map(a => `${a.label} ${a.score}`), ...grants.map(g => `${g.name} ${g.score}`)];
+      const wearable = (item.type === "weapon") || (item.type === "armor");
+      (asWeapon ? weapons : others).push({
+        id: item.id,
+        name: `${item.name}${tags.length ? ` (${tags.join(", ")})` : ""}${granted.length ? ` — ${granted.join(", ")}` : ""}`,
+        equipped: wearable && !!item.system.equipped,
+        selected
+      });
+    }
+    const byName = (a, b) => (Number(b.equipped) - Number(a.equipped)) || a.name.localeCompare(b.name);
+    weapons.sort(byName);
+    others.sort(byName);
+    if ( !weapons.length && !others.length ) return;
+
+    context.showItem = true;
+    // Two kinds of item listed: tell them apart with headings.
+    const headed = weapons.length && others.length;
+    context.itemGroups = [
+      { label: headed ? (isDefend ? "Defensive weapons" : "Weapons") : "", options: weapons },
+      { label: headed ? "Extraordinary items" : "", options: others }
+    ].filter(g => g.options.length);
+    const attributeRule = "An extraordinary item that grants an attribute has this action roll that attribute at the item's score.";
+    context.itemPickerTitle = isAttack
+      ? `Picking a Precise weapon presets Agility (precision damage); a Forceful one presets Might (force damage). ${attributeRule}${(category === "bane") ? " An item that grants a bane inflicts it at the bane's listed level." : ""}`
+      : isDefend
+        ? `A defensive weapon grants advantage equal to its Defensive value when its wielder takes the defend action. ${attributeRule}`
+        : `${attributeRule}${(category === "boon") ? " An item that grants a boon invokes it at the boon's listed level." : ""}`;
+    context.itemPickerHint = (isDefend && weapons.length) ? "Of your weapons, only those with the Defensive property aid a defend action." : "";
+
+    const item = selectedId ? (actor.items.get(selectedId) ?? null) : null;
+    context.gripHint = "";
+    context.deadlyHint = "";
+    context.itemAttributeHint = "";
+    if ( !item ) return;
+
+    if ( item.type === "weapon" ) {
+      if ( isAttack ) this.#prepareWeaponGrip(context, sys, actor, item);
+      else if ( isDefend && hasDefensive(item) ) {
+        const mastery = !!(cfg.hasDefensiveMastery && cfg.hasDefensiveMastery(actor));
+        context.gripHint = `Defend rolls with ${item.name} gain advantage ${defensiveValue(item)}${mastery ? " (Defensive Mastery)" : ""}; wielding it also grants a +${mastery ? 2 : 1} armor bonus to Guard while equipped.`;
+      }
+    }
+
+    // The item's attributes. In force: an item that is not a weapon is picked FOR
+    // its attribute, so only the ones it grants are offered; a weapon keeps the
+    // whole list (it can still be swung with the wielder's own attribute), with
+    // the granted ones marked.
+    const attrs = cfg.itemGrantedAttributes?.(item) ?? [];
+    if ( !attrs.length ) return;
+    const list = attrs.map(a => `${a.label} ${a.score}`).join(", ");
+    if ( !cfg.extraordinaryItemActive?.(item) ) {
+      context.itemAttributeHint = `${item.name} grants ${list} only while it is equipped.`;
+      return;
+    }
+    const marked = Object.fromEntries(attrs.map(a => [a.key, `${a.label} (${item.name} ${a.score})`]));
+    if ( item.type === "weapon" ) Object.assign(context.actionAttributeOptions, marked);
+    else {
+      context.actionAttributeOptions = marked;
+      // The stored attribute is not one the item grants (the item was edited
+      // since): follow the item, as picking it would.
+      if ( !(sys.attribute in marked) && this.isEditable ) {
+        await this.item.update({ "system.attribute": attrs[0].key });
+      }
+    }
+    // The action invokes a bane / boon an item grants: its listed level supplies
+    // the dice, and the picked item's attributes are not rolled at all.
+    const invocation = OpenLegendItemSheet.#itemInvocation(sys, actor);
+    if ( invocation ) {
+      const invoked = ((category === "bane") ? sys.baneName : sys.boonName) || "The invocation";
+      const via = (invocation.source?.id === item.id) ? "" : ` (${invocation.name})`;
+      context.itemAttributeHint = `${invoked} is rolled at its listed level ${invocation.score}${via}: ${item.name}'s ${list} plays no part in this roll.`;
+      return;
+    }
+    const use = cfg.actionItemAttribute?.(sys, actor) ?? null;
+    if ( !use ) {
+      context.itemAttributeHint = `${item.name} also grants ${list}: choose that attribute to roll it at the item's score.`;
+    } else if ( use.mode === "own+adv" ) {
+      context.itemAttributeHint = `Your ${use.label} ${use.ownScore} is ${use.ownScore - use.itemScore} higher than ${item.name}'s ${use.itemScore}: you roll your own, and the item grants advantage 1.`;
+    } else {
+      const dice = (cfg.attributeDice ?? {})[use.itemScore] ?? "";
+      context.itemAttributeHint = `${item.name} grants ${use.label} ${use.itemScore}: this action rolls 1d20${dice ? ` + ${dice}` : ""} in place of your own ${use.label} ${use.ownScore}.`
+        + ((use.ownScore > use.itemScore) ? " Your own score is higher: choose — None — to roll it." : "");
+    }
+  }
+
+  /** The item types that can be an action's item (physical items). */
+  static #PHYSICAL_TYPES = ["weapon", "armor", "gear"];
+
+  /** The extraordinary-grant field an action invokes from: banes on a bane
+   *  action, boons on a boon action, none otherwise. */
+  static #invocationField(sys) {
+    return ({ bane: "extraordinaryBanes", boon: "extraordinaryBoons" })[sys?.actionCategory] ?? null;
+  }
+
+  /** The banes or boons an item lists (name + listed level), unresolved. */
+  static #invocationGrants(item, field) {
+    return (item?.system?.[field] ?? [])
+      .map(row => ({ name: String(row?.name ?? ""), score: Math.max(0, Math.floor(Number(row?.powerLevel) || 0)) }))
+      .filter(g => g.name && (g.score > 0));
   }
 
   /**
-   * Build the weapon picker + grip options for a damaging / bane action owned
-   * by an actor (Weapons & Implements wielding rules). The grip modes follow
-   * the weapon's hand requirement:
+   * The id of the action's picked item. An action that invokes an item's bane or
+   * boon without the item stored as its pick (saved before the picker listed
+   * such items) reads as having picked that item.
+   * @param {object} sys
+   * @param {Actor|null} actor
+   * @returns {string}
+   */
+  static #actionItemId(sys, actor) {
+    if ( sys.weaponId ) return sys.weaponId;
+    const invoker = sys.invokeFromItemId ? actor?.items.get(sys.invokeFromItemId) : null;
+    return OpenLegendItemSheet.#PHYSICAL_TYPES.includes(invoker?.type) ? invoker.id : "";
+  }
+
+  /**
+   * The picked item when it is there ONLY for the banes (bane action) or boons
+   * (boon action) it grants: an active extraordinary item that is neither a
+   * weapon nor a source of attributes. The bane / boon picker then lists just
+   * what it grants. Null otherwise.
+   * @param {object} sys
+   * @param {Actor|null} actor
+   * @param {Item} [item]  The picked item, when the caller already has it.
+   * @returns {Item|null}
+   */
+  static #invocationOnlyItem(sys, actor, item = undefined) {
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const field = OpenLegendItemSheet.#invocationField(sys);
+    if ( item === undefined ) {
+      const id = OpenLegendItemSheet.#actionItemId(sys, actor);
+      item = id ? (actor?.items.get(id) ?? null) : null;
+    }
+    if ( !field || !item || (item.type === "weapon") || !cfg.extraordinaryItemActive?.(item) ) return null;
+    if ( (cfg.itemGrantedAttributes?.(item) ?? []).length ) return null;
+    return OpenLegendItemSheet.#invocationGrants(item, field).length ? item : null;
+  }
+
+  /**
+   * The action's item invocation: its bane / boon is one an extraordinary item
+   * (or the Boon Access feat) grants. The roll then takes its dice from the
+   * grant's listed level and the action's attribute plays no part (see
+   * prepareActionRoll). Null when the bane / boon is invoked with an attribute.
+   * @param {object} sys
+   * @param {Actor|null} actor
+   * @returns {{source: Item|null, name: string, score: number}|null}
+   */
+  static #itemInvocation(sys, actor) {
+    const score = Math.max(0, Math.floor(Number(sys?.invokeItemScore) || 0));
+    if ( !score || !OpenLegendItemSheet.#invocationField(sys) ) return null;
+    const source = sys.invokeFromItemId ? (actor?.items.get(sys.invokeFromItemId) ?? null) : null;
+    const name = (source?.type === "feat") ? "Boon Access" : (source?.name ?? "Item");
+    return { source, name, score };
+  }
+
+  /**
+   * The words for an item invocation on the bane / boon picker: its label
+   * ("Blinding Orb, level 5") and the dice its listed level rolls.
+   * @param {object} chosen  The chosen option, built by #itemInvocationOptions
+   *                         or #boonAccessOptions.
+   * @returns {{label: string, from: string, score: number, dice: string}}
+   */
+  static #invocationSourceText(chosen) {
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const score = Math.max(0, Math.floor(Number(chosen.itemScore) || 0));
+    // prepareActionRoll caps an invocation's value at 9 for the dice.
+    const bonus = (cfg.attributeDice ?? {})[Math.min(score, 9)] ?? "";
+    const name = chosen.itemName ?? "Item";
+    return {
+      label: `${name}, level ${score}`,
+      from: chosen.boonAccess ? "your Boon Access feat" : name,
+      score,
+      dice: `1d20${bonus ? ` + ${bonus}` : ""}`
+    };
+  }
+
+  /** The score the action's attribute is rolled at and capped by: the picked
+   *  item's when it supplies the attribute, else the actor's own. */
+  static #actionScore(sys, actor) {
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    return cfg.actionAttributeScore
+      ? cfg.actionAttributeScore(sys, actor)
+      : Number(actor?.system?.attributes?.[sys?.attribute]?.value ?? 0);
+  }
+
+  /**
+   * Build the grip options for an attack made with a weapon (Weapons &
+   * Implements wielding rules). The grip modes follow the weapon's hand
+   * requirement:
    *   1-handed:  One-handed (default) / Dual wield
    *   2-handed:  Two-handed only — locked (the radio is disabled)
    *   versatile: all three modes
@@ -1466,38 +1673,17 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
    * grants advantage 1; dual wielding one-handed weapons grants advantage 1
    * unless the weapon has the Defensive property. Mutates `context`.
    * @param {object} context
-   * @param {object} sys   The action's system data.
-   * @param {Actor} actor  The owning actor.
-   * @private
+   * @param {object} sys     The action's system data.
+   * @param {Actor} actor    The owning actor.
+   * @param {Item} weapon    The picked weapon.
    */
-  _prepareWeaponWielding(context, sys, actor) {
+  #prepareWeaponGrip(context, sys, actor, weapon) {
     const cfg = CONFIG.OPENLEGEND ?? {};
-    context.weaponPickerTitle = "Picking a Precise weapon presets Agility (precision damage); a Forceful one presets Might (force damage).";
-    const weapons = actor.items.filter(i => i.type === "weapon");
-    const deadlyOf = OpenLegendItemSheet.#weaponDeadly;
-    context.weaponOptions = weapons
-      .map(w => {
-        const deadly = deadlyOf(w);
-        return {
-          id: w.id,
-          // Surface the Deadly value in the option so the player sees the
-          // attack will gain that advantage when this weapon is selected.
-          name: deadly ? `${w.name} (Deadly ${deadly})` : w.name,
-          equipped: !!w.system.equipped,
-          selected: w.id === sys.weaponId
-        };
-      })
-      .sort((a, b) => (Number(b.equipped) - Number(a.equipped)) || a.name.localeCompare(b.name));
-
-    const weapon = weapons.find(w => w.id === sys.weaponId) ?? null;
-    context.gripOptions = [];
-    context.gripHint = "";
     // When the selected weapon is Deadly, spell out the advantage it grants.
-    const deadly = weapon ? deadlyOf(weapon) : 0;
+    const deadly = OpenLegendItemSheet.#weaponDeadly(weapon);
     context.deadlyHint = deadly
       ? `${weapon.name} is Deadly ${deadly}: this attack gains advantage ${deadly}.`
       : "";
-    if ( !weapon ) return;
 
     const hands = cfg.weaponHandsFor ? cfg.weaponHandsFor(weapon.system.categories ?? []) : 1;
     const twoWeaponBrute = !!(cfg.hasTwoWeaponBrute && cfg.hasTwoWeaponBrute(actor));
@@ -1542,47 +1728,6 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
   }
 
   /**
-   * Build the weapon picker for a defend interrupt: only the actor's weapons
-   * with the Defensive property are listed (Defensive N grants advantage N,
-   * capped at 3, when its wielder takes the defend action — seeded into the
-   * defend roll). Reuses the action sheet's Weapon section with no grip row.
-   * Mutates `context`.
-   * @param {object} context
-   * @param {object} sys   The action's system data.
-   * @param {Actor} actor  The owning actor.
-   * @private
-   */
-  _prepareDefendWeapon(context, sys, actor) {
-    const cfg = CONFIG.OPENLEGEND ?? {};
-    // The EFFECTIVE defensive value reflects Defensive Mastery (+1 when owned).
-    const defensiveValue = w => cfg.effectiveDefensiveValue
-      ? cfg.effectiveDefensiveValue(w, actor)
-      : (cfg.weaponDefensiveValue ? cfg.weaponDefensiveValue(w) : 0);
-    const hasDefensive = w => cfg.weaponDefensiveValue ? cfg.weaponDefensiveValue(w) > 0 : false;
-    const mastery = !!(cfg.hasDefensiveMastery && cfg.hasDefensiveMastery(actor));
-    const weapons = actor.items.filter(i => (i.type === "weapon") && hasDefensive(i));
-    if ( !weapons.length ) return;
-
-    context.showWeapon = true;
-    context.weaponPickerTitle = "A defensive weapon grants advantage equal to its Defensive value when its wielder takes the defend action.";
-    context.weaponPickerHint = "Only weapons with the Defensive property can aid a defend action.";
-    context.weaponOptions = weapons
-      .map(w => ({
-        id: w.id,
-        name: `${w.name} (Defensive ${defensiveValue(w)})`,
-        equipped: !!w.system.equipped,
-        selected: w.id === sys.weaponId
-      }))
-      .sort((a, b) => (Number(b.equipped) - Number(a.equipped)) || a.name.localeCompare(b.name));
-    context.gripOptions = [];
-
-    const weapon = weapons.find(w => w.id === sys.weaponId) ?? null;
-    context.gripHint = weapon
-      ? `Defend rolls with ${weapon.name} gain advantage ${defensiveValue(weapon)}${mastery ? " (Defensive Mastery)" : ""}; wielding it also grants a +${mastery ? 2 : 1} armor bonus to Guard while equipped.`
-      : "";
-  }
-
-  /**
    * Build the bane picker + invocation power-level options for a bane action.
    * A bane is listed when it has an attack entry using the action's attribute
    * AND its power level ≤ the actor's score in that attribute (off-actor: all
@@ -1597,8 +1742,9 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     const attrKey = sys.attribute;
     const attrLabel = cfg.attributeLabels?.[attrKey] ?? attrKey;
     // Compare the chosen attribute (lowercase key) against the bane's attack
-    // entries, whose attackingAttribute is the capitalized label.
-    const score = actor ? Number(actor.system?.attributes?.[attrKey]?.value ?? 0) : null;
+    // entries, whose attackingAttribute is the capitalized label. The score is
+    // the picked item's when it supplies the attribute (see _prepareActionItem).
+    const score = actor ? OpenLegendItemSheet.#actionScore(sys, actor) : null;
 
     // Weapon-bane synergy (Weapons & Implements): banes listed on the wielded
     // weapon are treated as one power level lower for invocation prerequisites
@@ -1607,9 +1753,10 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     // weapons list banes not normally invoked via Agility or Might"), and
     // grant advantage 1 on the bane attack (applied in rollAction). Matched by
     // name so embedded weapons with stale compendium uuids still pair up.
-    const weapon = (actor && sys.weaponId) ? actor.items.get(sys.weaponId) : null;
+    const picked = actor ? (actor.items.get(OpenLegendItemSheet.#actionItemId(sys, actor)) ?? null) : null;
+    const weapon = (picked?.type === "weapon") ? picked : null;
     const weaponBaneNames = new Set(
-      ((weapon?.type === "weapon" ? weapon.system.banes : null) ?? [])
+      (weapon?.system.banes ?? [])
         .map(b => String(b.name ?? "").toLowerCase())
         .filter(Boolean)
     );
@@ -1652,12 +1799,16 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     // power level and name.
     options.sort((a, b) => (Number(b.weapon) - Number(a.weapon))
       || (a.powerLevel - b.powerLevel) || a.name.localeCompare(b.name));
-    // Extraordinary-item banes the actor possesses: appended regardless of the
-    // action's attribute (the item grants access). Each carries its source item
-    // + listed value; invoking uses that value for the power level AND dice.
-    options.push(...await OpenLegendItemSheet.#itemInvocationOptions(actor, "bane", "extraordinaryBanes", sys.invokeFromItemId));
+    // Extraordinary-item banes: appended regardless of the action's attribute
+    // (the item grants access). Each carries its source item + listed value;
+    // invoking uses that value for the power level AND dice. With an item picked,
+    // only ITS banes are offered; an item picked for nothing but its banes leaves
+    // the attribute's own banes out too (see #narrowToPickedItem).
+    const itemOptions = await OpenLegendItemSheet.#itemInvocationOptions(actor, "bane", "extraordinaryBanes", sys.invokeFromItemId);
+    const baneOnly = OpenLegendItemSheet.#narrowToPickedItem(options, itemOptions, sys, picked, sys.baneUuid);
     OpenLegendItemSheet.#tagInvocationValues(options);
     context.baneOptions = options;
+    context.baneItemOnly = baneOnly?.name ?? "";
     context.baneSelectedValue = OpenLegendItemSheet.#invocationValue(sys.baneUuid, sys.invokeFromItemId, sys.invokeItemScore);
     context.baneAttributeLabel = attrLabel;
     context.baneActorScore = score;
@@ -1698,6 +1849,16 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     // select and show the item's name in its place.
     context.invocationFromItem = !!chosen?.fromItem;
     context.invocationItemName = chosen?.fromItem ? (chosen.itemName ?? "Item") : "";
+    // The picker's label and hint then name the item and its listed level in
+    // place of the attribute, which plays no part in the roll.
+    const source = chosen?.fromItem ? OpenLegendItemSheet.#invocationSourceText(chosen) : null;
+    context.baneSourceLabel = source?.label ?? "";
+    context.baneSourceHint = source
+      ? `${chosen.name} is inflicted with ${source.from}, not with an attribute: its listed level ${source.score} is rolled as the attribute dice (${source.dice}), whichever power level you choose here.`
+      : "";
+    // What the list holds, for the hint: the attribute's own banes, items' or both.
+    context.baneAttributeListed = options.some(o => !o.fromItem);
+    context.baneItemsListed = options.some(o => o.fromItem);
   }
 
   /**
@@ -1715,7 +1876,8 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     const cfg = CONFIG.OPENLEGEND ?? {};
     const attrKey = sys.attribute;
     const attrLabel = cfg.attributeLabels?.[attrKey] ?? attrKey;
-    const score = actor ? Number(actor.system?.attributes?.[attrKey]?.value ?? 0) : null;
+    // The picked item's score when it supplies the attribute (see _prepareActionItem).
+    const score = actor ? OpenLegendItemSheet.#actionScore(sys, actor) : null;
 
     // Candidate boons: non-private world boons plus the system compendium's
     // (world wins on a name tie).
@@ -1741,11 +1903,16 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       });
     }
     options.sort((a, b) => (a.powerLevel - b.powerLevel) || a.name.localeCompare(b.name));
-    // Extraordinary-item boons the actor possesses (see _prepareBaneOptions).
-    options.push(...await OpenLegendItemSheet.#itemInvocationOptions(actor, "boon", "extraordinaryBoons", sys.invokeFromItemId));
+    // Extraordinary-item boons, narrowed to the picked item (see _prepareBaneOptions).
+    const picked = actor ? (actor.items.get(OpenLegendItemSheet.#actionItemId(sys, actor)) ?? null) : null;
+    const itemOptions = await OpenLegendItemSheet.#itemInvocationOptions(actor, "boon", "extraordinaryBoons", sys.invokeFromItemId);
+    const boonOnly = OpenLegendItemSheet.#narrowToPickedItem(options, itemOptions, sys, picked, sys.boonUuid);
+    context.boonItemOnly = boonOnly?.name ?? "";
     // Boon Access feat boons (the actor invokes them at PL-as-score, bypassing the
     // attribute requirement) — routed through the feat as an item invocation.
-    options.push(...await OpenLegendItemSheet.#boonAccessOptions(actor));
+    const accessOptions = await OpenLegendItemSheet.#boonAccessOptions(actor);
+    options.push(...accessOptions);
+    context.boonAccessListed = accessOptions.length > 0;
     OpenLegendItemSheet.#tagInvocationValues(options);
     context.boonOptions = options;
     context.boonSelectedValue = OpenLegendItemSheet.#invocationValue(sys.boonUuid, sys.invokeFromItemId, sys.invokeItemScore);
@@ -1765,13 +1932,24 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       : reachable.length ? Math.max(...reachable)
       : (Number(chosen.powerLevel) || 0);
     context.boonChosen = !!chosen;
-    // The highest level the chosen boon can be invoked at, shown on the picker's label.
-    context.boonMaxPl = effectivePl;
+    // The highest DEFINED level the chosen boon can be invoked at, shown on the
+    // picker's label (an item's listed level may sit between two of them).
+    context.boonMaxPl = reachable.length ? Math.max(...reachable) : effectivePl;
     // When the selected boon comes from an extraordinary item (or the Boon Access
     // feat), the attribute is irrelevant: disable the attribute select and show
     // the source's name in its place.
     context.invocationFromItem = !!chosen?.fromItem;
     context.invocationItemName = chosen?.fromItem ? (chosen.itemName ?? "Item") : "";
+    // The picker's label and hint then name the source and its listed level in
+    // place of the attribute, which plays no part in the roll.
+    const source = chosen?.fromItem ? OpenLegendItemSheet.#invocationSourceText(chosen) : null;
+    context.boonSourceLabel = source?.label ?? "";
+    context.boonSourceHint = source
+      ? `${chosen.name} is invoked from ${source.from}, not from an attribute: its listed level ${source.score} is rolled as the attribute dice (${source.dice}) and caps the power level. The roll invokes the boon at the highest power level it clears (CR = 10 + 2×PL), and the chat card lets you grant a lower one.`
+      : "";
+    // What the list holds, for the hint: the attribute's own boons, items' or both.
+    context.boonAttributeListed = options.some(o => !o.fromItem);
+    context.boonItemsListed = options.some(o => o.fromItem && !o.boonAccess);
 
     // Extraordinary Healing (feat): only offered when the chosen boon is Heal AND
     // the acting actor owns the Extraordinary Healing feat. Toggling it changes the
@@ -2087,6 +2265,34 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
   }
 
   /**
+   * Add an action's item-granted invocation options to its bane / boon options,
+   * narrowed to the picked item. With no item picked every active item's are
+   * offered (picking one picks its item). With an item picked, only that item's
+   * are; and when the item is picked for nothing but what it grants
+   * (#invocationOnlyItem), the attribute's own options are dropped as well. The
+   * invocation the action already stores always stays listed, so the picker
+   * never reads as empty. Mutates `options`.
+   * @param {Array} options      The attribute's own options; item options are appended.
+   * @param {Array} itemOptions  Every active item's options (#itemInvocationOptions).
+   * @param {object} sys         The action's system data.
+   * @param {Item|null} picked   The action's picked item.
+   * @param {string} chosenUuid  The stored bane / boon uuid.
+   * @returns {Item|null}  The picked item when the options are only what it grants.
+   */
+  static #narrowToPickedItem(options, itemOptions, sys, picked, chosenUuid) {
+    const only = OpenLegendItemSheet.#invocationOnlyItem(sys, picked?.parent ?? null, picked);
+    const stored = o => !!chosenUuid && (o.uuid === chosenUuid);
+    if ( only ) {
+      const kept = options.filter(o => stored(o) && !sys.invokeFromItemId);
+      options.length = 0;
+      options.push(...kept);
+    }
+    options.push(...itemOptions.filter(o => !picked || (o.itemId === picked.id)
+      || (stored(o) && (o.itemId === sys.invokeFromItemId))));
+    return only;
+  }
+
+  /**
    * Resolve the selected invocation option. An item invocation (invokeFromItemId
    * set) is matched by BOTH uuid and source item id, since the same bane/boon may
    * be listed by an attribute AND by an item. Otherwise the non-item option with
@@ -2265,10 +2471,13 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
         searchableSelect(shapeshiftForm);
         shapeshiftForm.addEventListener("change", this.#onShapeshiftFormPick.bind(this));
       }
-      // Picking a weapon with the Area Extraordinary property forces the action
-      // into that area (an area item "always makes multi-target area attacks").
-      const weaponPick = this.element.querySelector("select[name='system.weaponId']");
-      if ( weaponPick ) weaponPick.addEventListener("change", this.#onActionWeaponPick.bind(this));
+      // The Item picker, a searchable box: the pick is saved with its side effects
+      // (area, attribute, the item's bane or boon) by a change listener.
+      const itemPick = this.element.querySelector("select[name='system.weaponId']");
+      if ( itemPick ) {
+        searchableSelect(itemPick, { allowEmpty: true });
+        itemPick.addEventListener("change", this.#onActionItemPick.bind(this));
+      }
       // On-roll macro: allow dragging a Macro from the directory onto the field
       // (or anywhere in the drop zone) to set system.macroUuid.
       const macroDrop = this.element.querySelector(".action-macro-drop");
@@ -2305,49 +2514,66 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     // Item-granted options encode "uuid|itemId|itemScore" in their value so the
     // same bane listed by both an attribute and an item stays distinct.
     const { uuid, itemId, itemScore } = OpenLegendItemSheet.#parseInvocationValue(sel.value);
+    await this.item.update(this.#baneUpdate({
+      uuid, itemId, itemScore,
+      name: opt?.dataset.name ?? opt?.textContent?.trim() ?? "",
+      powerLevel: Number(opt?.dataset.powerLevel ?? 0),
+      defense: opt?.dataset.defense ?? "",
+      potent: opt?.dataset.potent === "1"
+    }));
+  }
+
+  /**
+   * The update that stores a bane on a bane action (see {@link #onBanePick}),
+   * or clears it when no `uuid` is given.
+   * @param {object} [bane]
+   * @param {string} [bane.uuid]        The bane's uuid ("" clears the pick).
+   * @param {string} [bane.name]
+   * @param {string} [bane.itemId]      The granting item, for an item's bane.
+   * @param {number} [bane.itemScore]   The item's listed level for it.
+   * @param {number} [bane.powerLevel]  The bane's minimum power level.
+   * @param {string} [bane.defense]     The defense it targets.
+   * @param {boolean} [bane.potent]     Whether the granting item makes it Potent.
+   * @returns {object}
+   */
+  #baneUpdate({ uuid = "", name = "", itemId = "", itemScore = 0, powerLevel = 0, defense = "", potent = false } = {}) {
     const update = {
       "system.baneUuid": uuid,
-      "system.baneName": opt?.dataset.name ?? opt?.textContent?.trim() ?? "",
-      "system.invokeFromItemId": itemId,
-      "system.invokeItemScore": itemScore
+      "system.baneName": uuid ? name : "",
+      "system.invokeFromItemId": uuid ? itemId : "",
+      "system.invokeItemScore": uuid ? itemScore : 0
     };
-    if ( uuid ) {
-      // Item invocation invokes at the listed value (may be lowered after); an
-      // attribute invocation starts at the bane's minimum power level.
-      update["system.invokePowerLevel"] = itemId ? itemScore : Number(opt?.dataset.powerLevel ?? 0);
-      const def = opt?.dataset.defense;
-      if ( def ) update["system.targetDefense"] = def;
-      // Preselect Potent when invoking with an item that has the Extraordinary
-      // Potent property (the option carries data-potent), OR when the actor has the
-      // Potent Bane feat for this bane (always potent); else default off.
-      const baneName = opt?.dataset.name ?? "";
-      const featPotent = CONFIG.OPENLEGEND?.isPotentBane?.(this.item.actor, baneName) ?? false;
-      update["system.potent"] = (opt?.dataset.potent === "1") || featPotent;
-      // Bane derived from an extraordinary item: sync the weapon link to it. When
-      // that item is a WEAPON, pre-link it so the weapon selectbox follows the pick
-      // (and, if it's an Area weapon, force the action into that area — an area
-      // weapon always makes multi-target area attacks, mirroring #onActionWeaponPick).
-      // When it's a non-weapon item (gear/armor), clear any stale weapon link. An
-      // attribute-invoked bane (no itemId) leaves the weapon alone so manual
-      // weapon-bane synergy is preserved.
-      const sourceItem = itemId ? this.item.actor?.items.get(itemId) : null;
-      if ( sourceItem?.type === "weapon" ) {
-        update["system.weaponId"] = itemId;
-        const area = OpenLegendItemSheet.#weaponArea(sourceItem);
-        if ( area ) {
-          update["system.targets"] = "area";
-          update["system.area.shape"] = area.shape;
-          update["system.area.length"] = area.length;
-          update["system.area.lines"] = area.lines;
-        }
-      } else if ( itemId ) {
-        update["system.weaponId"] = "";
-      }
-    } else {
+    if ( !uuid ) {
       update["system.invokePowerLevel"] = 0;
       update["system.potent"] = false;
+      return update;
     }
-    await this.item.update(update);
+    // Item invocation invokes at the listed value (may be lowered after); an
+    // attribute invocation starts at the bane's minimum power level.
+    update["system.invokePowerLevel"] = itemId ? itemScore : powerLevel;
+    if ( defense ) update["system.targetDefense"] = defense;
+    // Preselect Potent when invoking with an item that has the Extraordinary
+    // Potent property, OR when the actor has the Potent Bane feat for this bane
+    // (always potent); else default off.
+    const featPotent = CONFIG.OPENLEGEND?.isPotentBane?.(this.item.actor, name) ?? false;
+    update["system.potent"] = potent || featPotent;
+    // Bane granted by an extraordinary item: the item becomes the action's item,
+    // so the Item picker follows the pick. When it is an Area WEAPON, force the
+    // action into that area (an area weapon always makes multi-target area
+    // attacks, mirroring #onActionItemPick). An attribute-invoked bane (no
+    // itemId) leaves the item alone so manual weapon-bane synergy is preserved.
+    const sourceItem = itemId ? this.item.actor?.items.get(itemId) : null;
+    if ( OpenLegendItemSheet.#PHYSICAL_TYPES.includes(sourceItem?.type) ) {
+      update["system.weaponId"] = itemId;
+      const area = OpenLegendItemSheet.#weaponArea(sourceItem);
+      if ( area ) {
+        update["system.targets"] = "area";
+        update["system.area.shape"] = area.shape;
+        update["system.area.length"] = area.length;
+        update["system.area.lines"] = area.lines;
+      }
+    }
+    return update;
   }
 
   /**
@@ -2425,31 +2651,55 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     const sel = event.currentTarget;
     const opt = sel.selectedOptions?.[0];
     const { uuid, itemId, itemScore } = OpenLegendItemSheet.#parseInvocationValue(sel.value);
+    await this.item.update(this.#boonUpdate({
+      uuid, itemId, itemScore,
+      name: opt?.dataset.name ?? opt?.textContent?.trim() ?? "",
+      powerLevel: Number(opt?.dataset.powerLevel ?? 0),
+      levels: String(opt?.dataset.levels ?? "").split(",").map(n => Math.floor(Number(n))),
+      attribute: opt?.dataset.attribute ?? ""
+    }));
+  }
+
+  /**
+   * The update that stores a boon on a boon action (see {@link #onBoonPick}),
+   * or clears it when no `uuid` is given.
+   * @param {object} [boon]
+   * @param {string} [boon.uuid]        The boon's uuid ("" clears the pick).
+   * @param {string} [boon.name]
+   * @param {string} [boon.itemId]      The granting item (or Boon Access feat).
+   * @param {number} [boon.itemScore]   Its listed level for the boon.
+   * @param {number} [boon.powerLevel]  The boon's minimum power level.
+   * @param {number[]} [boon.levels]    The levels the boon defines.
+   * @param {string} [boon.attribute]   The attribute a Boon Access option carries.
+   * @returns {object}
+   */
+  #boonUpdate({ uuid = "", name = "", itemId = "", itemScore = 0, powerLevel = 0, levels = [], attribute = "" } = {}) {
     const update = {
       "system.boonUuid": uuid,
-      "system.boonName": opt?.dataset.name ?? opt?.textContent?.trim() ?? "",
-      "system.invokeFromItemId": itemId,
-      "system.invokeItemScore": itemScore
+      "system.boonName": uuid ? name : "",
+      "system.invokeFromItemId": uuid ? itemId : "",
+      "system.invokeItemScore": uuid ? itemScore : 0
     };
+    const actor = this.item.actor;
     let invokePl = 0;
     if ( uuid ) {
       if ( itemId ) invokePl = itemScore;
       else {
-        const levels = String(opt?.dataset.levels ?? "").split(",")
-          .map(n => Math.floor(Number(n)))
-          .filter(n => Number.isFinite(n) && (n > 0));
-        const actor = this.item.actor;
-        const score = actor ? Number(actor.system?.attributes?.[this.item.system?.attribute]?.value ?? 0) : null;
-        const reachable = (score === null) ? levels : levels.filter(l => l <= score);
-        invokePl = reachable.length ? Math.max(...reachable) : Number(opt?.dataset.powerLevel ?? 0);
+        const defined = levels.filter(n => Number.isFinite(n) && (n > 0));
+        const score = actor ? OpenLegendItemSheet.#actionScore(this.item.system, actor) : null;
+        const reachable = (score === null) ? defined : defined.filter(l => l <= score);
+        invokePl = reachable.length ? Math.max(...reachable) : powerLevel;
       }
     }
     update["system.invokePowerLevel"] = invokePl;
     // A Boon Access option carries the attribute chosen for the feat — set the
     // action's invoking attribute to it (the roll still uses PL-as-score dice via
     // the item-invocation path, but the attribute type drives attr-scoped effects).
-    const attribute = opt?.dataset.attribute;
-    if ( attribute ) update["system.attribute"] = attribute;
+    if ( uuid && attribute ) update["system.attribute"] = attribute;
+    // Boon granted by an extraordinary item (not the Boon Access feat): the item
+    // becomes the action's item, so the Item picker follows the pick.
+    const sourceItem = (uuid && itemId) ? actor?.items.get(itemId) : null;
+    if ( OpenLegendItemSheet.#PHYSICAL_TYPES.includes(sourceItem?.type) ) update["system.weaponId"] = itemId;
     // Switching the boon clears any previously-chosen Aura radiated invocation
     // (it only applies while the boon is Aura).
     if ( String(update["system.boonName"]).trim().toLowerCase() !== "aura" ) {
@@ -2465,7 +2715,7 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       update["system.barrierBaneName"] = "";
       update["system.barrierBanePowerLevel"] = 0;
     }
-    await this.item.update(update);
+    return update;
   }
 
   /**
@@ -2539,7 +2789,7 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     const doc = sys.boonUuid ? await fromUuid(sys.boonUuid).catch(() => null) : null;
     if ( !doc ) return fallback;
     const actor = this.item.actor;
-    const score = actor ? Number(actor.system?.attributes?.[sys.attribute]?.value ?? 0) : null;
+    const score = actor ? OpenLegendItemSheet.#actionScore(sys, actor) : null;
     const levels = [...new Set((doc.system?.powerEffects ?? [])
       .map(pe => Math.floor(Number(pe.powerLevel)))
       .filter(n => Number.isFinite(n) && (n > 0)))];
@@ -2996,25 +3246,75 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
   }
 
   /**
-   * When an action's weapon is set to one with an Area property (built-in OR
-   * Extraordinary), force the action into that area (shape + size) — an area
-   * weapon always makes multi-target area attacks. Other weapons leave the
-   * action's targeting alone.
+   * Store the action's picked item, with what the pick brings along:
+   *  - a weapon with an Area property (built-in OR Extraordinary) forces the
+   *    action into that area (shape + size) — an area weapon always makes
+   *    multi-target area attacks;
+   *  - an item granting attributes sets the action's attribute to one it grants,
+   *    unless it already is one;
+   *  - a bane / boon invoked from ANOTHER item is cleared, and an item picked for
+   *    nothing but the banes / boons it grants (#invocationOnlyItem) has its
+   *    first one chosen.
+   * A weapon's own presets (attribute, damage type, grip) follow in the item's
+   * _preUpdate, for whatever this leaves unset.
    * @this {OpenLegendItemSheet}
    * @param {Event} event
    */
-  async #onActionWeaponPick(event) {
+  async #onActionItemPick(event) {
+    // Saved here, with its side effects: keep it out of the form's own submit.
+    event.stopPropagation();
+    const cfg = CONFIG.OPENLEGEND ?? {};
+    const sys = this.item.system;
+    const actor = this.item.actor;
     const id = event.currentTarget.value;
-    const weapon = id ? this.item.actor?.items.get(id) : null;
-    const area = OpenLegendItemSheet.#weaponArea(weapon);
-    if ( !area ) return;
-    await this.item.update({
-      "system.weaponId": id,
-      "system.targets": "area",
-      "system.area.shape": area.shape,
-      "system.area.length": area.length,
-      "system.area.lines": area.lines
-    });
+    const item = id ? (actor?.items.get(id) ?? null) : null;
+    const update = { "system.weaponId": id };
+
+    const area = OpenLegendItemSheet.#weaponArea(item);
+    if ( area ) {
+      update["system.targets"] = "area";
+      update["system.area.shape"] = area.shape;
+      update["system.area.length"] = area.length;
+      update["system.area.lines"] = area.lines;
+    }
+
+    const granted = cfg.extraordinaryItemActive?.(item) ? (cfg.itemGrantedAttributes?.(item) ?? []) : [];
+    if ( granted.length && !granted.some(g => g.key === sys.attribute) ) {
+      update["system.attribute"] = granted[0].key;
+      // A damaging action keeps its damage type when the new attribute can deal
+      // it; else it takes the attribute's only type, or none (to be chosen).
+      if ( sys.actionCategory === "damaging" ) {
+        const unfiltered = game.settings.get("tomucatos-open-legend-rpg-system", "unfilteredDamageTypes");
+        const byAttr = cfg.allDamageTypesByAttribute ? cfg.allDamageTypesByAttribute() : (cfg.damageTypesByAttribute ?? {});
+        const types = byAttr[granted[0].key] ?? [];
+        update["system.damageType"] = (unfiltered || types.includes(sys.damageType)) ? sys.damageType
+          : ((types.length === 1) ? types[0] : "");
+      }
+    }
+
+    const field = OpenLegendItemSheet.#invocationField(sys);
+    if ( field ) {
+      const kind = sys.actionCategory;
+      const chosenUuid = (kind === "bane") ? sys.baneUuid : sys.boonUuid;
+      // The Boon Access feat invokes on its own: no item to follow.
+      const invoker = sys.invokeFromItemId ? actor?.items.get(sys.invokeFromItemId) : null;
+      const fromOtherItem = !!sys.invokeFromItemId && (sys.invokeFromItemId !== id) && (invoker?.type !== "feat");
+      const only = OpenLegendItemSheet.#invocationOnlyItem(sys, actor, item);
+      let invocation;   // undefined: leave the stored one; null: clear it
+      if ( only ) {
+        const granted = (await OpenLegendItemSheet.#itemInvocationOptions(actor, kind, field, id)).filter(o => o.itemId === id);
+        const kept = (sys.invokeFromItemId === id) && granted.some(o => o.uuid === chosenUuid);
+        if ( !kept ) invocation = granted[0] ?? null;
+      }
+      else if ( fromOtherItem ) invocation = null;
+      if ( invocation !== undefined ) {
+        // The item is set above: the invocation's own item link is not needed.
+        const picked = (kind === "bane") ? this.#baneUpdate(invocation ?? {}) : this.#boonUpdate(invocation ?? {});
+        delete picked["system.weaponId"];
+        Object.assign(update, picked);
+      }
+    }
+    await this.item.update(update);
   }
 
   /** The area definition a weapon grants from EITHER its built-in Area weapon

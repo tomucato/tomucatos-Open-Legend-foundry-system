@@ -337,7 +337,6 @@
             "invokeFromItemId": "",
             "invokeItemScore": 0,
             "pilotUuid": "",
-            "powerfulItemId": "",
             "interruptType": "defend",
             "invokePowerLevel": 0,
             "rangeMode": "melee",

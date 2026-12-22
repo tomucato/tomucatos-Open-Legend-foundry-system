@@ -166,7 +166,10 @@ export async function openDefendDialog(message) {
       ? defends.map(a => {
           const attrKey = a.system?.attribute;
           const attrLabel = CONFIG.OPENLEGEND?.attributeLabels?.[attrKey] ?? attrKey;
-          return `<option value="${a.id}">${esc(a.name)} (${esc(attrLabel)})</option>`;
+          // Rolled at its picked item's attribute score: name the item and the score.
+          const use = CONFIG.OPENLEGEND?.actionItemAttribute?.(a.system, actor) ?? null;
+          const rolled = (use?.mode === "item") ? `${attrLabel} ${use.itemScore}, ${use.source}` : attrLabel;
+          return `<option value="${a.id}">${esc(a.name)} (${esc(rolled)})</option>`;
         }).join("")
       : "";
     sel.disabled = !defends.length;
@@ -238,7 +241,13 @@ export async function openDefendDialog(message) {
 async function rollDefend({ message, actor, action, target }) {
   const cfg = CONFIG.OPENLEGEND ?? {};
   const attrKey = action.system?.attribute;
-  const score = Math.max(0, Math.min(9, Number(actor.system?.attributes?.[attrKey]?.value ?? 0)));
+  const ownScore = Math.max(0, Math.min(9, Number(actor.system?.attributes?.[attrKey]?.value ?? 0)));
+  // Item attribute: the action's picked item is an active extraordinary item
+  // granting the action's attribute — its score is rolled instead of the
+  // defender's own, unless theirs leads it by one or two (then they roll their
+  // own and the item grants advantage 1; see CONFIG.itemAttributeRule).
+  const itemAttr = cfg.actionItemAttribute?.(action.system, actor, { ownScore }) ?? null;
+  const score = (itemAttr?.mode === "item") ? Math.max(0, Math.min(9, itemAttr.score)) : ownScore;
   const bonusDice = (cfg.attributeDice ?? {})[score] ?? "";
   const attrLabel = cfg.attributeLabels?.[attrKey] ?? attrKey;
 
@@ -270,6 +279,14 @@ async function rollDefend({ message, actor, action, target }) {
     if ( dr > 0 ) sources.push({ label: `Defensive Reflexes (tier ${dr})`, advantage: dr });
   }
   sources.push(...actorRollModifiers(actor));
+  if ( itemAttr?.mode === "item" ) {
+    sources.push({
+      label: `${itemAttr.label} ${itemAttr.itemScore} (${itemAttr.source})`,
+      note: `in place of your ${itemAttr.label} ${itemAttr.ownScore}`
+    });
+  } else if ( itemAttr ) {
+    sources.push({ label: `Extraordinary item (${itemAttr.source})`, advantage: itemAttr.advantage });
+  }
 
   const choice = await openRollDialog({
     title: `${action.name} — Defend`,
@@ -323,7 +340,7 @@ async function rollDefend({ message, actor, action, target }) {
   // title line, muted context line, tag pills — see .ol-card-head styles).
   const header = `<span class="ol-card-head">`
     + `<span class="ol-card-title">${esc(actor.name)} defends ${esc(target.name)}</span>`
-    + `<span class="ol-card-sub">${esc(attrLabel)} · ${esc(action.name)}</span>`
+    + `<span class="ol-card-sub">${esc((itemAttr?.mode === "item") ? `${attrLabel} ${itemAttr.itemScore} (${itemAttr.source})` : attrLabel)} · ${esc(action.name)}</span>`
     + (choice.legendPoints > 0 ? `<span class="ol-card-tags"><span class="ol-tag ol-tag-legend" title="Legend Points spent: each grants advantage 1 and +1 to the result."><i class="fas fa-star"></i> Legend Points: ${choice.legendPoints}</span></span>` : "")
     + `</span>`;
 

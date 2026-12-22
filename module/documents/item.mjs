@@ -4,6 +4,23 @@ export class OpenLegendItem extends Item {
     // Not a #private method: Foundry prepares data from inside the Document
     // constructor, before a subclass's private members exist on the instance.
     this._deriveExtraordinary();
+    this._repairActionAttribute();
+  }
+
+  /**
+   * An action's attribute is one attribute key. The action sheet up to 1.3.1
+   * could store it together with an item's name (["Flame Tongue", "energy"], or
+   * "Flame Tongue,energy") when the action was edited while it invoked that
+   * item's bane or boon: read the key back out. The sheet saves the repaired
+   * value with the action's next change.
+   */
+  _repairActionAttribute() {
+    if ( this.type !== "action" ) return;
+    const raw = this.system?.attribute;
+    const joined = Array.isArray(raw) || ((typeof raw === "string") && raw.includes(","));
+    if ( !joined ) return;
+    const last = Array.isArray(raw) ? raw.at(-1) : raw;
+    this.system.attribute = String(last ?? "").split(",").pop().trim();
   }
 
   /**

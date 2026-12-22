@@ -5,11 +5,12 @@ import * as Companion from "../companion.mjs";
 import { openActorConfig, actorConfigFields } from "../dialogs/actor-config.mjs";
 import { openFormTokenConfig } from "../dialogs/form-token-config.mjs";
 import { searchableSelect } from "../helpers/searchable-select.mjs";
-import { selectableDocuments } from "../helpers/utils.mjs";
+import { selectableDocuments, weaponChoices } from "../helpers/utils.mjs";
 import { resolveEffectPrompts, hasReachedPrompts, effectActsOnActor } from "../dialogs/effect-prompts.mjs";
 import { effectLevel } from "../helpers/effect-prompts.mjs";
 import { endShapeshift } from "../shapeshift.mjs";
 import { OpenLegendDialog } from "../helpers/dialog.mjs";
+import { openTakeAttackDialog } from "../dialogs/take-attack.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -61,6 +62,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       initiativeRoll: OpenLegendActorSheet.#onInitiativeRoll,
       imagePopout: OpenLegendActorSheet.#onImagePopout,
       statReport: OpenLegendActorSheet.#onStatReport,
+      takeAttack: OpenLegendActorSheet.#onTakeAttack,
       speedConfig: OpenLegendActorSheet.#onSpeedConfig,
       itemCreate: OpenLegendActorSheet.#onItemCreate,
       itemBrowse: OpenLegendActorSheet.#onItemBrowse,
@@ -1362,9 +1364,13 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     const isItemInvocation = ((sys.actionCategory === "bane") || (sys.actionCategory === "boon"))
       && (Number(sys.invokeItemScore ?? 0) > 0) && !!sys.invokeFromItemId;
     const sourceItem = isItemInvocation ? this.actor.items.get(sys.invokeFromItemId) : null;
+    // An action rolling its picked item's attribute score (not the actor's own)
+    // names the item and that score after the attribute: "Energy (Staff 5)".
+    const itemAttr = isItemInvocation ? null : (cfg.actionItemAttribute?.(sys, this.actor) ?? null);
+    const baseAttrLabel = cfg.attributeLabels?.[sys.attribute] ?? sys.attribute;
     const attrLabel = isItemInvocation
       ? (sourceItem?.name ?? "Item")
-      : (cfg.attributeLabels?.[sys.attribute] ?? sys.attribute);
+      : ((itemAttr?.mode === "item") ? `${baseAttrLabel} (${itemAttr.source} ${itemAttr.itemScore})` : baseAttrLabel);
 
     // Longshot (feat): doubles the range of a ranged/non-physical attack with the
     // chosen weapon (by base type) or attack type (matching the action's damage
@@ -1381,7 +1387,13 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       const feet = band ? band.feet * lsMult : 0;
       range = band ? `${feet} ft${lsMult > 1 ? " (Longshot ×2)" : ""}` : "Ranged";
     } else if ( sys.rangeMode === "non-physical" ) {
-      const score = Number(this.actor.system?.attributes?.[sys.attribute]?.value ?? 0);
+      // The score the range follows: an item's listed bane / boon level, the
+      // picked item's attribute score, or the actor's own.
+      const score = isItemInvocation
+        ? Math.max(0, Math.floor(Number(sys.invokeItemScore) || 0))
+        : (itemAttr?.mode === "item")
+          ? itemAttr.itemScore
+          : Number(this.actor.system?.attributes?.[sys.attribute]?.value ?? 0);
       const feet = (cfg.nonPhysicalRange ? cfg.nonPhysicalRange(score) : 0) * lsMult;
       range = feet ? `${feet} ft${lsMult > 1 ? " (Longshot ×2)" : ""}` : "—";
     }
@@ -2475,8 +2487,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
   /**
    * Resolve the option list for a feat-choice type. Compendium-backed types
-   * (bane / boon / weapon) list the matching pack's index plus non-private
-   * world items of that type; "attribute" lists
+   * (bane / boon) list the matching pack's index plus non-private world items
+   * of that type; "weapon" lists one weapon per base type (weaponChoices); "attribute" lists
    * the config labels; "energy" / "mode" come from OPENLEGEND.featChoices.
    * "text" (and any unknown type) returns [] — free-form input.
    * @param {string} type
@@ -2486,13 +2498,16 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   async #featChoiceOptions(type) {
     const cfg = CONFIG.OPENLEGEND ?? {};
     switch ( type ) {
+      case "weapon":
+        // One per base type: system weapons plus non-private world weapons whose
+        // base type is new (helpers/utils.mjs weaponChoices).
+        return (await weaponChoices()).map(w => w.name);
       case "bane":
-      case "boon":
-      case "weapon": {
+      case "boon": {
         const pack = game.packs?.get(`tomucatos-open-legend-rpg-system.${type}s`);
         const index = pack ? await pack.getIndex() : [];
         const names = new Set([...index].map(e => e.name));
-        // World-created banes/boons/weapons are choosable too, unless Private.
+        // World-created banes/boons are choosable too, unless Private.
         for ( const item of game.items ?? [] ) {
           if ( item.type !== type ) continue;
           if ( !item.visible || item.system?.private ) continue;
@@ -2645,13 +2660,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     // is its base type (now equal to the name in the pack, but keyed off baseType
     // so a custom-typed weapon still maps to its archetype). Deduped by base type
     // and sorted by the displayed name.
-    const pack = game.packs?.get("tomucatos-open-legend-rpg-system.weapons");
-    const index = pack ? await pack.getIndex({ fields: ["system.baseType"] }) : [];
-    const seen = new Set();
-    const weapons = [...index]
-      .map(e => ({ name: String(e.name).trim(), base: String(e.system?.baseType || e.name).trim() }))
-      .filter(w => w.base && !seen.has(w.base) && seen.add(w.base))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    // The system's weapons plus the world's non-private ones with a base type of
+    // their own (helpers/utils.mjs weaponChoices).
+    const weapons = await weaponChoices();
     const weaponOpts = weapons.map(w => `<option value="${esc(w.base)}">${esc(w.name)}</option>`).join("");
 
     // Damage types from config (value = key, label = readable name); includes
@@ -2728,13 +2739,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
     // Weapons: one option per base type (label = name, value = base type). Same
     // derivation as Attack Specialization.
-    const pack = game.packs?.get("tomucatos-open-legend-rpg-system.weapons");
-    const index = pack ? await pack.getIndex({ fields: ["system.baseType"] }) : [];
-    const seen = new Set();
-    const weapons = [...index]
-      .map(e => ({ name: String(e.name).trim(), base: String(e.system?.baseType || e.name).trim() }))
-      .filter(w => w.base && !seen.has(w.base) && seen.add(w.base))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    // The system's weapons plus the world's non-private ones with a base type of
+    // their own (helpers/utils.mjs weaponChoices).
+    const weapons = await weaponChoices();
     const weaponOpts = weapons.map(w => `<option value="${esc(w.base)}">${esc(w.name)}</option>`).join("");
 
     // Attack types: damage types (value = key, label = readable name); includes
@@ -2815,13 +2822,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
 
     // Weapons: one option per base type (label = name, value = base type), same as
     // Attack Specialization. Plus an explicit "Unarmed combat" option (value "").
-    const pack = game.packs?.get("tomucatos-open-legend-rpg-system.weapons");
-    const index = pack ? await pack.getIndex({ fields: ["system.baseType"] }) : [];
-    const seen = new Set();
-    const weapons = [...index]
-      .map(e => ({ name: String(e.name).trim(), base: String(e.system?.baseType || e.name).trim() }))
-      .filter(w => w.base && !seen.has(w.base) && seen.add(w.base))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    // The system's weapons plus the world's non-private ones with a base type of
+    // their own (helpers/utils.mjs weaponChoices).
+    const weapons = await weaponChoices();
     const weaponOpts = weapons.map(w => `<option value="${esc(w.base)}">${esc(w.name)}</option>`).join("");
 
     // Martial Focus relies on a PHYSICAL attribute: Agility or Might only.
@@ -2894,10 +2897,9 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     // Focus suggestions: weapon + armor compendium names plus the actor's own
     // weapon/armor/gear items. Free text is allowed (the <input> + datalist).
     const names = new Set();
-    for ( const packId of ["weapons", "armor"] ) {
-      const pack = game.packs?.get(`tomucatos-open-legend-rpg-system.${packId}`);
-      if ( pack ) for ( const e of await pack.getIndex() ) names.add(String(e.name).trim());
-    }
+    const armorPack = game.packs?.get("tomucatos-open-legend-rpg-system.armor");
+    if ( armorPack ) for ( const e of await armorPack.getIndex() ) names.add(String(e.name).trim());
+    for ( const w of await weaponChoices() ) names.add(w.name);
     for ( const it of this.actor.items ) {
       if ( ["weapon", "armor", "gear"].includes(it.type) ) names.add(String(it.name).trim());
     }
@@ -4043,6 +4045,21 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
           <span class="ol-defense-val">${data.total}</span>
         </div>
       </div>`;
+  }
+
+  /**
+   * A defense's number (or, where the number is an editable box, the crosshairs
+   * beside it): open the "Take an attack" dialog, which asks for the attack roll,
+   * shows hit or miss and the damage (minimum 3 on a hit), and applies it to HP.
+   * Always the real document, even while an alternate form is previewed.
+   * @this {OpenLegendActorSheet}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target  Carries data-key (guard | toughness | resolve).
+   */
+  static #onTakeAttack(event, target) {
+    event.preventDefault();
+    event.stopPropagation();
+    openTakeAttackDialog(this.document, target.dataset.key);
   }
 
   /**

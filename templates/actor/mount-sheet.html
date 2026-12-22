@@ -78,6 +78,7 @@
       <div class="defense-value-row">
         {{#unless system.defenseImmune.guard}}
         <input type="text" name="system.defenses.guard.value" value="{{system.defenses.guard.value}}" data-dtype="Number"/>
+      <a class="defense-attack-btn" data-action="takeAttack" data-key="guard" role="button" aria-label="Take an attack on Guard" data-tooltip="Take an attack on Guard: enter the attack roll, see hit or miss and the damage, and apply it to HP"><i class="fas fa-crosshairs"></i></a>
         {{/unless}}
         <label class="defense-immune-toggle" title="Immune: attacks targeting this defense have no effect.">
           <input type="checkbox" name="system.defenseImmune.guard" {{checked system.defenseImmune.guard}}/> Immune
@@ -89,6 +90,7 @@
       <div class="defense-value-row">
         {{#unless system.defenseImmune.toughness}}
         <input type="text" name="system.defenses.toughness.value" value="{{system.defenses.toughness.value}}" data-dtype="Number"/>
+      <a class="defense-attack-btn" data-action="takeAttack" data-key="toughness" role="button" aria-label="Take an attack on Toughness" data-tooltip="Take an attack on Toughness: enter the attack roll, see hit or miss and the damage, and apply it to HP"><i class="fas fa-crosshairs"></i></a>
         {{/unless}}
         <label class="defense-immune-toggle" title="Immune: attacks targeting this defense have no effect.">
           <input type="checkbox" name="system.defenseImmune.toughness" {{checked system.defenseImmune.toughness}}/> Immune
@@ -100,6 +102,7 @@
       <div class="defense-value-row">
         {{#unless system.defenseImmune.resolve}}
         <input type="text" name="system.defenses.resolve.value" value="{{system.defenses.resolve.value}}" data-dtype="Number"/>
+      <a class="defense-attack-btn" data-action="takeAttack" data-key="resolve" role="button" aria-label="Take an attack on Resolve" data-tooltip="Take an attack on Resolve: enter the attack roll, see hit or miss and the damage, and apply it to HP"><i class="fas fa-crosshairs"></i></a>
         {{/unless}}
         <label class="defense-immune-toggle" title="Immune: attacks targeting this defense have no effect.">
           <input type="checkbox" name="system.defenseImmune.resolve" {{checked system.defenseImmune.resolve}}/> Immune
