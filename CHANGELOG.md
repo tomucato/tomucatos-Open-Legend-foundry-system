@@ -2,6 +2,94 @@
 
 All notable changes to this system are documented in this file.
 
+## [1.4.0] - 2026-12-24
+
+### Overview
+
+- **Take an attack from the sheet**: click a defense, enter the attack roll, and apply the damage without the attack card.
+- **Extraordinary items on actions**: the Weapon box is now Item, and an action can roll an item's attribute, bane or boon. You decide between the item's score and your own.
+- **Weapon choices** of feats list the weapons of the Items directory too.
+- **On Roll macros** can run only on success, and receive the targets that were hit.
+- **Auto-Target Area** is on by default in new worlds.
+- **Powerful** applies by itself, without a box to pick the item in.
+- **Martial Focus**: every attack made without the focus suffers its disadvantage, an item's bane included.
+- **Description boxes** have a border and grow to fit their text.
+
+---
+
+### Added
+
+#### Take an attack from the sheet
+
+For tables that use Foundry mostly to show the map, a defense on any sheet can take an attack without the attack card.
+- **Where**: click the number of Guard, Toughness or Resolve on a character or minion sheet. On NPC, boss and mount sheets, where the number is an editable box, click the crosshairs beside it.
+- **The dialog** asks for the attack roll's total and, optionally, its damage type, and shows hit or miss as you type. A hit deals the roll minus the defense, **at least 3 damage**. It also shows the HP before and after.
+- **What it counts**: the defense the sheet shows (an NPC's or boss's armor and feat bonuses included), effects that change a defense only against some damage types, Energy / Damage Resistance and the Resistance boon (a defense bonus or immunity), and a vehicle's Immune defenses.
+- **Apply Damage** lowers HP the same way the attack card's Apply button does: a chat message with an Undo button, and a mount takes damage levels.
+
+#### Extraordinary items on actions
+
+An action's **Weapon** box is now **Item**: besides weapons, it lists the character's extraordinary items, so an action can be rolled with what an item grants. It is a searchable box, with weapons and extraordinary items under their own headings, each item showing what it grants ("Staff of Fire — Energy 5").
+- **What each action lists**:
+  - **Damaging**: weapons, and items that grant an attribute.
+  - **Bane**: those, and items that grant a bane.
+  - **Boon**: items that grant an attribute or a boon. Plain weapons are left out, they change nothing on a boon.
+  - **Interrupt**: Defensive weapons (Defend only), and items that grant an attribute.
+- **An item's attribute**: picking an item that grants an attribute lets the action roll **the item's score** instead of the character's own (Staff of Fire, Energy 5: 1d20 + 2d6, whatever your Energy). The Attribute box then offers only what the item grants; a weapon keeps the whole list, with the granted attribute marked, so it can still be swung with Might or Agility. The score rolled also decides which banes and boons the action can invoke, and its non-physical range.
+- **Roll with: you decide which score**: under the Item box, a searchable **Roll with** box offers the item's score and your own, whatever the difference between them. Until you decide, it is the higher of the two. Your own score gains **advantage 1** when it is one or two above the item's, and the box says so. Picking another item clears the decision.
+- **Extraordinary Focus and Martial Focus** raise your own attribute, so neither adds to a roll made at the item's score. Martial Focus's disadvantage 1 still applies to every attack made without the focus, whatever item it is made with.
+- **Unfailing**: rolling an attribute at the score of an Unfailing item counts as using that item, so its Unfailing applies to the roll.
+- **An item's bane or boon**: picking an item that grants a bane (on a bane action) or a boon (on a boon action) lists what it grants, and choosing one rolls **its listed level as the attribute dice**: Blinded 5 rolls 1d20 + 2d6, Blinded 6 rolls 1d20 + 2d8. An item that grants nothing else has its first bane or boon chosen for you. The attribute plays no part in such a roll, so the sheet stops naming it: the picker's heading reads "Boon (New Weapon, level 3) — Bolster: max PL 3", the hint gives the dice the level rolls, and the non-physical range follows the level too ("25 ft (New Weapon, level 3)").
+- **Where it shows**: the roll dialog and the chat card name the item and the score ("Energy 5 (Staff of Fire)"), as do the character sheet's action list and the Interrupt dialog on an attack card.
+- A weapon or armor grants only **while equipped**; the sheet says so when the picked one is not.
+- Actions made before this change keep working: one that invokes an item's bane or boon shows that item as picked.
+
+#### Your own weapons in weapon choices
+
+The weapon choice of **Attack Specialization**, **Longshot** and **Martial Focus** (and the focus suggestions of **Extraordinary Focus**) listed only the system's Weapons compendium. They now also list the weapons of the **Items directory**, as the bane and boon pickers do: yours, and those the GM shares with you.
+- Weapons are offered **one per Base Type**. A world weapon whose base type is new ("Chakram") is a new choice; one whose base type matches a system weapon ("Elven Blade", base type Longsword) is not listed again, it already counts as Longsword.
+- A weapon marked **Private** is left out, as private banes and boons are.
+
+#### On Roll Macro: run only on success
+
+- The On Roll Macro section of a damaging, bane or boon action has a new **"Run only on success"** checkbox, off by default.
+  - **Damaging and bane attacks:** the macro runs only if the attack hits at least one target. Without a target there is no hit, so it does not run.
+  - **Boons:** the macro runs only if the roll reaches the Challenge Rating of at least one of the boon's power levels, with or without a target. A boon that succeeds without a roll (Boon Focus, Reliable) counts as a success.
+
+#### On Roll Macro: the targets that were hit
+
+- An On Roll macro now receives **`hitTargets`**: only the tokens the roll succeeded on, so the macro does not have to filter `results` itself. For an attack these are the targets it hit; for a successful boon, every target. It is empty when nothing was hit or nothing was targeted.
+
+### Changed
+
+#### Auto-Target Area on by default
+
+- The **"Auto-Target Area"** setting is now on in new worlds. Existing worlds keep what they had: a world where it was never changed stays off, and the GM can turn it on in the system settings.
+
+#### Description boxes
+
+- Rich-text fields (Description, Notes and the like) now have a **border in the light and dark themes**, with room on the right so the text never runs under the edit button.
+- The **edit button** is purple with a gold edge, like the sheet header, instead of black.
+- The box grows to fit its text instead of cutting off the last lines.
+
+#### Banes and boons from items
+
+- **Powerful** is applied by itself: the **Powerful Item** box ("Invoke with item") is gone from bane and boon actions. The advantage is added whenever the action invokes with a Powerful item, that is when it invokes a bane or boon the item grants, or rolls an attribute the item grants. The Item box shows "(Powerful 1)" beside such an item, and the sheet says when the advantage applies. A choice stored by the old box is no longer read: an action that named a Powerful item it does not otherwise use loses that advantage until the item is picked in the Item box.
+- With an item picked on a bane or boon action, the bane / boon list shows only **that item's** grants beside the attribute's own, instead of every item's. With no item picked every item's are still listed, and choosing one picks its item.
+- Changing the item clears a bane or boon that came from the previous one.
+
+### Fixed
+
+- **Action attribute lost after picking an item's bane or boon**: editing anything on an action while it invoked an item's bane or boon (or a Boon Access boon) saved the item's name into the action's attribute. Going back to an attribute bane or boon then showed "New Weapon,agility 0" and listed nothing. The attribute is kept as it was, and actions already saved this way are read correctly and repaired on their next change.
+- **Martial Focus**: an attack that inflicted a bane an item grants escaped the feat's disadvantage 1. Every attack (damaging or bane) made without the chosen weapon and attribute now suffers it. A bane the chosen weapon itself grants uses no attribute, so it counts as made with the focus. Boons, interrupts and regular rolls never suffer it.
+- **Item banes and boons**: when an item supplies the dice (its bane's or boon's level, or its attribute score), the roll no longer gains advantage 1 from a *different* item. That advantage is only for rolling your own score. Example: a ring of Energy 5 gives advantage 1 when you roll your own Energy 6, but not when you use a staff's Blinded 5.
+- **Dark theme**: description text pasted from elsewhere often carried its own black colour and could not be read on the dark background. Editor text now always follows the theme's text colour.
+- **Extraordinary Attributes** (the section under a sheet's attributes that lists what active extraordinary items grant): the row was cut off after the attribute's name ("Agility ..."), hiding the **Item N** score and the **Adv 1** tag. Both show again.
+- **Powerful's description** on the item sheet said it adds to damage. It now says what the property does: advantage equal to its rank on a roll to invoke a bane or boon with the item.
+
+
+---
+
 ## [1.3.1] - 2026-12-18
 
 ### Overview
@@ -98,7 +186,7 @@ The "Assign Status Effects" button of the Token HUD (right-click a token) now of
 
 #### On Roll Macro
 
-- **Token passed to the macro**: an action's On Roll macro now receives the rolling character's token as `token` (and its document as `tokenDocument`), so the macro acts on the token that rolled. For an unlinked token that is its own token; otherwise the token of that character you have selected, or else its first token on the scene. Both are `null` when the character has no token on the scene. The macro's `speaker` now names that token too.
+- **Token passed to the macro**: an action's On Roll macro now receives the rolling character's token as `token` (and its document as `tokenDocument`), so the macro acts on the token that rolled. For an unlinked token that is its own token; otherwise the token of that character you had selected when you started the roll, or else its first token on the scene. Selecting another token while the roll dialog is open does not change it. Both are `null` when the character has no token on the scene. The macro's `speaker` now names that token too.
 
 ### Fixed
 

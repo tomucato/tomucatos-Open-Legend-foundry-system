@@ -31,15 +31,20 @@
       {{#if invocationFromItem}}
       {{!-- An item invocation (extraordinary item / Boon Access) supplies the dice
             from the item's value, so the attribute is irrelevant. Show the source
-            item's name and disable the select (a disabled select doesn't submit,
-            so keep the stored attribute via a hidden input). --}}
-      <select name="system.attribute" disabled title="This bane/boon is invoked from {{invocationItemName}} — its value supplies the dice, so no attribute is used.">
+            item's name in a disabled select; the stored attribute is kept by the
+            hidden input. The select carries NO name: two fields sharing one are
+            read as a list by the form, which stored the attribute as
+            ["<item name>", "<attribute>"]. --}}
+      <select disabled title="This bane/boon is invoked from {{invocationItemName}} — its value supplies the dice, so no attribute is used.">
         <option selected>{{invocationItemName}}</option>
       </select>
       <input type="hidden" name="system.attribute" value="{{system.attribute}}"/>
       {{else}}
+      {{!-- With an extraordinary item picked, the attributes it grants are marked
+            with its name and score — and are the only ones offered when the item
+            is not a weapon (see _prepareActionItem). --}}
       <select name="system.attribute">
-        {{selectOptions attributeLabels selected=system.attribute}}
+        {{selectOptions actionAttributeOptions selected=system.attribute}}
       </select>
       {{/if}}
     </div>
@@ -85,18 +90,36 @@
     </div>
   </div>
 
-  {{#if showWeapon}}
-  <h3 class="form-section-title">Weapon</h3>
+  {{#if showItem}}
+  <h3 class="form-section-title">Item</h3>
   <div class="form-grid">
     <div class="form-field form-field-wide">
-      <label>Weapon</label>
-      <select name="system.weaponId" title="{{weaponPickerTitle}}">
+      <label>Item</label>
+      {{!-- A searchable box (see _onRender). The pick is stored in system.weaponId:
+            a weapon, or an extraordinary item granting an attribute, a bane or a boon. --}}
+      <select name="system.weaponId" title="{{itemPickerTitle}}">
         <option value="">— None —</option>
-        {{#each weaponOptions as |w|}}
+        {{#each itemGroups as |group|}}
+        {{#if group.label}}<optgroup label="{{group.label}}">{{/if}}
+        {{#each group.options as |w|}}
         <option value="{{w.id}}" {{#if w.selected}}selected{{/if}}>{{w.name}}{{#if w.equipped}} (equipped){{/if}}</option>
+        {{/each}}
+        {{#if group.label}}</optgroup>{{/if}}
         {{/each}}
       </select>
     </div>
+    {{#if itemScoreOptions.length}}
+    <div class="form-field form-field-wide">
+      <label>Roll with</label>
+      {{!-- No name= : saved by a change listener (see _onRender), so that only a
+            decision is stored, not the higher score shown until there is one. --}}
+      <select class="action-item-score" title="Roll the item's score in this attribute, or your own. Your own, when it is one or two higher than the item's, gains advantage 1.">
+        {{#each itemScoreOptions as |o|}}
+        <option value="{{o.key}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>
+        {{/each}}
+      </select>
+    </div>
+    {{/if}}
     {{#if gripOptions.length}}
     <div class="form-field">
       <label>Grip</label>
@@ -111,7 +134,11 @@
     </div>
     {{/if}}
   </div>
-  {{#if weaponPickerHint}}<p class="form-hint">{{weaponPickerHint}}</p>{{/if}}
+  {{#if itemPickerHint}}<p class="form-hint">{{itemPickerHint}}</p>{{/if}}
+  {{#if itemAttributeHint}}<p class="form-hint form-hint-deadly"><i class="fas fa-wand-sparkles"></i> {{itemAttributeHint}}</p>{{/if}}
+  {{!-- Powerful needs no picker: it applies when the bane / boon is invoked with
+        this item (its own bane or boon, or an attribute it grants). --}}
+  {{#if powerfulHint}}<p class="form-hint form-hint-deadly"><i class="fas fa-bolt"></i> {{powerfulHint}}</p>{{/if}}
   {{#if gripHint}}<p class="form-hint">{{gripHint}}</p>{{/if}}
   {{#if deadlyHint}}<p class="form-hint form-hint-deadly"><i class="fas fa-burst"></i> {{deadlyHint}}</p>{{/if}}
   {{#if areaWeaponNote}}<p class="form-hint form-hint-deadly"><i class="fas fa-circle-nodes"></i> {{areaWeaponNote}}</p>{{/if}}
@@ -234,7 +261,9 @@
   <h3 class="form-section-title">Bane</h3>
   <div class="form-grid">
     <div class="form-field form-field-wide">
-      <label>Bane ({{baneAttributeLabel}}{{#unless (eq baneActorScore null)}} {{baneActorScore}}{{/unless}}){{#if baneMaxPl}} — {{system.baneName}}: max PL {{baneMaxPl}}{{/if}}</label>
+      {{!-- A bane an item grants names the item and its listed level: the
+            attribute plays no part in that roll. --}}
+      <label>Bane ({{#if baneSourceLabel}}{{baneSourceLabel}}{{else}}{{baneAttributeLabel}}{{#unless (eq baneActorScore null)}} {{baneActorScore}}{{/unless}}{{/if}}){{#if baneMaxPl}} — {{system.baneName}}: max PL {{baneMaxPl}}{{/if}}</label>
       {{!-- No name= : the composite item value would corrupt baneUuid on
             auto-submit; #onBanePick parses it and writes the proper fields. --}}
       <select class="action-bane-pick" {{#if multiBaneOn}}disabled title="Multi-Bane Specialist is on — this attack applies the feat's chosen pair instead."{{/if}}>
@@ -281,11 +310,27 @@
     </div>
     {{/if}}
   </div>
+  {{#if baneSourceHint}}
+  <p class="form-hint form-hint-deadly"><i class="fas fa-wand-sparkles"></i> {{baneSourceHint}}</p>
+  {{#if baneAttributeListed}}
+  <p class="form-hint">The other banes listed are those {{baneAttributeLabel}} can invoke{{#unless (eq baneActorScore null)}} at its current score ({{baneActorScore}}){{/unless}}.</p>
+  {{/if}}
+  {{else}}
+  {{#if baneItemOnly}}
+  <p class="form-hint">Listed banes are those {{baneItemOnly}} grants. The bane's listed level is rolled as the attribute dice (level 5 rolls 1d20 + 2d6), and choosing one sets the target defense automatically.</p>
+  {{else}}
   {{#unless baneOptions.length}}
   <p class="form-hint">No banes are invokable by {{baneAttributeLabel}}{{#unless (eq baneActorScore null)}} at score {{baneActorScore}}{{/unless}}. Raise the attribute, or pick a different one.</p>
   {{else}}
-  <p class="form-hint">Listed banes are those {{baneAttributeLabel}} can invoke{{#unless (eq baneActorScore null)}} at its current score ({{baneActorScore}}){{/unless}}. Choosing one sets the target defense automatically.</p>
+  {{#if baneAttributeListed}}
+  <p class="form-hint">Listed banes are those {{baneAttributeLabel}} can invoke{{#unless (eq baneActorScore null)}} at its current score ({{baneActorScore}}){{/unless}}{{#if baneItemsListed}}; &#10024; marks a bane an item grants, rolled at its listed level in place of {{baneAttributeLabel}}{{/if}}. Choosing one sets the target defense automatically.</p>
+  {{else}}
+  {{!-- Only item banes: the attribute invokes none of what is listed. --}}
+  <p class="form-hint">{{baneAttributeLabel}} invokes no banes{{#unless (eq baneActorScore null)}} at score {{baneActorScore}}{{/unless}}. &#10024; marks a bane an item grants: it is rolled at its listed level (level 5 rolls 1d20 + 2d6), not with {{baneAttributeLabel}}. Choosing one sets the target defense automatically.</p>
+  {{/if}}
   {{/unless}}
+  {{/if}}
+  {{/if}}
   {{#if baneWeaponHint}}<p class="form-hint">{{baneWeaponHint}}</p>{{/if}}
   {{/if}}
 
@@ -293,7 +338,9 @@
   <h3 class="form-section-title">Boon</h3>
   <div class="form-grid">
     <div class="form-field form-field-wide">
-      <label>Boon ({{boonAttributeLabel}}{{#unless (eq boonActorScore null)}} {{boonActorScore}}{{/unless}}){{#if boonMaxPl}} — {{system.boonName}}: max PL {{boonMaxPl}}{{/if}}</label>
+      {{!-- A boon an item (or Boon Access) grants names that source and its
+            listed level: the attribute plays no part in that roll. --}}
+      <label>Boon ({{#if boonSourceLabel}}{{boonSourceLabel}}{{else}}{{boonAttributeLabel}}{{#unless (eq boonActorScore null)}} {{boonActorScore}}{{/unless}}{{/if}}){{#if boonMaxPl}} — {{system.boonName}}: max PL {{boonMaxPl}}{{/if}}</label>
       {{!-- No name= (see bane pick): #onBoonPick parses the value and writes. --}}
       <select class="action-boon-pick">
         <option value="">— None —</option>
@@ -314,11 +361,27 @@
   <p class="form-hint">Invocation time is <strong>1 hour</strong>; the healing roll also heals lethal damage (restoring max HP).</p>
   {{/if}}
   {{/if}}
+  {{#if boonSourceHint}}
+  <p class="form-hint form-hint-deadly"><i class="fas fa-wand-sparkles"></i> {{boonSourceHint}}</p>
+  {{#if boonAttributeListed}}
+  <p class="form-hint">The other boons listed are those {{boonAttributeLabel}} can invoke{{#unless (eq boonActorScore null)}} at its current score ({{boonActorScore}}){{/unless}}{{#if boonAccessListed}}, and &#9733; your Boon Access boons{{/if}}.</p>
+  {{/if}}
+  {{else}}
+  {{#if boonItemOnly}}
+  <p class="form-hint">Listed boons are those {{boonItemOnly}} grants{{#if boonAccessListed}} (&#9733; marks your Boon Access boons){{/if}}. The boon's listed level is rolled as the attribute dice (level 5 rolls 1d20 + 2d6) and caps the power level the roll can reach.</p>
+  {{else}}
   {{#unless boonOptions.length}}
   <p class="form-hint">No boons are invokable by {{boonAttributeLabel}}{{#unless (eq boonActorScore null)}} at score {{boonActorScore}}{{/unless}}. Raise the attribute, or pick a different one.</p>
   {{else}}
-  <p class="form-hint">Listed boons are those {{boonAttributeLabel}} can invoke{{#unless (eq boonActorScore null)}} at its current score ({{boonActorScore}}){{/unless}}. No power level is chosen here: the roll invokes the boon at the highest power level it clears (CR = 10 + 2&times;PL, capped by the attribute score), and the chat card lets you grant a lower one.</p>
+  {{#if boonAttributeListed}}
+  <p class="form-hint">Listed boons are those {{boonAttributeLabel}} can invoke{{#unless (eq boonActorScore null)}} at its current score ({{boonActorScore}}){{/unless}}{{#if boonItemsListed}}; &#10024; marks a boon an item grants, rolled at its listed level in place of {{boonAttributeLabel}}{{/if}}. No power level is chosen here: the roll invokes the boon at the highest power level it clears (CR = 10 + 2&times;PL, capped by the attribute score), and the chat card lets you grant a lower one.</p>
+  {{else}}
+  {{!-- Only item / Boon Access boons: the attribute invokes none of what is listed. --}}
+  <p class="form-hint">{{boonAttributeLabel}} invokes no boons{{#unless (eq boonActorScore null)}} at score {{boonActorScore}}{{/unless}}. {{#if boonItemsListed}}&#10024; marks a boon an item grants{{#if boonAccessListed}}, &#9733; one from your Boon Access feat{{/if}}{{else}}&#9733; marks a boon from your Boon Access feat{{/if}}: it is rolled at its listed level (level 5 rolls 1d20 + 2d6), not with {{boonAttributeLabel}}.</p>
+  {{/if}}
   {{/unless}}
+  {{/if}}
+  {{/if}}
   {{/if}}
 
   {{#if showAura}}
@@ -407,22 +470,6 @@
   {{/unless}}
   {{/if}}
 
-  {{#if showPowerful}}
-  <h3 class="form-section-title">Powerful Item</h3>
-  <div class="form-grid">
-    <div class="form-field form-field-wide">
-      <label>Invoke with item</label>
-      <select name="system.powerfulItemId">
-        <option value="">— None —</option>
-        {{#each powerfulOptions as |p|}}
-        <option value="{{p.id}}" {{#if p.selected}}selected{{/if}}>{{p.name}}</option>
-        {{/each}}
-      </select>
-    </div>
-  </div>
-  {{#if powerfulHint}}<p class="form-hint form-hint-deadly"><i class="fas fa-bolt"></i> {{powerfulHint}}</p>{{/if}}
-  {{/if}}
-
   <h3 class="form-section-title">Range</h3>
   <div class="form-grid">
     <div class="form-field">
@@ -445,7 +492,7 @@
     </div>
   </div>
   {{#if (eq system.rangeMode "non-physical")}}
-  <p class="form-hint">Non-physical range derives from the chosen attribute's score (1&ndash;3 = 25 ft, 4&ndash;6 = 50 ft, 7&ndash;9 = 75 ft).</p>
+  <p class="form-hint">Non-physical range derives from {{#if invocationFromItem}}the listed level {{invocationItemName}} invokes at, in place of an attribute score{{else}}the chosen attribute's score{{/if}} (1&ndash;3 = 25 ft, 4&ndash;6 = 50 ft, 7&ndash;9 = 75 ft).</p>
   {{/if}}
 
   <h3 class="form-section-title">Advantage / Disadvantage</h3>
@@ -478,6 +525,17 @@
       <p class="form-hint">Optional. The macro runs once after the action is rolled, with the roll's data available (see hint below).</p>
       {{/if}}{{/if}}
     </div>
+    {{#if (or (eq system.actionCategory "damaging") (eq system.actionCategory "bane") (eq system.actionCategory "boon"))}}
+    <div class="form-field form-field-wide">
+      <label class="ol-check">
+        <input type="checkbox" name="system.macroOnSuccess" {{checked system.macroOnSuccess}}/>
+        <span><i class="fas fa-circle-check"></i> Run only on success</span>
+      </label>
+      {{#if system.macroOnSuccess}}
+      <p class="form-hint">{{#if (eq system.actionCategory "boon")}}The macro runs only if the roll reaches the CR of at least one of the boon's power levels.{{else}}The macro runs only if the attack hits at least one target. With no target there is no hit, so it does not run.{{/if}}</p>
+      {{/if}}
+    </div>
+    {{/if}}
   </div>
 
   {{#if diceModifiers.length}}

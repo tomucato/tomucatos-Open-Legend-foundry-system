@@ -16,7 +16,7 @@ Create actors from the sidebar. Six types are available:
 | **NPC** | GM creatures & allies | Slimmer sheet, same core stats. |
 | **Boss** | Major villains | Has **Boss Edge**: a value added as advantage to all of its attack rolls. |
 | **Companion** | A PC's animal/construct/etc. companion (from the Companion feat) | Created via the feat — see [Companions](#12-companions-minions-and-alternate-forms). |
-| **Minion** | Disposable small foes | Pick a Power Level (4–9); HP and defenses come from a fixed table. Only 6 attributes, no feats or inventory. |
+| **Minion** | Disposable small foes, and the creatures of the Summon Creature boon | Pick a Power Level (4–9); HP and defenses come from a fixed table. Only 6 attributes, no feats or inventory. |
 | **Mount / Vehicle** | Steeds, ships, mechs | GM-set stats, a Damage Threshold track, optional Immune defenses, pilot seats, and Guided/Targeted Weapons automation. |
 
 | | |
@@ -39,7 +39,7 @@ Create actors from the sidebar. Six types are available:
 **Left column — vitals & defenses:**
 
 - **HP** with current / max. **Lethal damage** (see [Combat](#10-combat)) reduces your *maximum* HP; use the − / + controls next to it.
-- **Guard, Toughness, Resolve** — derived from attributes, armor, and feats. Click the ⓘ icon beside any stat for a full "how was this calculated" report.
+- **Guard, Toughness, Resolve** — derived from attributes, armor, and feats. Click the ⓘ icon beside any stat for a full "how was this calculated" report. Click a defense's **number** to take an attack on it (see [Taking an attack from the sheet](#taking-an-attack-from-the-sheet)).
 - **Speed** and **Initiative** (click the d20 to roll initiative).
 
 **Action menu:** the round button in the sheet's bottom-right corner stays in place while the sheet scrolls. Click it to fan your quick actions out above it as round icon buttons; hover a button for a tooltip that names and explains it. Click the round button again, or anywhere else on the sheet, to fold them away. If you would rather have the actions as a panel of labelled tiles under Defenses, set **Sheet Actions** to **Actions section** in the system settings (each user chooses their own).
@@ -62,7 +62,9 @@ Drag items from the compendiums (sidebar → Compendium Packs) onto a sheet:
 
 - **Weapons / Armor / Gear** — equipment. Equip armor to gain its defense bonus (Fortitude requirements apply).
 - **Actions** — reusable attacks/invocations you build once and roll repeatedly (see next section).
-- **Banes / Boons** — the SRD conditions. You rarely drag these to a *sheet*; they're invoked through actions or dropped onto *tokens*.
+- **Banes / Boons** — the SRD conditions. Where you drop one decides what it does:
+  - **On a sheet's Actions tab** — it becomes a bane/boon **action** the character can invoke (only if they have the attribute score it needs; otherwise a dialog explains why).
+  - **On a token** (or anywhere else on a sheet) — it is **applied** to that actor/token as a condition, asking for the power level first.
 - **Feats** — many are automated; see the [reference table](#13-automated-feats-reference).
 - **Perks / Flaws** — narrative traits.
 - **Effects** — droppable effect carriers (GM tools like the Detection markers; drop on a token to apply their Active Effects).
@@ -77,7 +79,7 @@ Create an **Action** item on your sheet (Actions tab → +). Choose its **catego
 
 - **Damaging attack** — attribute vs. a defense (Guard/Toughness/Resolve); deals damage equal to the margin (damage type selectable).
 - **Bane attack** — attribute vs. the bane's defense; on a hit the bane afflicts the target.
-- **Boon invocation** — attribute vs. the boon's Challenge Rating (CR = 10 + 2 × power level). The power level you set on the action is a **ceiling** (the most you'll attempt); after you roll, the card lets you grant the boon at **any level your roll actually reached** — so a Haste set to PL 6 that rolls short of PL 6's CR can still be taken at PL 2 or 4 via the card's PL dropdown.
+- **Boon invocation** — attribute vs. the boon's Challenge Rating (CR = 10 + 2 × power level). No power level is chosen on the action: the roll invokes the boon at the **highest level it clears**, up to what your attribute score allows, and the card's PL dropdown lets you grant a **lower** one instead — so a Haste roll that clears PL 6's CR is granted at PL 6, or at PL 2 or 4 if you pick them.
 - **Interrupt / utility** — plain rolls.
 
 **Targets** options:
@@ -90,6 +92,8 @@ Create an **Action** item on your sheet (Actions tab → +). Choose its **catego
 The sheet shows a live **Dice Modifiers** breakdown (multi-target penalties, feat reductions, weapon bonuses) so you can see the roll being assembled before you click.
 
 **Tip:** on a weapon's sheet, click **Generate Action** to auto-build a damaging/bane action preconfigured with the weapon's attribute, grip, range, area, and damage type.
+
+**Rolling with an item's attribute:** when the action's **Item** grants the attribute it uses (a Staff of Fire with Energy 5), the **Roll with** box below it lets you choose between the item's score and your own. Your own gains advantage 1 when it is one or two higher than the item's.
 
 ## 5. Rolling & the chat card
 
@@ -119,6 +123,34 @@ Every action card carries a snapshot of its roll, so the GM can re-aim it withou
 The card's entire target section is rebuilt in place against the new selection — the **same roll total** is compared against each new target's defense or CR, and fresh per-target rows, apply buttons, margin riders, and miss options appear. Nothing about the dice changes; only who they're measured against.
 
 This works even when the roll was made with **no targets at all** (the card shows "no targets" with the button still there), which enables a natural area-attack flow: roll first → drag the card's template onto the scene → let **Auto-Target Area** grab the covered tokens → **Change targets**. It also cleanly fixes the classic "rolled against last round's targets" mistake. Re-targeting is GM-only and can be repeated as many times as needed — each click replaces the previous target section.
+
+### Running a macro when an action is rolled
+
+An action can run a macro of yours, for example to play an animation. On the action's sheet, drag a macro from the Macros directory onto **On Roll Macro**. It runs once per roll, after the chat card is posted, however many targets there are.
+
+Tick **Run only on success** to skip it on a failure. A damaging or bane attack succeeds when it hits at least one target (with no target there is no hit). A boon succeeds when the roll reaches the CR of at least one of its power levels, with or without a target.
+
+A script macro can use these variables directly:
+
+| Variable | What it is |
+|---|---|
+| `actor` | The character who rolled |
+| `token`, `tokenDocument` | The token that rolled, and its document. `null` when the character has no token on the scene |
+| `hitTargets` | Only the tokens the roll succeeded on: the targets an attack hit, or every target of a successful boon. Can be empty |
+| `targets` | Every token you have targeted, hit or not |
+| `results` | One entry per target, with `name`, `hit`, `damage`, `tokenUuid` and more |
+| `action` (or `item`) | The action that was rolled |
+| `roll`, `total` | The roll and its total. `null` for a boon that succeeds without a roll |
+| `message` | The chat card |
+| `speaker` | The chat speaker of the character who rolled |
+
+```js
+// Mark the caller and every token that was hit
+if ( token ) canvas.ping(token.center);
+for ( const target of hitTargets ) canvas.ping(target.center);
+```
+
+If a character has several linked tokens on the scene, select the one that acts before you roll: that one becomes `token`.
 
 ## 6. Banes
 
@@ -151,7 +183,7 @@ Invoke through a boon action. On success, **Grant** buttons/chips apply the boon
 
   ![Concealment visibility prompt](docs/images/concealment-visibility.png)
 - **Resistance** — prompts for a damage type; raises the bearer's defenses vs. that type (+3/+6/+9 by PL, immune at PL 9).
-- **Restoration** — instantaneous cure. Pick a **ceiling PL** on the action; after rolling, choose the level to apply from the card. All banes of PL ≤ your chosen level are cured **outright** (you don't need to have aimed high enough for the tougher banes to still clear these). The roll card lists **every** bane above your ceiling with its dispel CR (20 + 2 × PL) — the ones your roll met are marked ✓ (offered for dispel when granting, no extra roll), the ones it fell short of are shown ✗ so you can see the CR you'd have needed. **Fatigued special rules:** only one level is removed per Restoration (all levels if PL ≥ 7), and the target then can't benefit from Restoration-vs-Fatigued again for 24 hours (a marker effect the GM removes manually when time has passed).
+- **Restoration** — instantaneous cure. The roll reaches the highest PL it clears (up to your attribute score); choose the level to apply from the card. All banes of PL ≤ your chosen level are cured **outright** (you don't need to have aimed high enough for the tougher banes to still clear these). The roll card lists **every** bane above the highest level your score can reach with its dispel CR (20 + 2 × PL) — the ones your roll met are marked ✓ (offered for dispel when granting, no extra roll), the ones it fell short of are shown ✗ so you can see the CR you'd have needed. **Fatigued special rules:** only one level is removed per Restoration (all levels if PL ≥ 7), and the target then can't benefit from Restoration-vs-Fatigued again for 24 hours (a marker effect the GM removes manually when time has passed).
 - **Bolster** — prompts for the attribute it bolsters; the advantage on that attribute's rolls then follows the boon's power level (1 / 2 / 3 at PL 3 / 6 / 8) without asking again.
 - **Shapeshift** — the target takes the shape of an NPC or character sheet from your **Shapeshift Forms** folder (one per user in the Actors sidebar; change it under system settings → *Shapeshift & Polymorph Forms Folder*; the Polymorph bane takes its forms from the same folder). Granting it opens a dialog to pick the form; from an action's chat card the power level and the invoker's Alteration score are already set, otherwise you choose them. While it lasts the target uses the form's Agility, Fortitude, Might and Perception (and its extraordinary attributes from PL 7), its speed and the movement modes the power level grants, its max HP when the form is an NPC sheet, and its token image and settings. Damage taken carries over. The dialog warns, without refusing, when the form is stronger than the Alteration score allows or when a movement mode is not (fully) gained. No sheet for the shape? Switch the dialog's **New Form** row to its **Quick form** tab (it is the one shown when the folder is empty) and type in a name and the form's attribute scores; the tab shown when you confirm is the form taken, and a quick form changes the attributes only, so speed and token stay the target's own. Tick **Also take the new form's actions** in the dialog to borrow its actions (and the weapons they use) too: they appear on the Actions tab with a *Shapeshift* mark and go when the boon does. **Remove the boon and everything is back to normal**; a shapeshifted sheet shows a bar with an **End** button for that. On a Shapeshift action's sheet you can assign the form to offer first.
 - **Polymorph** (bane) — works like Shapeshift turned on an enemy: applying it opens the same dialog (a form from your **Shapeshift Forms** folder, or one typed in on the **Quick form** tab), with power levels 5, 6, 8 and 9. The target uses the form's Agility, Fortitude, Might and Perception, but none of its own scores drops by more than 2 / 3 / 5 / 7 at those levels; extraordinary attributes are untouched. No climb, fly or swim speed is gained. Max HP follows the new Fortitude, damage taken carries over, and the token takes the form's look. It all ends with the bane (a resist, the card's **Undo**, or the GM's **End** button on the sheet's bar).
@@ -225,17 +257,63 @@ A floating column of icons in the top-right of the canvas shows every active con
   *The Rest dialog computes the healing from Fortitude, rest days, and an attendant's score — and shows the Fatigued level it will relieve. Behind it, the Effects Panel card for a level-2 Fatigued stack.*
 - **Death's door:** with **Deathless Trance**, damage can push HP negative during a Battle Trance instead of stopping at 0 — with a collapse warning when the trance ends.
 
+### Taking an attack from the sheet
+
+*For tables that use Foundry mostly to show the map* — the GM rolls attacks at the table or in another tool, and nobody targets tokens or uses the attack chat cards. You can still keep everyone's HP right without doing the maths by hand.
+
+1. When an attack comes in, click the **number** of the defense it targets (Guard, Toughness or Resolve) on your sheet. On NPC, boss and mount sheets, where the number is a box you can type in, click the **crosshairs** beside it instead.
+2. Type the attack roll's **total**. Pick a **damage type** if the attack has one, so your resistances count (optional).
+3. The dialog shows the result as you type:
+   - **Miss** if the roll is lower than your defense.
+   - **Hit** if it meets or beats it: the damage is the roll minus your defense, and a hit **always deals at least 3 damage**, even on an exact tie. Example: Guard 15, attack 22 → 7 damage; attack 16 → 3 damage (the minimum); attack 14 → miss.
+   - Your HP before and after.
+4. Click **Apply Damage**. Your HP goes down and a chat message says how much, with an **Undo** button in case of a mistake.
+
+The dialog counts the same things an attack card does: effects that change the defense only against some damage types, Energy / Damage Resistance and the Resistance boon, and a vehicle's Immune defenses. Banes and Lethal Strike are not handled here: apply banes from the Token HUD, and lethal damage with the − / + next to HP.
+
 ## 11. GM tools & settings
 
-**Settings (gear icon → Configure Settings → Open Legend Unofficial):**
+**Settings** are under the gear icon → **Configure Settings** → **Tomucato's Open Legend RPG System**. *Per user* settings are each player's own choice; *world* settings are set by the GM for the whole table.
 
-| Setting | Scope | What it does |
+**Your own display (per user)**
+
+| Setting | Default | What it does |
 |---|---|---|
-| Show Effects Panel | per user | The floating condition-icons column. |
-| Auto-Target Area | world | Prompt to target tokens covered by a placed area. |
-| Auto-Roll Turn Effects | world | Auto-roll Regeneration / Persistent Damage at turn start. |
-| Provoked Bane Automation | world | Applying Provoked asks who provokes; attacks not targeting them are seeded with the bane's disadvantage. |
-| Custom Damage Types | world (menu) | Add homebrew damage types; they appear in every damage-type picker. |
+| Show Effects Panel | On | Shows the column of active bane, boon and effect icons at the top right of the canvas, for the selected token (or your assigned character). Turn it off to hide the panel. |
+| Dark Theme | Off | Gives the system's sheets, dialogs and chat cards a dark color scheme. It looks best with Foundry's own dark interface theme. |
+| Sheet Actions | Floating button | Where a sheet shows its quick actions (Transform, Resist, Rest, Hospitaler, Battle Trance, Reckless Attack, Companion). **Floating button**: a round button in the sheet's bottom-right corner that fans them out as icons when clicked. **Actions section**: a collapsible panel of labelled tiles under Defenses. Open sheets switch at once. |
+
+**Rules automation (world, GM only)**
+
+| Setting | Default | What it does |
+|---|---|---|
+| Auto-Target Area | On (off in worlds made before it became the default) | When you place an area template, asks whether to target the tokens it covers: **Friends**, **Foes** or **All**. Only the player who placed it is asked. |
+| Adjust Targeting in the Roll Dialog | On | The roll dialog lets you change the targeting (single, multiple or area, and how many), and the multi-target disadvantage is worked out again as you change it, after the Multi-Target Specialist reductions. Off: the dialog shows the action's own targeting as a fixed row. |
+| Auto-Roll Turn Effects | On | At the start of a combatant's turn, rolls its Regeneration healing and Persistent Damage dice automatically, with the usual apply buttons. Off: use the manual roll buttons on the conditions. |
+| Persistent Item Boon Automation | On | At the start of a wielder's turn, grants the boon chosen on an equipped item's **Persistent** property, at the item's power level (a stronger copy of the same boon is not replaced). Each item also has its own on/off toggle. |
+| Provoked Bane Automation | On | Applying Provoked asks who provoked the target. The target's attacks that don't include that creature as a target get the bane's disadvantage (power level − 3). Off: Provoked is only a descriptive condition. |
+| Miss Options in Combat | On | When a player's attack misses, the chat card offers the GM and the player one choice each: deal 3 damage, inflict a bane of power level 3 or less, or move 10' without provoking. Off: a miss is just a miss. Each actor can override this under **Configure OPL** in its sheet header's menu; NPCs and bosses are off unless set to On. |
+
+**Items and data (world, GM only)**
+
+| Setting | Default | What it does |
+|---|---|---|
+| Show All Damage Types | Off | A damaging action's Damage Type picker offers every damage type, not only the ones grouped under the action's attribute. |
+| Delete Consumed Items | On | Using a Consumable item (its **Consume** button) deletes it afterwards. Off: the item is kept. |
+| Expend Used Expendable Items | On | Using an Expendable item from the inventory lowers its quantity by one, and the last one is deleted. Off: the item is kept. |
+| Create New Items as Private | Off | New world items (feats, banes, boons, perks, flaws, weapons, armor, gear) start with **Private** ticked, which hides them from the system's pickers. Each item's Private box can still be changed on its sheet. |
+| Keep System Macros Up To Date | On | When the world loads, macros imported from the system's Macros compendium (in the Macro directory or on a hotbar) are updated to the current version. Turn it off if you edit those macros yourself, because an edited copy is overwritten. |
+
+**Setting menus (buttons in the same list)**
+
+| Menu | Who | What it does |
+|---|---|---|
+| Damage Types → *Configure Damage Types* | GM | Lists the built-in damage types for each attribute and lets you add your own. Custom types appear everywhere damage types are picked. |
+| Feat Prerequisites → *Review Feat Prerequisites* | GM | Lists the world's feats whose prerequisites were saved before and/or grouping existed and now read differently, so you can check and edit them. It also opens once by itself after the update if any exist. |
+| Summoned Monsters Folder → *Change Folder* | Everyone | Picks the Actors folder holding the minions you can assign to a Summon Creature action. Each user has their own; a GM can set it for each user. |
+| Shapeshift & Polymorph Forms Folder → *Choose Forms Folder* | Everyone | Picks the Actors folder holding the NPC and character sheets you can turn into with Shapeshift, or turn a target into with Polymorph. Each user has their own; a GM can set it for each user. |
+
+**Key binding:** *Flip Cone Side* (default **F**, change it under **Configure Controls**). While placing a frontal cone, it flips which side the widening squares are added to first.
 
 **The Effects compendium** (GM utility effects — drop on tokens):
 
@@ -276,32 +354,50 @@ These feats work on their own once on your sheet — no manual bookkeeping:
 
 | Feat | Automation |
 |---|---|
-| Attack Specialization | Advantage = tier on matching damaging attacks (weapon type or damage type). |
+| Alternate Form | Form tabs on the sheet; **Transform** swaps attributes, feats, actions, perks, flaws and the token — see [Alternate forms](#12-companions-minions-and-alternate-forms). |
 | Armor Mastery | +tier Guard in armor; Tier 2: −5' armor-penalty relief, Fortitude prereq −tier. |
+| Attack Specialization | Advantage = tier on matching damaging attacks (weapon type or damage type). |
 | Attribute Substitution | Dependent attribute reads as the primary for stats (and rolls at Tier 2). **Multi-take:** link several attribute pairs (one feat each) — the same primary may feed more than one dependent. |
 | Bane Focus | Advantage 2 on attacks inflicting the focused bane; margin-rider threshold 10 → 5 for it. |
 | Battle Trance | Toggle: advantage 1 on attacks, Toughness/Resolve +3, Guard armor floor 3. |
-| Destructive / Deathless Trance | While in trance: dice explode a step earlier / HP can go negative. |
-| Battlefield Retribution | A winning Defend interrupt deals the roll difference back to the attacker. |
 | Battlefield Punisher | A ≥10 retribution offers a "Punish" button afflicting your chosen bane. |
+| Battlefield Retribution | A winning Defend interrupt deals the roll difference back to the attacker. |
 | Boon Access | Invoke the chosen boon at its bought level via an item-style invocation. |
 | Boon Focus | Single-target auto-success; multi-target advantage 2/3/4+ by tier. |
 | Climbing | Derived climb speed shown on the sheet. |
+| Companion | Creates and links a Companion actor with tier-based budgets — see [Companions](#12-companions-minions-and-alternate-forms). |
+| Craft Mundane Item / Knowledge | Pick a craft or a sphere of knowledge from suggestions (or type your own); each copy is listed by its pick. |
 | Defensive Mastery / Reflexes | Better Defensive-weapon values / advantage per tier on defend rolls. |
+| Destructive / Deathless Trance | While in trance: dice explode a step earlier / HP can go negative. |
 | Energy Resistance | Matching energy attacks resolve vs. +3/6/9 defense (tier 4: immune). |
 | Extraordinary Defense | +1 to all three defenses per tier. |
+| Extraordinary Focus | The chosen extraordinary attribute counts one higher for action-roll dice. |
+| Extraordinary Healing | Unlocks the *Extraordinary Healing* option on the Heal boon. |
+| Fleet of Foot | +5' Speed per tier. |
+| Flying / Swimming | Derived fly / swim speed equal to your Speed, shown on the sheet. |
 | Hospitaler | Sheet action: grant allies an immediate advantage-1 resist roll. |
+| Indomitable Resolve | +1 Resolve per tier. |
 | Inspiring Champion | Margin-10 hits surface an ally-healing roll (dice by tier). |
 | Lethal Strike / Death Blow | Damage splits into lethal; Death Blow riders offered on the card. |
-| Martial Focus | Attribute counts one higher for attack dice with the chosen weapon. |
+| Lightning Reflexes | Advantage = tier on initiative rolls. |
+| Longshot | Doubles the range of attacks with the chosen weapon or attack type. |
+| Martial Focus | Attribute counts one higher for attack dice with the chosen weapon and attribute; every other attack suffers disadvantage 1. |
+| Multi-Bane Specialist | One attack applies your chosen bane pair (each resisted separately). |
 | Multi-Target Attack/Boon Specialist | Reduces multi-target (and Summon) disadvantage by tier. |
 | Multi-Target Boon Expert | Fully-offset multi-boon invocations with Boon Focus auto-succeed. |
-| Multi-Bane Specialist | One attack applies your chosen bane pair (each resisted separately). |
+| Natural Defense | +tier Guard and Toughness while not wearing armor. |
 | Overpowering Strike / Crushing Blow | Forceful-weapon hits offer 5' push (and Knockdown) buttons. |
+| Potent Bane | The chosen bane is always invoked as Potent (resisted at disadvantage 1). |
 | Reckless Attack | Sheet action: advantage now, vulnerable until next turn (self-card). |
 | Resilient | Advantage 1 on all resist rolls (offsets Potent). |
+| Skill Specialization | Advantage = tier on plain rolls with the chosen attribute (not attacks, invocations, initiative or defend). |
+| Superior Concentration | Sustain one extra boon per tier with a single Sustain action. |
+| Sworn Enemy | Roll-dialog toggle: advantage = tier on mental rolls about the named group. |
+| Tough as Nails | +5 max HP per tier. |
 | Two Weapon Brute | Dual-wield grip bonuses on the roll dialog. |
+| Two Weapon Defense | +1 Guard while wielding a specialized weapon in each hand. |
 | Vicious Strike | Natural 20 → explosion re-rolls made with advantage. |
+| Well-Rounded | Advantage 1 on out-of-combat rolls with an attribute of 2 or less (not invocations). |
 
 **GM feats.** The **GM Feats** compendium holds feats available only to GMs. Players do not see it; a GM also finds its feats at the end of a sheet's **+ Add a feat…** list, under a *GM Feats* heading. They cost no feat points, and each can be taken again for another bane or damage type.
 

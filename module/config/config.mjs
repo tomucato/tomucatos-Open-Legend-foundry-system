@@ -304,6 +304,163 @@ CONFIG.reliableAutoSuccess = function(item, targets) {
 };
 
 /**
+ * Whether an item's extraordinary grants (attributes, banes, boons) are in
+ * force: an extraordinary weapon or armor while equipped, extraordinary gear
+ * whenever owned.
+ * @param {Item} item
+ * @returns {boolean}
+ */
+CONFIG.extraordinaryItemActive = function(item) {
+  if ( !item?.system?.extraordinary ) return false;
+  if ( (item.type === "weapon") || (item.type === "armor") ) return !!item.system.equipped;
+  return true;
+};
+
+/**
+ * The attributes an extraordinary item grants, one entry per attribute (its
+ * highest listed score), highest score first.
+ * @param {Item} item
+ * @returns {Array<{key: string, label: string, score: number}>}
+ */
+CONFIG.itemGrantedAttributes = function(item) {
+  const best = {};
+  for ( const row of (item?.system?.extraordinaryAttributes ?? []) ) {
+    const key = row?.key;
+    const score = Math.max(0, Math.min(STATS.maxScore, Math.floor(Number(row?.score) || 0)));
+    if ( !key || !(key in (STATS.attributeLabels ?? {})) || (score <= 0) ) continue;
+    if ( score > (best[key] ?? 0) ) best[key] = score;
+  }
+  return Object.entries(best)
+    .map(([key, score]) => ({ key, label: STATS.attributeLabels[key] ?? key, score }))
+    .sort((a, b) => (b.score - a.score) || a.label.localeCompare(b.label));
+};
+
+/**
+ * The SRD rule for an extraordinary item's attribute: *"If the wielder's
+ * attribute is greater than the item's by one or two points, they may use their
+ * own attribute, and the item instead grants advantage 1 on rolls with that
+ * attribute."* Otherwise the item's score is the one rolled.
+ * @param {number} ownScore   The wielder's own score in the attribute.
+ * @param {number} itemScore  The item's score in it.
+ * @returns {{mode: "item"|"own+adv", score: number, advantage: number}}
+ */
+CONFIG.itemAttributeRule = function(ownScore, itemScore) {
+  const lead = Number(ownScore) - Number(itemScore);
+  const own = (lead === 1) || (lead === 2);
+  return { mode: own ? "own+adv" : "item", score: own ? Number(ownScore) : Number(itemScore), advantage: own ? 1 : 0 };
+};
+
+/**
+ * Whether an action has an Item picker (stored in `system.weaponId`, which may
+ * hold any physical item, not only a weapon): attacks, boon invocations and
+ * interrupts.
+ * @param {object} sys  The action's system data.
+ * @returns {boolean}
+ */
+CONFIG.actionUsesItem = function(sys) {
+  return ["damaging", "bane", "boon", "interrupt"].includes(sys?.actionCategory);
+};
+
+/**
+ * How an action made WITH an item rolls the item's attribute. Null unless the
+ * action's picked item is active and grants the action's attribute.
+ *
+ * Which score is rolled is the player's decision, whatever the two scores are
+ * (`system.itemScoreChoice`: "own" | "item"). Until they decide (""), it is the
+ * higher of the two (the item's on a tie). Rolling their own one or two above the
+ * item's earns the item's advantage 1 (see {@link CONFIG.itemAttributeRule}).
+ * @param {object} sys     The action's system data.
+ * @param {Actor} actor    The acting actor.
+ * @param {object} [options]
+ * @param {number} [options.ownScore]  The actor's score in the attribute, when
+ *   the caller already resolved it. By default the one this action rolls, after
+ *   Attribute Substitution.
+ * @returns {{key: string, label: string, item: Item, source: string, itemScore: number,
+ *   ownScore: number, mode: "item"|"own"|"own+adv", score: number, advantage: number,
+ *   ownAdvantage: number}|null}  `ownAdvantage` is what rolling their own earns,
+ *   whichever is rolled.
+ */
+CONFIG.actionItemAttribute = function(sys, actor, { ownScore = null } = {}) {
+  if ( !actor || !sys?.weaponId || !CONFIG.actionUsesItem(sys) ) return null;
+  const item = actor.items.get(sys.weaponId);
+  if ( !CONFIG.extraordinaryItemActive(item) ) return null;
+  const grant = CONFIG.itemGrantedAttributes(item).find(g => g.key === sys.attribute);
+  if ( !grant ) return null;
+  const purpose = ({ boon: "invocation", interrupt: "defend" })[sys.actionCategory] ?? "attack";
+  const own = Math.max(0, Math.floor(Number(ownScore ?? FEATS.substitutedAttributeScore(actor, grant.key, purpose)) || 0));
+  const ownAdvantage = CONFIG.itemAttributeRule(own, grant.score).advantage;
+  const useOwn = ["own", "item"].includes(sys.itemScoreChoice)
+    ? (sys.itemScoreChoice === "own")
+    : (own > grant.score);
+  return {
+    key: grant.key, label: grant.label, item, source: item.name,
+    itemScore: grant.score, ownScore: own, ownAdvantage,
+    mode: useOwn ? (ownAdvantage ? "own+adv" : "own") : "item",
+    score: useOwn ? own : grant.score,
+    advantage: useOwn ? ownAdvantage : 0
+  };
+};
+
+/**
+ * The score an action's attribute is rolled at and capped by: the picked item's
+ * score when the action rolls it (see {@link CONFIG.actionItemAttribute}), else
+ * the actor's own.
+ * @param {object} sys   The action's system data.
+ * @param {Actor} actor  The acting actor.
+ * @returns {number}
+ */
+CONFIG.actionAttributeScore = function(sys, actor) {
+  const use = CONFIG.actionItemAttribute(sys, actor);
+  return (use?.mode === "item") ? use.itemScore : Number(actor?.system?.attributes?.[sys?.attribute]?.value ?? 0);
+};
+
+/**
+ * An item's Powerful value (Extraordinary property): the advantage it grants on
+ * a roll to invoke a bane or boon with it, capped at 3. 0 unless the item is an
+ * active extraordinary item (see {@link CONFIG.extraordinaryItemActive}).
+ * @param {Item} item
+ * @returns {number}
+ */
+CONFIG.itemPowerfulValue = function(item) {
+  if ( !CONFIG.extraordinaryItemActive(item) ) return 0;
+  const prop = (item.system.extraordinaryProperties ?? []).find(p => p.name === "powerful");
+  return prop ? Math.max(0, Math.min(3, Math.floor(Number(prop.value) || 0))) : 0;
+};
+
+/**
+ * The item a bane or boon action invokes WITH: the extraordinary item whose
+ * bane / boon it invokes, else the picked item whose attribute it rolls (at the
+ * item's score, or at the actor's own with the item's advantage 1). Null when
+ * the invocation owes nothing to an item: the actor's own attribute alone, or a
+ * Boon Access boon (a feat's doing, whatever item is picked).
+ * @param {object} sys   The action's system data.
+ * @param {Actor} actor  The acting actor.
+ * @returns {Item|null}
+ */
+CONFIG.actionInvokingItem = function(sys, actor) {
+  if ( !actor || !["bane", "boon"].includes(sys?.actionCategory) ) return null;
+  if ( Number(sys.invokeItemScore ?? 0) > 0 ) {
+    const source = sys.invokeFromItemId ? actor.items.get(sys.invokeFromItemId) : null;
+    return ["weapon", "armor", "gear"].includes(source?.type) ? source : null;
+  }
+  return CONFIG.actionItemAttribute(sys, actor)?.item ?? null;
+};
+
+/**
+ * The Powerful advantage a bane or boon action gains, with the item granting it:
+ * the item the action invokes with ({@link CONFIG.actionInvokingItem}) has the
+ * Powerful property. There is nothing to choose on the action. Null otherwise.
+ * @param {object} sys   The action's system data.
+ * @param {Actor} actor  The acting actor.
+ * @returns {{item: Item, value: number}|null}
+ */
+CONFIG.actionPowerful = function(sys, actor) {
+  const item = CONFIG.actionInvokingItem(sys, actor);
+  const value = item ? CONFIG.itemPowerfulValue(item) : 0;
+  return (value > 0) ? { item, value } : null;
+};
+
+/**
  * Expend one use of a consumable/expendable item: a stack (quantity > 1)
  * decrements by one; a single item is deleted. Gated by a world setting — when
  * off, the item/stack is kept intact (returns a "kept" outcome without
@@ -683,11 +840,11 @@ CONFIG.buildExtraordinaryBaneAction = async function(item, actor, grant) {
     potent
   };
 
-  // Weapon source: pre-link the weapon (so the weapon picker selects it) and
-  // derive grip + range from it, like a generated weapon attack. Non-weapon
-  // sources leave the weapon unset and default to melee/single.
+  // The source item is the action's item (so the Item picker selects it). A
+  // weapon source also has grip + range derived from it, like a generated weapon
+  // attack; other sources default to melee/single.
+  sys.weaponId = item.id;
   if ( item.type === "weapon" ) {
-    sys.weaponId = item.id;
     const cats = item.system?.categories ?? [];
     const hands = WEAPON.weaponHandsFor(cats);
     if ( hands === 2 ) sys.grip = "two-handed";
@@ -784,7 +941,8 @@ CONFIG.buildExtraordinaryBoonAction = async function(item, actor, grant) {
     boonName: doc?.name ?? name,
     invokeFromItemId: item.id,
     invokeItemScore: value,
-    invokePowerLevel: value             // item invocation rolls at the listed value
+    invokePowerLevel: value,            // item invocation rolls at the listed value
+    weaponId: item.id                   // the source item is the action's item
   };
 
   // Aura: the row's radiated bane/boon (picked on the item sheet) rides into the
@@ -1040,7 +1198,7 @@ CONFIG.itemProperties = {
   damageType:  { label: "Damage (type)", get choices() { return DAMAGE.allDamageTypes(); },
                  hint: "A damaging attack with this item may inflict the listed type instead of its normal one. Apply once." },
   deadly:      { label: "Deadly",      ranks: [1, 2, 3],       hint: "Adds the deadly rank to damage rolls' lethality." },
-  powerful:    { label: "Powerful",    ranks: [1, 2, 3],       hint: "Adds +rank to damage dealt." },
+  powerful:    { label: "Powerful",    ranks: [1, 2, 3],       hint: "A roll to invoke a bane or boon with this item gains advantage equal to the rank: a bane or boon the item grants, or one invoked with an attribute it grants. It applies by itself on an action that uses the item." },
   augmenting:  { label: "Augmenting",                          hint: "Banes associated with this item can be delivered via an alternate method, such as a weapon or other damaging attack. Applying the item's augmentation to an attack is a move action which consumes the item. Upon application, you choose a bane the item can invoke. The next attack made with the augmented item triggers that bane if your roll is equal to or above the target's defense score. Examples of the augmenting property include poison, special ammo cartridges, and magical jewels that can be attuned to a weapon to enhance its power. All augmenting items must have the expendable property." },
   autonomous:  { label: "Autonomous",                          hint: "When created, the item's crafter sets a specific condition that causes the item to trigger one particular action. This autonomy could be magical guidance, algorithmic targeting via a guidance system, or even mundane autonomy, such as pressure plates surrounded by murder holes (arrow slits with self-reloading crossbows)." },
   consumable:  { label: "Consumable",                          hint: "A consumable item can be used once to invoke a boon at the listed power level. This boon invocation succeeds automatically without a roll and cannot be invoked with multi-targeting. Afterwards, the item is consumed and cannot be used again." },

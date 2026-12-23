@@ -111,15 +111,15 @@
   <div class="defenses">
     <div class="defense" title="Derived: 10 + Agility + Might (+ equipped armor)">
       <label>Guard <a class="defense-report" data-action="statReport" data-stat="defense" data-key="guard" title="How is Guard calculated?"><i class="fas fa-circle-info"></i></a></label>
-      <span class="derived">{{derived.guard}}{{#if armorSummary.defenseBonus}} <span class="armor-mod">(+{{armorSummary.defenseBonus}})</span>{{/if}}</span>
+      <a class="derived defense-attack" data-action="takeAttack" data-key="guard" role="button" data-tooltip="Take an attack on Guard: enter the attack roll, see hit or miss and the damage, and apply it to HP">{{derived.guard}}{{#if armorSummary.defenseBonus}} <span class="armor-mod">(+{{armorSummary.defenseBonus}})</span>{{/if}}</a>
     </div>
     <div class="defense" title="Derived: 10 + Fortitude + Will">
       <label>Toughness <a class="defense-report" data-action="statReport" data-stat="defense" data-key="toughness" title="How is Toughness calculated?"><i class="fas fa-circle-info"></i></a></label>
-      <span class="derived">{{derived.toughness}}</span>
+      <a class="derived defense-attack" data-action="takeAttack" data-key="toughness" role="button" data-tooltip="Take an attack on Toughness: enter the attack roll, see hit or miss and the damage, and apply it to HP">{{derived.toughness}}</a>
     </div>
     <div class="defense" title="Derived: 10 + Presence + Will">
       <label>Resolve <a class="defense-report" data-action="statReport" data-stat="defense" data-key="resolve" title="How is Resolve calculated?"><i class="fas fa-circle-info"></i></a></label>
-      <span class="derived">{{derived.resolve}}</span>
+      <a class="derived defense-attack" data-action="takeAttack" data-key="resolve" role="button" data-tooltip="Take an attack on Resolve: enter the attack roll, see hit or miss and the damage, and apply it to HP">{{derived.resolve}}</a>
     </div>
   </div>
 </details>

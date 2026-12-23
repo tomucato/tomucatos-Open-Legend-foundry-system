@@ -642,6 +642,30 @@
   text-shadow: 0 0 6px var(--ol-gold);
 }
 
+/* A defense's number opens the "Take an attack" dialog (dialogs/take-attack.mjs).
+   Where the number is an editable box (NPC, boss, mount) the crosshairs beside
+   it do. */
+.openlegend.sheet .defense a.defense-attack {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0 4px;
+  transition: text-shadow 0.15s, background 0.15s;
+}
+.openlegend.sheet .defense a.defense-attack:hover {
+  background: rgba(0, 0, 0, 0.25);
+  text-shadow: 0 0 6px var(--ol-gold);
+}
+.openlegend.sheet .defense .defense-attack-btn {
+  font-size: 13px;
+  color: var(--ol-gold-light);
+  cursor: pointer;
+  opacity: 0.8;
+}
+.openlegend.sheet .defense .defense-attack-btn:hover {
+  opacity: 1;
+  text-shadow: 0 0 6px var(--ol-gold);
+}
+
 /* Any auto-computed value */
 .openlegend.sheet .derived {
   font-weight: 700;
@@ -1547,6 +1571,21 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
   border-radius: 6px;
   padding: 6px 8px;
 }
+/* A resting toggled editor is framed, so the text reads as one field, and
+   keeps a right-hand gutter for its edit button (top-right corner) so the
+   text never runs underneath it. */
+.openlegend.sheet prose-mirror[toggled]:not([open]) {
+  border-color: rgba(48, 30, 105, 0.3);
+  padding: 8px 46px 8px 10px;
+  min-height: 48px;
+}
+/* Core pins the text layer absolutely (inset: 0); at rest it flows instead,
+   so the frame grows to fit the whole text rather than clipping it. */
+.openlegend.sheet prose-mirror[toggled]:not([open]) > .editor-content {
+  position: static;
+  padding: 0;
+  overflow: visible;
+}
 .openlegend.sheet prose-mirror[open],
 .openlegend.sheet prose-mirror:not([toggled]) {
   /* Taller default editing area + a drag handle to resize it vertically.
@@ -1564,7 +1603,7 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 /* Resting toggled editor: reveal its pencil toggle on hover so it's clearly
    editable, but keep the field flush with the surrounding text otherwise. */
 .openlegend.sheet prose-mirror[toggled]:not([open]):hover {
-  border-color: rgba(48, 30, 105, 0.2);
+  border-color: rgba(48, 30, 105, 0.5);
 }
 /* Ensure the inner ProseMirror content region and the read-only display div
    both have comfortable padding regardless of how core structures the shadow. */
@@ -1579,16 +1618,28 @@ body.game .openlegend.sheet .sheet-tabs > a.active span {
 .openlegend.sheet h4 + prose-mirror {
   margin-top: 6px;
 }
-/* The element's toggled-mode edit button (pencil), with the icon centered. */
+/* The element's toggled-mode edit button (pencil), with the icon centered:
+   the header's purple with its gold edge, set inside the editor's frame. */
 .openlegend.sheet prose-mirror button.toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  top: 6px;
+  right: 6px;
   padding: 0;
   line-height: 1;
-  background: #000;
+  background: linear-gradient(135deg, var(--ol-purple) 0%, var(--ol-purple-light) 100%);
   border: 1px solid var(--ol-gold);
+  border-radius: 4px;
   color: #fff;
+  box-shadow: none;
+}
+.openlegend.sheet prose-mirror button.toggle:hover,
+.openlegend.sheet prose-mirror button.toggle:focus-visible {
+  background: linear-gradient(135deg, var(--ol-purple-light) 0%, #5d44b0 100%);
+  border-color: var(--ol-gold-light);
+  color: #fff;
+  box-shadow: 0 0 6px rgba(227, 185, 79, 0.45);
 }
 /* While the editor is OPEN, hide that edit button — the editor's own menu bar
    (with its save control) is showing; the pencil returns once the user saves
@@ -6123,7 +6174,14 @@ button.ol-defend-punish.is-applied { opacity: 0.6; cursor: default; }
   gap: 8px;
   padding: 3px 0;
 }
-.openlegend.sheet .item-attribute .attribute-roll { flex: 0 0 auto; }
+/* The base .attribute-roll is pinned to 91px (the own-attribute columns line up
+   on it) and ellipsizes. Here the link also carries the "Item N" / "Adv N"
+   pills, so it takes the width of its content; the source text gives way. */
+.openlegend.sheet .item-attribute .attribute-roll {
+  flex: 0 0 auto;
+  width: auto !important;
+  overflow: visible;
+}
 .openlegend.sheet .item-attribute .attribute-source {
   flex: 1;
   font-size: 11px;
@@ -6662,8 +6720,17 @@ body.ol-dark-theme .openlegend.sheet prose-mirror:not([toggled]) {
   background: rgba(0, 0, 0, 0.30);
   border-color: rgba(179, 164, 230, 0.30);
 }
+body.ol-dark-theme .openlegend.sheet prose-mirror[toggled]:not([open]) {
+  border-color: rgba(179, 164, 230, 0.30);
+}
 body.ol-dark-theme .openlegend.sheet prose-mirror[toggled]:not([open]):hover {
-  border-color: rgba(179, 164, 230, 0.25);
+  border-color: rgba(179, 164, 230, 0.55);
+}
+/* Text pasted from elsewhere often carries its own inline colour (usually
+   black), which vanishes on the dark surface: editor text follows the theme. */
+body.ol-dark-theme .openlegend.sheet prose-mirror [style*="color"],
+body.ol-dark-theme .openlegend.sheet prose-mirror font[color] {
+  color: inherit !important;
 }
 
 /* ---- Tabs ---------------------------------------------------------------- */
@@ -7675,4 +7742,29 @@ select.ol-search-select-source {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden auto;
+}
+
+/* ---- Take an attack dialog (module/dialogs/take-attack.mjs) ------------- */
+.application.ol-take-attack-dialog .ol-take-defense .units {
+  font-weight: 400;
+  opacity: 0.75;
+}
+.application.ol-take-attack-dialog .ol-take-result {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 5px;
+  background: rgba(127, 127, 127, 0.08);
+}
+.application.ol-take-attack-dialog .ol-take-result p {
+  margin: 0;
+}
+.application.ol-take-attack-dialog .ol-take-result.is-hit {
+  border-left: 4px solid #b0352f;
+}
+.application.ol-take-attack-dialog .ol-take-result.is-miss {
+  border-left: 4px solid var(--ol-gold);
+}
+.application.ol-take-attack-dialog .ol-take-result .units {
+  opacity: 0.75;
 }

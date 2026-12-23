@@ -495,9 +495,10 @@ export class OpenLegendActor extends Actor {
     }
     sys.itemAttributes = Object.entries(itemAttrScores).map(([key, { score: itemScore, source }]) => {
       const ownScore = score(key);
-      const lead = ownScore - itemScore;
-      const useOwnWithAdv = (lead === 1) || (lead === 2);
-      const effScore = useOwnWithAdv ? ownScore : itemScore;
+      // Shared with an action rolled with a picked item (CONFIG.itemAttributeRule).
+      const rule = cfg.itemAttributeRule(ownScore, itemScore);
+      const useOwnWithAdv = rule.mode === "own+adv";
+      const effScore = rule.score;
       const effDice = dice[effScore] ?? "";
       return {
         key,

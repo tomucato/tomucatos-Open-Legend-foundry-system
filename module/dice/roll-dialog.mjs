@@ -102,9 +102,12 @@ export function buildFormula(bonusDice, net = 0, { explodeBelowMax = false, extr
  * @param {object} [options]
  * @param {boolean} [options.attack]    Include the attack-scoped flag.
  * @param {string}  [options.attribute] The rolled attribute key (for attrMod).
+ * @param {boolean} [options.ownAttribute]  Whether the actor's own score in that
+ *   attribute is the one rolled. False when an item supplies the dice: the
+ *   advantage an extraordinary item grants on the actor's own attribute is left out.
  * @returns {Array<{label: string, advantage?: number, disadvantage?: number}>}
  */
-export function actorRollModifiers(actor, { attack = false, attribute = null } = {}) {
+export function actorRollModifiers(actor, { attack = false, attribute = null, ownAttribute = true } = {}) {
   const f = actor?.flags?.openlegend ?? {};
   const out = [];
   const push = (label, net) => {
@@ -134,7 +137,11 @@ export function actorRollModifiers(actor, { attack = false, attribute = null } =
     // (lower) score and instead grants Advantage 1 on rolls with their own. That
     // advantage applies to the NORMAL attribute roll too — seed it here, sourced
     // to the item so the player sees where it comes from.
-    const ia = (actor?.system?.itemAttributes ?? []).find(a => (a.key === attribute) && (a.mode === "own+adv"));
+    // Only a roll of the actor's OWN score earns it (`ownAttribute`): not one
+    // whose dice an item supplies (its bane's or boon's level, its own attribute).
+    const ia = ownAttribute
+      ? (actor?.system?.itemAttributes ?? []).find(a => (a.key === attribute) && (a.mode === "own+adv"))
+      : null;
     if ( ia?.advantage > 0 ) push(`Extraordinary item (${ia.source})`, ia.advantage);
   }
   if ( attack ) pushNamed("flags.openlegend.attackMod", f.attackMod, "attacks", "Active effects (attacks)");

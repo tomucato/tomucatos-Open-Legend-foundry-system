@@ -748,6 +748,24 @@ export function migrateFormPerksFlaws() {
   );
 }
 
+/**
+ * "Auto-Target Area" is on by default since 1.4.0. A world that was already in
+ * use with the setting never touched had it off, so off is saved for it. A new
+ * world (never migrated, no actors or items yet) gets the new default, and a
+ * value the GM saved is left alone.
+ * @param {object} args
+ * @param {string} args.systemId
+ * @param {number} args.from  The data version the world had when it was opened.
+ * @returns {Promise<boolean>}  Whether off was saved.
+ */
+export async function keepAutoTargetOff({ systemId, from }) {
+  const key = "templateAutoTarget";
+  if ( game.settings.get(systemId, key, { document: true })?._id ) return false;
+  if ( !from && !game.actors.size && !game.items.size ) return false;
+  await game.settings.set(systemId, key, false);
+  return true;
+}
+
 /** Register the world setting that records how far this world has migrated. */
 export function registerMigrationSetting(systemId) {
   game.settings.register(systemId, SETTING, {
@@ -772,7 +790,9 @@ export function registerMigrationSetting(systemId) {
  *
  *   version  The data version the world is at once the step has run.
  *   release  The system release that introduced the step.
- *   run      Changes the world's data. Its result is handed to `report`.
+ *   run      Changes the world's data. Its result is handed to `report`. Called
+ *            with { systemId, from }, `from` being the data version the world had
+ *            when it was opened (0 = never migrated, e.g. a new world).
  *   report   Optional. Tells the GM about it, after the step is recorded, so a
  *            failure here cannot make the step run again.
  *
@@ -860,6 +880,13 @@ const STEPS = [
       }
       console.log(`OpenLegend | ${count} effect${count === 1 ? "" : "s"} set to never show an icon made hidden.`);
     }
+  },
+  {
+    // Worlds last opened in 1.3.1 or earlier: "Auto-Target Area" became on by
+    // default, for new worlds only.
+    version: 8,
+    release: "1.4.0",
+    run: keepAutoTargetOff
   }
 ];
 
@@ -891,7 +918,7 @@ export async function migrateWorldIfNeeded(systemId, { onReview } = {}) {
   if ( !game.users?.activeGM?.isSelf ) return;
   const current = Number(game.settings.get(systemId, SETTING)) || 0;
   for ( const step of pendingSteps(current) ) {
-    const result = await step.run();
+    const result = await step.run({ systemId, from: current });
     await game.settings.set(systemId, SETTING, step.version);
     console.log(`OpenLegend | World data migrated to version ${step.version} (system ${step.release}).`);
     await step.report?.(result, { onReview });
