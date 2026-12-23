@@ -1429,9 +1429,9 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
    * equipped; gear: owned); the item already picked is always listed.
    *
    * A weapon brings its wielding rules (grip, Deadly, Defensive). An item
-   * granting the action's attribute has that attribute rolled at the item's
-   * score, or at the actor's own with advantage 1 when theirs is one or two
-   * higher (CONFIG.actionItemAttribute). Picking an item that is not a weapon
+   * granting the action's attribute brings the "Roll with" box: the player decides
+   * between the item's score and their own, the latter with advantage 1 when it is
+   * one or two higher (CONFIG.actionItemAttribute). Picking an item that is not a weapon
    * narrows the Attribute options to the ones it grants. Mutates `context`.
    * @param {object} context
    * @param {object} sys        The action's system data.
@@ -1499,7 +1499,7 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
       { label: headed ? (isDefend ? "Defensive weapons" : "Weapons") : "", options: weapons },
       { label: headed ? "Extraordinary items" : "", options: others }
     ].filter(g => g.options.length);
-    const attributeRule = "An extraordinary item that grants an attribute has this action roll that attribute at the item's score.";
+    const attributeRule = "An extraordinary item that grants an attribute lets this action roll that attribute at the item's score.";
     context.itemPickerTitle = isAttack
       ? `Picking a Precise weapon presets Agility (precision damage); a Forceful one presets Might (force damage). ${attributeRule}${(category === "bane") ? " An item that grants a bane inflicts it at the bane's listed level." : ""}`
       : isDefend
@@ -1553,13 +1553,21 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     }
     const use = cfg.actionItemAttribute?.(sys, actor) ?? null;
     if ( !use ) {
-      context.itemAttributeHint = `${item.name} also grants ${list}: choose that attribute to roll it at the item's score.`;
-    } else if ( use.mode === "own+adv" ) {
-      context.itemAttributeHint = `Your ${use.label} ${use.ownScore} is ${use.ownScore - use.itemScore} higher than ${item.name}'s ${use.itemScore}: you roll your own, and the item grants advantage 1.`;
+      context.itemAttributeHint = `${item.name} also grants ${list}: choose that attribute to be able to roll it at the item's score.`;
+      return;
+    }
+    // Which of the two scores to roll is the player's decision.
+    context.itemScoreOptions = [
+      { key: "item", label: `${item.name}'s ${use.label} ${use.itemScore}`, selected: use.mode === "item" },
+      { key: "own", label: `Your own ${use.label} ${use.ownScore}${use.ownAdvantage ? ` (advantage ${use.ownAdvantage})` : ""}`, selected: use.mode !== "item" }
+    ];
+    if ( use.mode === "own+adv" ) {
+      context.itemAttributeHint = `Your ${use.label} ${use.ownScore} is ${use.ownScore - use.itemScore} higher than ${item.name}'s ${use.itemScore}: rolling your own, the item grants advantage 1.`;
+    } else if ( use.mode === "own" ) {
+      context.itemAttributeHint = `This action rolls your own ${use.label} ${use.ownScore}, not ${item.name}'s ${use.itemScore}.`;
     } else {
       const dice = (cfg.attributeDice ?? {})[use.itemScore] ?? "";
-      context.itemAttributeHint = `${item.name} grants ${use.label} ${use.itemScore}: this action rolls 1d20${dice ? ` + ${dice}` : ""} in place of your own ${use.label} ${use.ownScore}.`
-        + ((use.ownScore > use.itemScore) ? " Your own score is higher: choose — None — to roll it." : "");
+      context.itemAttributeHint = `${item.name} grants ${use.label} ${use.itemScore}: this action rolls 1d20${dice ? ` + ${dice}` : ""} in place of your own ${use.label} ${use.ownScore}.`;
     }
   }
 
@@ -2478,6 +2486,13 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
         searchableSelect(itemPick, { allowEmpty: true });
         itemPick.addEventListener("change", this.#onActionItemPick.bind(this));
       }
+      // Roll with: the item's score or the actor's own. Not a named field: the box
+      // shows the higher score until the player decides, and only a pick is saved.
+      const scorePick = this.element.querySelector(".action-item-score");
+      if ( scorePick ) {
+        searchableSelect(scorePick);
+        scorePick.addEventListener("change", this.#onItemScorePick.bind(this));
+      }
       // On-roll macro: allow dragging a Macro from the directory onto the field
       // (or anywhere in the drop zone) to set system.macroUuid.
       const macroDrop = this.element.querySelector(".action-macro-drop");
@@ -2756,6 +2771,18 @@ export class OpenLegendItemSheet extends HandlebarsApplicationMixin(ItemSheetV2)
     event.stopPropagation();   // not a named field: keep it out of the form's own submit
     const value = event.currentTarget.value;
     await this.item.update({ "system.shapeshiftActor": (value === "none") ? "" : value });
+  }
+
+  /**
+   * Store the player's decision between the picked item's score and their own in
+   * the attribute it grants: `system.itemScoreChoice`, "item" or "own". Picking
+   * another item clears it (see OpenLegendItem#_preUpdate).
+   * @param {Event} event
+   * @private
+   */
+  async #onItemScorePick(event) {
+    event.stopPropagation();   // not a named field: keep it out of the form's own submit
+    await this.item.update({ "system.itemScoreChoice": event.currentTarget.value });
   }
 
   /**

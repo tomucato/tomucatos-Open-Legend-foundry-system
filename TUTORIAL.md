@@ -93,6 +93,8 @@ The sheet shows a live **Dice Modifiers** breakdown (multi-target penalties, fea
 
 **Tip:** on a weapon's sheet, click **Generate Action** to auto-build a damaging/bane action preconfigured with the weapon's attribute, grip, range, area, and damage type.
 
+**Rolling with an item's attribute:** when the action's **Item** grants the attribute it uses (a Staff of Fire with Energy 5), the **Roll with** box below it lets you choose between the item's score and your own. Your own gains advantage 1 when it is one or two higher than the item's.
+
 ## 5. Rolling & the chat card
 
 Click an action's roll button. The **roll dialog** shows every advantage/disadvantage source itemized (action, multi-targeting, feats, Boss Edge, weapon grip…) — adjust if needed, optionally spend **Legend Points** (each = advantage 1 and +1 to the total), and roll.
@@ -121,6 +123,34 @@ Every action card carries a snapshot of its roll, so the GM can re-aim it withou
 The card's entire target section is rebuilt in place against the new selection — the **same roll total** is compared against each new target's defense or CR, and fresh per-target rows, apply buttons, margin riders, and miss options appear. Nothing about the dice changes; only who they're measured against.
 
 This works even when the roll was made with **no targets at all** (the card shows "no targets" with the button still there), which enables a natural area-attack flow: roll first → drag the card's template onto the scene → let **Auto-Target Area** grab the covered tokens → **Change targets**. It also cleanly fixes the classic "rolled against last round's targets" mistake. Re-targeting is GM-only and can be repeated as many times as needed — each click replaces the previous target section.
+
+### Running a macro when an action is rolled
+
+An action can run a macro of yours, for example to play an animation. On the action's sheet, drag a macro from the Macros directory onto **On Roll Macro**. It runs once per roll, after the chat card is posted, however many targets there are.
+
+Tick **Run only on success** to skip it on a failure. A damaging or bane attack succeeds when it hits at least one target (with no target there is no hit). A boon succeeds when the roll reaches the CR of at least one of its power levels, with or without a target.
+
+A script macro can use these variables directly:
+
+| Variable | What it is |
+|---|---|
+| `actor` | The character who rolled |
+| `token`, `tokenDocument` | The token that rolled, and its document. `null` when the character has no token on the scene |
+| `hitTargets` | Only the tokens the roll succeeded on: the targets an attack hit, or every target of a successful boon. Can be empty |
+| `targets` | Every token you have targeted, hit or not |
+| `results` | One entry per target, with `name`, `hit`, `damage`, `tokenUuid` and more |
+| `action` (or `item`) | The action that was rolled |
+| `roll`, `total` | The roll and its total. `null` for a boon that succeeds without a roll |
+| `message` | The chat card |
+| `speaker` | The chat speaker of the character who rolled |
+
+```js
+// Mark the caller and every token that was hit
+if ( token ) canvas.ping(token.center);
+for ( const target of hitTargets ) canvas.ping(target.center);
+```
+
+If a character has several linked tokens on the scene, select the one that acts before you roll: that one becomes `token`.
 
 ## 6. Banes
 
@@ -257,7 +287,7 @@ The dialog counts the same things an attack card does: effects that change the d
 
 | Setting | Default | What it does |
 |---|---|---|
-| Auto-Target Area | Off | When you place an area template, asks whether to target the tokens it covers: **Friends**, **Foes** or **All**. Only the player who placed it is asked. |
+| Auto-Target Area | On (off in worlds made before it became the default) | When you place an area template, asks whether to target the tokens it covers: **Friends**, **Foes** or **All**. Only the player who placed it is asked. |
 | Adjust Targeting in the Roll Dialog | On | The roll dialog lets you change the targeting (single, multiple or area, and how many), and the multi-target disadvantage is worked out again as you change it, after the Multi-Target Specialist reductions. Off: the dialog shows the action's own targeting as a fixed row. |
 | Auto-Roll Turn Effects | On | At the start of a combatant's turn, rolls its Regeneration healing and Persistent Damage dice automatically, with the usual apply buttons. Off: use the manual roll buttons on the conditions. |
 | Persistent Item Boon Automation | On | At the start of a wielder's turn, grants the boon chosen on an equipped item's **Persistent** property, at the item's power level (a stronger copy of the same boon is not replaced). Each item also has its own on/off toggle. |
@@ -351,7 +381,7 @@ These feats work on their own once on your sheet — no manual bookkeeping:
 | Lethal Strike / Death Blow | Damage splits into lethal; Death Blow riders offered on the card. |
 | Lightning Reflexes | Advantage = tier on initiative rolls. |
 | Longshot | Doubles the range of attacks with the chosen weapon or attack type. |
-| Martial Focus | Attribute counts one higher for attack dice with the chosen weapon. |
+| Martial Focus | Attribute counts one higher for attack dice with the chosen weapon and attribute; every other attack suffers disadvantage 1. |
 | Multi-Bane Specialist | One attack applies your chosen bane pair (each resisted separately). |
 | Multi-Target Attack/Boon Specialist | Reduces multi-target (and Summon) disadvantage by tier. |
 | Multi-Target Boon Expert | Fully-offset multi-boon invocations with Boon Focus auto-succeed. |

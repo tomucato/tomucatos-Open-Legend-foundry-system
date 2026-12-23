@@ -98,6 +98,10 @@ export async function rollAction(action, { actor } = {}) {
     return;
   }
 
+  // The token that is rolling, for the on-roll macro. Taken now, before the
+  // dialog opens, so selecting another token meanwhile does not change it.
+  const tokenDocument = rollerToken(actor);
+
   // Compute all derived roll context (bonus dice, the itemized adv/dis sources,
   // toggles, multi-bane, explode mode, lethal-strike, …). Shared with the action
   // sheet's "Dice Modifiers" preview so the breakdown is identical (one source of
@@ -107,7 +111,7 @@ export async function rollAction(action, { actor } = {}) {
 
   // Boon Focus / Multi-Target Boon Expert auto-success: no dialog, no roll — post
   // the success card directly (the helper flagged it).
-  if ( autoSuccess ) return postBoonFocusAutoSuccess(autoSuccess);
+  if ( autoSuccess ) return postBoonFocusAutoSuccess({ ...autoSuccess, tokenDocument });
 
   // On-the-fly targeting (world setting "dialogTargeting"): offer targeting
   // controls in the dialog for the categories that resolve against targets, so
@@ -198,7 +202,7 @@ export async function rollAction(action, { actor } = {}) {
     }
   }
 
-  return await finishActionRoll({ action, actor, ctx, choice, roll });
+  return await finishActionRoll({ action, actor, ctx, choice, roll, tokenDocument });
 }
 
 /**
@@ -242,9 +246,9 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
     : Math.max(0, Math.min(9, Number(actor.system.attributes?.[attrKey]?.value ?? 0)));
   // Item attribute: the action's picked item (system.weaponId — any physical
   // item, not only a weapon) is an active extraordinary item granting the
-  // action's attribute. The item's score is rolled instead of the actor's own,
-  // unless the actor's leads it by one or two: then they roll their own and the
-  // item grants advantage 1 (see CONFIG.itemAttributeRule). An item-granted
+  // action's attribute. The player decides on the action whether the item's score
+  // or their own is rolled; their own one or two above the item's also gains
+  // advantage 1 (see CONFIG.actionItemAttribute). An item-granted
   // bane/boon invocation takes precedence — its listed value supplies the dice.
   const ownAttrScore = Math.max(0, Math.min(9, actorAttrScore));
   const itemAttr = fromItemInvocation ? null
@@ -264,23 +268,25 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
   // own attribute score; not the score shown on the card). Bump the dice-ladder
   // index, clamped to the ladder max.
   const focusBonus = (fromItemInvocation || fromItemAttribute) ? 0 : (cfg.extraordinaryFocusBonus?.(actor, attrKey) ?? 0);
-  // Martial Focus: an ATTACK with the chosen weapon (or unarmed) AND attribute is
-  // treated as one greater for attribute dice (same dice-only bump). The weapon is
-  // the one configured on the action (null = unarmed). Only damaging/bane attacks
-  // rolled with the actor's own attribute: an attack whose dice an item supplies,
-  // or made with an item that is not a weapon, is neither a weapon attack nor an
-  // unarmed one, and Martial Focus leaves it alone.
+  // Martial Focus: an ATTACK (damaging/bane) with the chosen weapon (or unarmed)
+  // AND attribute is made WITH the focus; every other attack suffers disadvantage 1
+  // (seeded below), whatever supplies its dice and whether or not the item it is
+  // made with is a weapon. An item's bane is an attack with that item, and uses no
+  // attribute: only the weapon has to match.
   const mfIsAttack = (sys.actionCategory === "damaging") || (sys.actionCategory === "bane");
-  const pickedItem = sys.weaponId ? (actor.items.get(sys.weaponId) ?? null) : null;
-  const mfWeapon = (mfIsAttack && (pickedItem?.type === "weapon")) ? pickedItem : null;
-  const mfApplies = mfIsAttack && !fromItemInvocation && !fromItemAttribute
-    && (!pickedItem || (pickedItem.type === "weapon"));
-  const martialFocusMatch = mfApplies
-    && (cfg.martialFocusMatches?.(actor, { weapon: mfWeapon, attrKey }) ?? false);
+  const invokingItem = fromItemInvocation ? (actor.items.get(sys.invokeFromItemId) ?? null) : null;
+  const mfItem = fromItemInvocation ? invokingItem
+    : (sys.weaponId ? (actor.items.get(sys.weaponId) ?? null) : null);
+  const withMartialFocus = mfIsAttack && (cfg.martialFocusMatches?.(actor, {
+    weapon: mfItem,
+    attrKey: fromItemInvocation ? cfg.martialFocus?.(actor)?.attribute : attrKey
+  }) ?? false);
+  // The +1 attribute-dice step raises the actor's OWN attribute, so a focus attack
+  // whose dice an item supplies does not get it.
+  const martialFocusMatch = withMartialFocus && !fromItemInvocation && !fromItemAttribute;
   const martialFocusBonus = martialFocusMatch ? 1 : 0;
   const diceScore = Math.max(0, Math.min(cfg.maxScore ?? 10, score + focusBonus + martialFocusBonus));
   const bonusDice = (cfg.attributeDice ?? {})[diceScore] ?? "";
-  const invokingItem = fromItemInvocation ? actor.items.get(sys.invokeFromItemId) : null;
 
   // Multi-targeting / area attacks add derived disadvantage on top of the
   // action's manual disadvantage (see CONFIG.OPENLEGEND.multiTargetDisadvantage).
@@ -493,8 +499,8 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
   }
   // Martial Focus (feat): a matching attack (chosen weapon/unarmed + attribute) gets
   // the +1 attribute-dice step above; EVERY OTHER attack — damaging or bane, with any
-  // other weapon/attribute — suffers disadvantage 1. (Item invocations bypass it.)
-  if ( mfApplies && cfg.martialFocus?.(actor) && !martialFocusMatch ) {
+  // other weapon/attribute, or made with any other item — suffers disadvantage 1.
+  if ( mfIsAttack && cfg.martialFocus?.(actor) && !withMartialFocus ) {
     sources.push({ label: "Martial Focus — not your focus", disadvantage: 1 });
   }
   // Boon Focus (feat): the actor is specialized in a particular boon. Resolve the
@@ -560,15 +566,15 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
   }));
 
   // The picked item's attribute (see itemAttr above). Rolling the item's score is
-  // shown as an informational row; when the actor rolls their own instead, the
-  // item grants advantage 1 — unless actorRollModifiers already seeded it (it
+  // shown as an informational row; when the actor rolls their own instead, one or
+  // two above the item's, the item grants advantage 1 — unless actorRollModifiers already seeded it (it
   // does so for the actor's highest item score in the attribute).
   if ( fromItemAttribute ) {
     sources.push({
       label: `${itemAttr.label} ${itemAttr.itemScore} (${itemAttr.source})`,
       note: `in place of your ${itemAttr.label} ${itemAttr.ownScore}`
     });
-  } else if ( itemAttr ) {
+  } else if ( itemAttr?.advantage > 0 ) {
     const seeded = (actor.system?.itemAttributes ?? []).some(a => (a.key === attrKey) && (a.mode === "own+adv"));
     if ( !seeded ) sources.push({ label: `Extraordinary item (${itemAttr.source})`, advantage: itemAttr.advantage });
   }
@@ -639,7 +645,7 @@ export async function prepareActionRoll(action, actor, { quiet = false } = {}) {
  * @param {object} args
  * @returns {Promise<ChatMessage>}
  */
-async function finishActionRoll({ action, actor, ctx, choice, roll }) {
+async function finishActionRoll({ action, actor, ctx, choice, roll, tokenDocument = null }) {
   const {
     sys, cfg, attrKey, attrLabel, fromItemInvocation, itemScore, invokingItem,
     itemAttr, fromItemAttribute, attrScore,
@@ -816,23 +822,27 @@ async function finishActionRoll({ action, actor, ctx, choice, roll }) {
   });
 
   // On-roll macro: fire it after the card is posted, with the roll/action in scope.
-  await fireActionMacro(action, { actor, roll, message, results: section.results });
+  await fireActionMacro(action, {
+    actor, tokenDocument, roll, message, results: section.results, success: section.success
+  });
 
   return message;
 }
 
 /**
- * The canvas Token that is rolling for `actor`, for the on-roll macro scope.
- * An unlinked (synthetic) actor already knows its token; otherwise prefer the
- * user's controlled token of that actor, then its first token on the scene.
+ * The TokenDocument that is rolling for `actor`, for the on-roll macro scope.
+ * An unlinked (synthetic) actor already knows its token; a linked actor may have
+ * several, so prefer the one the user has selected, then its first on the scene.
+ * Call it when the roll STARTS: the selection can change while the dialog is open.
  * @param {Actor|null} actor
- * @returns {Token|null}
+ * @returns {TokenDocument|null}
  */
 function rollerToken(actor) {
-  if ( !actor || !canvas?.ready ) return null;
-  if ( actor.token?.object ) return actor.token.object;
-  const controlled = canvas.tokens?.controlled?.find(t => t.actor === actor);
-  return controlled ?? actor.getActiveTokens?.(true)?.[0] ?? null;
+  if ( !actor ) return null;
+  if ( actor.token ) return actor.token;
+  if ( !canvas?.ready ) return null;
+  const tokens = actor.getActiveTokens(true, true);
+  return tokens.find(t => t.object?.controlled) ?? tokens[0] ?? null;
 }
 
 /**
@@ -846,17 +856,23 @@ function rollerToken(actor) {
  *   - message  : the posted ChatMessage
  *   - results  : the per-target result rows (hit/miss, damage, bane/boon, …)
  *   - targets  : the user's currently targeted Tokens (Set)
+ *   - hitTargets : only the Tokens the roll succeeded on (Set, empty if none)
  *   - token    : the rolling actor's Token on the canvas (null if none on the scene)
  *   - tokenDocument : that token's TokenDocument (null if none)
+ * With system.macroOnSuccess set, a damaging / bane / boon action that failed
+ * (ctx.success false — see {@link buildActionTargetSection}) does not fire it.
  * A missing/unresolvable uuid is a no-op (warned once); a macro that throws is
  * caught and surfaced so one bad macro never breaks the roll.
  * @param {Item} action
  * @param {object} ctx
  * @returns {Promise<void>}
  */
-export async function fireActionMacro(action, { actor = null, roll = null, message = null, results = [] } = {}) {
+export async function fireActionMacro(action, { actor = null, tokenDocument = null, roll = null, message = null, results = [], success = false } = {}) {
   const uuid = action?.system?.macroUuid;
   if ( !uuid ) return;
+  // "Run only on success": only the categories that can succeed or fail honour it.
+  if ( action.system.macroOnSuccess && !success
+    && ["damaging", "bane", "boon"].includes(action.system.actionCategory) ) return;
   const macro = await fromUuid(uuid).catch(() => null);
   if ( !macro || (macro.documentName !== "Macro") ) {
     ui.notifications?.warn(`${action.name}: its on-roll macro could not be found (it may have been deleted).`);
@@ -865,11 +881,19 @@ export async function fireActionMacro(action, { actor = null, roll = null, messa
   try {
     // Macro#execute merges the given scope into the macro's execution context, so
     // `actor`, `roll`, `total`, etc. are available as locals in a script macro.
-    const token = rollerToken(actor);
+    const speaker = ChatMessage.getSpeaker({ actor, token: tokenDocument });
+    // Foundry fills an empty `token` from the speaker, which may be any token of
+    // the actor: without a rolling token, leave it null rather than a guess.
+    if ( !tokenDocument ) speaker.token = null;
+    // The tokens of the rows that succeeded, so a macro need not filter `results`.
+    const hitTargets = new Set((results ?? [])
+      .filter(r => r.hit && r.tokenUuid)
+      .map(r => foundry.utils.fromUuidSync(r.tokenUuid, { strict: false })?.object)
+      .filter(Boolean));
     await macro.execute({
       actor,
-      token,
-      tokenDocument: token?.document ?? null,
+      token: tokenDocument?.object ?? null,
+      tokenDocument,
       action,
       item: action,
       roll,
@@ -877,7 +901,8 @@ export async function fireActionMacro(action, { actor = null, roll = null, messa
       message,
       results: results ?? [],
       targets: game.user?.targets ?? new Set(),
-      speaker: ChatMessage.getSpeaker({ actor, token: token?.document })
+      hitTargets,
+      speaker
     });
   } catch ( err ) {
     console.error(`OpenLegend | on-roll macro "${macro.name}" threw:`, err);
@@ -1052,7 +1077,7 @@ function auraRadiateNote(sys) {
  *                                "Multi-Target Boon Expert"). Shown in the flavor.
  * @returns {Promise<ChatMessage|void>}
  */
-async function postBoonFocusAutoSuccess({ action, actor, focus, attrKey, attrScore, attrLabel, reason = "Boon Focus" }) {
+async function postBoonFocusAutoSuccess({ action, actor, focus, attrKey, attrScore, attrLabel, reason = "Boon Focus", tokenDocument = null }) {
   const sys = action.system;
   const cfg = CONFIG.OPENLEGEND ?? {};
 
@@ -1097,7 +1122,9 @@ async function postBoonFocusAutoSuccess({ action, actor, focus, attrKey, attrSco
 
   // On-roll macro: fire it for the auto-success path too (no dice were rolled,
   // so `roll` is null).
-  await fireActionMacro(action, { actor, roll: null, message, results: section.results });
+  await fireActionMacro(action, {
+    actor, tokenDocument, roll: null, message, results: section.results, success: section.success
+  });
 
   return message;
 }
@@ -1157,7 +1184,8 @@ function targetSnapshot(sys) {
  * @param {object} args.snapshot  The `retarget` payload (see {@link rollAction}).
  * @param {Item}   [args.action]  The live action item, when available (only used
  *                                for the area-template handle's data-uuid).
- * @returns {Promise<{html: string, results: Array}>}
+ * @returns {Promise<{html: string, results: Array, success: boolean}>}  `success`:
+ *   an attack hit at least one target, or a boon reached at least one power level.
  */
 async function buildActionTargetSection({ snapshot, action = null }) {
   const cfg = CONFIG.OPENLEGEND ?? {};
@@ -1299,7 +1327,13 @@ async function buildActionTargetSection({ snapshot, action = null }) {
     html += renderSummonHandles(sys);
   }
 
-  return { html, results };
+  // An attack succeeds by hitting a target. A boon has no target power level: it
+  // fails only when the roll reached the CR of NONE of its levels, which is known
+  // even when nobody is targeted.
+  const success = results.some(r => r.hit)
+    || ((sys.actionCategory === "boon") && (boonAchievedPl > 0));
+
+  return { html, results, success };
 }
 
 /* -------------------------------------------- */

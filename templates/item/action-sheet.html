@@ -108,6 +108,18 @@
         {{/each}}
       </select>
     </div>
+    {{#if itemScoreOptions.length}}
+    <div class="form-field form-field-wide">
+      <label>Roll with</label>
+      {{!-- No name= : saved by a change listener (see _onRender), so that only a
+            decision is stored, not the higher score shown until there is one. --}}
+      <select class="action-item-score" title="Roll the item's score in this attribute, or your own. Your own, when it is one or two higher than the item's, gains advantage 1.">
+        {{#each itemScoreOptions as |o|}}
+        <option value="{{o.key}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>
+        {{/each}}
+      </select>
+    </div>
+    {{/if}}
     {{#if gripOptions.length}}
     <div class="form-field">
       <label>Grip</label>
@@ -513,6 +525,17 @@
       <p class="form-hint">Optional. The macro runs once after the action is rolled, with the roll's data available (see hint below).</p>
       {{/if}}{{/if}}
     </div>
+    {{#if (or (eq system.actionCategory "damaging") (eq system.actionCategory "bane") (eq system.actionCategory "boon"))}}
+    <div class="form-field form-field-wide">
+      <label class="ol-check">
+        <input type="checkbox" name="system.macroOnSuccess" {{checked system.macroOnSuccess}}/>
+        <span><i class="fas fa-circle-check"></i> Run only on success</span>
+      </label>
+      {{#if system.macroOnSuccess}}
+      <p class="form-hint">{{#if (eq system.actionCategory "boon")}}The macro runs only if the roll reaches the CR of at least one of the boon's power levels.{{else}}The macro runs only if the attack hits at least one target. With no target there is no hit, so it does not run.{{/if}}</p>
+      {{/if}}
+    </div>
+    {{/if}}
   </div>
 
   {{#if diceModifiers.length}}

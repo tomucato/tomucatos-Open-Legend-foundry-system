@@ -243,9 +243,9 @@ async function rollDefend({ message, actor, action, target }) {
   const attrKey = action.system?.attribute;
   const ownScore = Math.max(0, Math.min(9, Number(actor.system?.attributes?.[attrKey]?.value ?? 0)));
   // Item attribute: the action's picked item is an active extraordinary item
-  // granting the action's attribute — its score is rolled instead of the
-  // defender's own, unless theirs leads it by one or two (then they roll their
-  // own and the item grants advantage 1; see CONFIG.itemAttributeRule).
+  // granting the action's attribute — the action says whether its score or the
+  // defender's own is rolled; their own one or two above the item's also gains
+  // advantage 1 (see CONFIG.actionItemAttribute).
   const itemAttr = cfg.actionItemAttribute?.(action.system, actor, { ownScore }) ?? null;
   const score = (itemAttr?.mode === "item") ? Math.max(0, Math.min(9, itemAttr.score)) : ownScore;
   const bonusDice = (cfg.attributeDice ?? {})[score] ?? "";
@@ -284,7 +284,7 @@ async function rollDefend({ message, actor, action, target }) {
       label: `${itemAttr.label} ${itemAttr.itemScore} (${itemAttr.source})`,
       note: `in place of your ${itemAttr.label} ${itemAttr.ownScore}`
     });
-  } else if ( itemAttr ) {
+  } else if ( itemAttr?.advantage > 0 ) {
     sources.push({ label: `Extraordinary item (${itemAttr.source})`, advantage: itemAttr.advantage });
   }
 

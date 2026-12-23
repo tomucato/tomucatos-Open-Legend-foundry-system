@@ -364,13 +364,21 @@ CONFIG.actionUsesItem = function(sys) {
 /**
  * How an action made WITH an item rolls the item's attribute. Null unless the
  * action's picked item is active and grants the action's attribute.
+ *
+ * Which score is rolled is the player's decision, whatever the two scores are
+ * (`system.itemScoreChoice`: "own" | "item"). Until they decide (""), it is the
+ * higher of the two (the item's on a tie). Rolling their own one or two above the
+ * item's earns the item's advantage 1 (see {@link CONFIG.itemAttributeRule}).
  * @param {object} sys     The action's system data.
  * @param {Actor} actor    The acting actor.
  * @param {object} [options]
  * @param {number} [options.ownScore]  The actor's score in the attribute, when
- *   the caller already resolved it (e.g. after Attribute Substitution).
+ *   the caller already resolved it. By default the one this action rolls, after
+ *   Attribute Substitution.
  * @returns {{key: string, label: string, item: Item, source: string, itemScore: number,
- *   ownScore: number, mode: "item"|"own+adv", score: number, advantage: number}|null}
+ *   ownScore: number, mode: "item"|"own"|"own+adv", score: number, advantage: number,
+ *   ownAdvantage: number}|null}  `ownAdvantage` is what rolling their own earns,
+ *   whichever is rolled.
  */
 CONFIG.actionItemAttribute = function(sys, actor, { ownScore = null } = {}) {
   if ( !actor || !sys?.weaponId || !CONFIG.actionUsesItem(sys) ) return null;
@@ -378,25 +386,32 @@ CONFIG.actionItemAttribute = function(sys, actor, { ownScore = null } = {}) {
   if ( !CONFIG.extraordinaryItemActive(item) ) return null;
   const grant = CONFIG.itemGrantedAttributes(item).find(g => g.key === sys.attribute);
   if ( !grant ) return null;
-  const own = Math.max(0, Math.floor(Number(ownScore ?? actor.system?.attributes?.[grant.key]?.value ?? 0)));
+  const purpose = ({ boon: "invocation", interrupt: "defend" })[sys.actionCategory] ?? "attack";
+  const own = Math.max(0, Math.floor(Number(ownScore ?? FEATS.substitutedAttributeScore(actor, grant.key, purpose)) || 0));
+  const ownAdvantage = CONFIG.itemAttributeRule(own, grant.score).advantage;
+  const useOwn = ["own", "item"].includes(sys.itemScoreChoice)
+    ? (sys.itemScoreChoice === "own")
+    : (own > grant.score);
   return {
     key: grant.key, label: grant.label, item, source: item.name,
-    itemScore: grant.score, ownScore: own,
-    ...CONFIG.itemAttributeRule(own, grant.score)
+    itemScore: grant.score, ownScore: own, ownAdvantage,
+    mode: useOwn ? (ownAdvantage ? "own+adv" : "own") : "item",
+    score: useOwn ? own : grant.score,
+    advantage: useOwn ? ownAdvantage : 0
   };
 };
 
 /**
  * The score an action's attribute is rolled at and capped by: the picked item's
- * score when the action uses an item's attribute (see
- * {@link CONFIG.actionItemAttribute}), else the actor's own.
+ * score when the action rolls it (see {@link CONFIG.actionItemAttribute}), else
+ * the actor's own.
  * @param {object} sys   The action's system data.
  * @param {Actor} actor  The acting actor.
  * @returns {number}
  */
 CONFIG.actionAttributeScore = function(sys, actor) {
-  const own = Number(actor?.system?.attributes?.[sys?.attribute]?.value ?? 0);
-  return CONFIG.actionItemAttribute(sys, actor, { ownScore: own })?.score ?? own;
+  const use = CONFIG.actionItemAttribute(sys, actor);
+  return (use?.mode === "item") ? use.itemScore : Number(actor?.system?.attributes?.[sys?.attribute]?.value ?? 0);
 };
 
 /**

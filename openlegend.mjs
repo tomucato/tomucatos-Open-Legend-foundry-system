@@ -175,15 +175,16 @@ Hooks.once('init', async function() {
 
   // Area auto-targeting: when on, placing an area (a Region shape) prompts the
   // placer to target the tokens it covers (Friends / Foes / All). World-scoped
-  // so the GM enables it for the table; the prompt only ever shows to the user
-  // who placed the area (see autoTargetForRegion).
+  // so the GM decides for the table; the prompt only ever shows to the user
+  // who placed the area (see autoTargetForRegion). On by default in new worlds;
+  // keepAutoTargetOff (module/migration.mjs) keeps it off in older ones.
   game.settings.register(OPENLEGEND.SYSTEM_ID, TEMPLATE_AUTOTARGET_SETTING, {
     name: "Auto-Target Area",
     hint: "When you place an area attack template, prompt to target the tokens it covers — choose Friends, Foes, or All.",
     scope: "world",
     config: true,
     type: Boolean,
-    default: false
+    default: true
   });
 
   // At the START of a combatant's turn, automatically roll its per-turn

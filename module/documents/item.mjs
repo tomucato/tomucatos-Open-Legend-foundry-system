@@ -136,6 +136,11 @@ export class OpenLegendItem extends Item {
     const newWeaponId = foundry.utils.getProperty(changed, "system.weaponId");
     if ( (this.type === "action") && (newWeaponId !== undefined) ) {
       this.#cascadeWeaponChange(changed, newWeaponId);
+      // "Roll with" (own score or the item's) was decided for the previous item.
+      if ( (newWeaponId !== this.system.weaponId)
+           && (foundry.utils.getProperty(changed, "system.itemScoreChoice") === undefined) ) {
+        foundry.utils.setProperty(changed, "system.itemScoreChoice", "");
+      }
     }
 
     return super._preUpdate(changed, options, user);
