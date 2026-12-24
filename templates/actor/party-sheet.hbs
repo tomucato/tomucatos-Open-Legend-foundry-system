@@ -1,0 +1,135 @@
+<header class="sheet-header">
+  <div class="portrait">
+    <img class="profile-img" src="{{actor.img}}" {{#if canEdit}}data-action="editImage" data-edit="img"{{/if}} alt="{{actor.name}}" height="100" width="100"/>
+  </div>
+  <div class="header-fields">
+    <div class="name-row">
+      <div class="field field-name">
+        <label for="{{actor.id}}-party-name">Party</label>
+        <input class="charname" id="{{actor.id}}-party-name" name="name" type="text" value="{{actor.name}}" placeholder="Party Name"/>
+      </div>
+    </div>
+    <p class="ol-party-summary">{{summary}}</p>
+  </div>
+</header>
+
+{{> "templates/generic/tab-navigation.hbs" tabs=tabs}}
+
+<section class="sheet-body">
+
+  <div class="tab overview {{tabs.overview.cssClass}}" data-group="primary" data-tab="overview">
+    <div class="ol-party-rows">
+      {{#each members as |row|}}
+      {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/party-row.hbs" row=row}}
+      {{else}}
+      {{#unless canEdit}}<p class="inv-empty">The party has no members yet.</p>{{/unless}}
+      {{/each}}
+      {{#each emptySlots}}
+      <div class="ol-party-slot-empty"><i class="fas fa-user-plus"></i> Drop a character or NPC here</div>
+      {{/each}}
+    </div>
+  </div>
+
+  <div class="tab stash {{tabs.stash.cssClass}}" data-group="primary" data-tab="stash">
+    <div class="ol-party-stash-layout">
+
+      <aside class="ol-party-loads">
+        {{#if averageWealth}}
+        <div class="ol-party-average" data-tooltip="Of the members who have a wealth level">
+          <span>Average wealth level</span> <strong>{{averageWealth}}</strong>
+        </div>
+        {{/if}}
+        {{#each loads as |card|}}
+        <details class="ol-party-load" data-member-uuid="{{card.uuid}}" {{#if card.open}}open{{/if}}>
+          <summary>
+            <img src="{{card.img}}" alt=""/>
+            <span class="ol-party-load-who">
+              <span class="ol-party-load-name">{{card.name}}</span>
+              {{#if card.visible}}<span class="ol-party-load-wealth">Wealth level {{card.wealthLevel}}</span>{{/if}}
+            </span>
+            {{#if card.visible}}<i class="fas fa-chevron-right inv-caret"></i>{{/if}}
+          </summary>
+          {{#if card.visible}}
+          <ul class="ol-party-carried">
+            {{#each card.items as |item|}}
+            <li class="{{#if card.isOwner}}draggable{{/if}}" data-item-uuid="{{item.uuid}}" {{#if card.isOwner}}data-tooltip="Drag into the stash, or onto another member"{{/if}}>
+              <img src="{{item.img}}" alt=""/>
+              <span class="item-name">{{item.name}}{{#if item.quantity}} ×{{item.quantity}}{{/if}}</span>
+              {{#if item.heavy}}<span class="ol-party-tag">Heavy</span>{{/if}}
+              {{#if item.bulky}}<span class="ol-party-tag">Bulky</span>{{/if}}
+            </li>
+            {{else}}
+            <li class="inv-empty">Carries nothing.</li>
+            {{/each}}
+          </ul>
+          {{/if}}
+        </details>
+        {{#if card.visible}}
+        <div class="ol-party-load-stats">
+          {{#each card.stats as |stat|}}
+          <span class="{{#if stat.over}}is-over{{else if stat.warn}}is-warn{{/if}}">{{stat.label}} <strong>{{stat.value}}/{{stat.max}}</strong></span>
+          {{/each}}
+        </div>
+        {{/if}}
+        {{else}}
+        <p class="inv-empty">The party has no members yet.</p>
+        {{/each}}
+      </aside>
+
+      <div class="ol-party-stash">
+        <div class="ol-party-search">
+          <i class="fas fa-magnifying-glass"></i>
+          <input type="text" id="{{actor.id}}-stash-search" value="{{filter}}" placeholder="Search the stash…" autocomplete="off" spellcheck="false" aria-label="Search the stash"/>
+        </div>
+        {{#if canAdd}}<p class="ol-party-hint">Drop items here to share them.</p>{{/if}}
+        {{#each stash as |section|}}
+        <div class="inv-section">
+          <div class="inv-section-head"><h2>{{section.label}}</h2></div>
+          <div class="inv-list">
+            <div class="inv-row ol-party-item-row inv-head">
+              <span class="inv-col-name">Name</span>
+              <span class="inv-col-wl" data-tooltip="Wealth level">WL</span>
+              <span class="inv-col-flag" data-tooltip="Bulky">B</span>
+              <span class="inv-col-flag" data-tooltip="Heavy">H</span>
+              <span class="inv-col-qty">Qty</span>
+              <span class="inv-col-controls"></span>
+            </div>
+            {{#each section.items as |item|}}
+            <div class="inv-row ol-party-item-row item {{#if item.draggable}}draggable{{/if}}" data-item-id="{{item.id}}" data-name="{{item.name}}">
+              <span class="inv-col-name">
+                <img src="{{item.img}}" alt="" width="22" height="22" draggable="false"/>
+                <a class="item-name" data-action="stashOpen">{{item.name}}</a>
+              </span>
+              <span class="inv-col-wl">{{item.wealthLevel}}</span>
+              <span class="inv-col-flag">{{#if item.bulky}}<i class="fas fa-check"></i>{{else}}&mdash;{{/if}}</span>
+              <span class="inv-col-flag">{{#if item.heavy}}<i class="fas fa-check"></i>{{else}}&mdash;{{/if}}</span>
+              <span class="inv-col-qty">{{item.quantity}}</span>
+              <span class="inv-col-controls">
+                {{#if item.canTake}}<a class="ol-party-btn" data-action="stashTake" role="button">Take</a>{{/if}}
+                {{#if item.canGive}}<a class="ol-party-btn" data-action="stashGive" role="button">Give</a>{{/if}}
+                {{#if @root.canEdit}}<a class="item-control" data-action="stashDelete" data-tooltip="Delete" aria-label="Delete {{item.name}}"><i class="fas fa-trash"></i></a>{{/if}}
+              </span>
+            </div>
+            {{else}}
+            <div class="inv-empty">None.</div>
+            {{/each}}
+          </div>
+        </div>
+        {{/each}}
+      </div>
+    </div>
+  </div>
+
+  <div class="tab hangar {{tabs.hangar.cssClass}}" data-group="primary" data-tab="hangar">
+    <div class="ol-party-rows">
+      {{#each hangar as |row|}}
+      {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/party-row.hbs" row=row}}
+      {{else}}
+      {{#unless canEdit}}<p class="inv-empty">The party has no mounts or vehicles yet.</p>{{/unless}}
+      {{/each}}
+      {{#if canEdit}}
+      <div class="ol-party-slot-empty"><i class="fas fa-horse"></i> Drop a mount or vehicle here</div>
+      {{/if}}
+    </div>
+  </div>
+</section>

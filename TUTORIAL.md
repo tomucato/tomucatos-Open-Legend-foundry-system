@@ -4,11 +4,39 @@ A practical guide to playing [Open Legend RPG](https://openlegendrpg.com/) with 
 
 > **Requirements:** Foundry VTT v14. All rules follow the Open Legend Community SRD.
 
+## Table of contents
+
+1. [Actors — who's who](#1-actors--whos-who)
+2. [The character sheet tour](#2-the-character-sheet-tour)
+3. [Items — the building blocks](#3-items--the-building-blocks)
+4. [Actions — build once, roll forever](#4-actions--build-once-roll-forever)
+5. [Rolling & the chat card](#5-rolling--the-chat-card)
+    - [Changing targets after the roll](#changing-targets-after-the-roll)
+    - [Running a macro when an action is rolled](#running-a-macro-when-an-action-is-rolled)
+6. [Banes](#6-banes)
+7. [Boons](#7-boons)
+    - [Effects that ask what they affect](#effects-that-ask-what-they-affect)
+    - [Effects that apply only while…](#effects-that-apply-only-while)
+    - [Live Auras](#live-auras)
+8. [Areas & templates](#8-areas--templates)
+    - [Hidden effects](#hidden-effects)
+9. [The Effects Panel](#9-the-effects-panel)
+10. [Combat](#10-combat)
+    - [Taking an attack from the sheet](#taking-an-attack-from-the-sheet)
+11. [GM tools & settings](#11-gm-tools--settings)
+    - [The Macros compendium](#the-macros-compendium)
+12. [Companions, minions, and alternate forms](#12-companions-minions-and-alternate-forms)
+13. [Automated feats reference](#13-automated-feats-reference)
+14. [Parties and encounters](#14-parties-and-encounters)
+    - [The Party sheet](#the-party-sheet)
+    - [Planning an Encounter](#planning-an-encounter)
+15. [Handy habits](#15-handy-habits)
+
 ---
 
 ## 1. Actors — who's who
 
-Create actors from the sidebar. Six types are available:
+Create actors from the sidebar. Eight types are available:
 
 | Type | Use for | Notes |
 |---|---|---|
@@ -18,6 +46,8 @@ Create actors from the sidebar. Six types are available:
 | **Companion** | A PC's animal/construct/etc. companion (from the Companion feat) | Created via the feat — see [Companions](#12-companions-minions-and-alternate-forms). |
 | **Minion** | Disposable small foes, and the creatures of the Summon Creature boon | Pick a Power Level (4–9); HP and defenses come from a fixed table. Only 6 attributes, no feats or inventory. |
 | **Mount / Vehicle** | Steeds, ships, mechs | GM-set stats, a Damage Threshold track, optional Immune defenses, pilot seats, and Guided/Targeted Weapons automation. |
+| **Party** | The group as a whole | Every member's HP, defenses, attributes, banes and boons on one sheet, a shared stash, a hangar for mounts and vehicles, and a token that unloads the members onto the map. See [The Party sheet](#the-party-sheet). |
+| **Encounter** | Planning a combat (GM) | Drop a party (or type a fixed level) and the enemies: the sheet adds up their levels, minions and bosses included, and shows whether the fight is Easy, Moderate or Hard. Drag an enemy's image, or the whole encounter from the sidebar, onto the map to place the tokens. See [Planning an Encounter](#planning-an-encounter). |
 
 | | |
 |---|---|
@@ -342,7 +372,7 @@ Both group macros open with an **"Apply to: targeted / selected"** choice showin
 
 ## 12. Companions, minions, and alternate forms
 
-- **Companion feat** → a **Companion** button (paw icon) appears in the action menu; it creates and links a separate Companion actor with tier-derived attribute/feat budgets shown on its sheet.
+- **Companion feat** → a **Companion** button (paw icon) appears in the action menu; it creates and links a separate Companion actor with tier-derived attribute/feat budgets shown on its sheet, and opens that sheet right away.
 - **Dropping a companion on a sheet** does the same the other way round: drag a Companion actor from the Actors sidebar (or a compendium) onto a **character, NPC, boss or mount** sheet and that actor gains a Companion feat for it, at the companion's own tier. The feat's row names the companion and shows any feat points granted to it (Tier 3) after its cost; those come out of a character's feat budget. A companion that is already someone else's is moved after a confirmation. On a mount, drop it anywhere but a pilot seat.
 - **Removing a Companion feat** asks whether to **also delete the companion**. Keep it and it stays in the Actors sidebar exactly as it is, unlinked, ready to be dropped on a sheet again. (Only a GM can delete an actor, so players see the delete option greyed out.)
 - **Minions** are quick-build foes: set Power Level, get fixed HP/defenses.
@@ -407,7 +437,84 @@ These feats work on their own once on your sheet — no manual bookkeeping:
 | Bane Resistance | Tier 1: attacks inflicting the chosen bane resolve vs. +5 defense. Tier 2: immune — the bane cannot be applied by any means. |
 | Damage Resistance | Choose Precise or Forceful: matching (Precision / Force) attacks resolve vs. +3/6/9 defense (tier 4: immune). |
 
-## 14. Handy habits
+## 14. Parties and encounters
+
+Two actor types group other actors instead of being a creature themselves. Create them like any actor: **Actors sidebar → Create Actor → Party** or **Encounter**. Both show the actors as they are right now, so there is nothing to keep in sync, and removing someone from one never deletes the actor.
+
+### The Party sheet
+
+Every player can open a new party's sheet; the GM fills it.
+
+**Setting it up (GM)**
+
+1. Create a **Party** actor and open it.
+2. On the **Overview** tab, drop characters, NPCs, bosses, companions or minions into the slots. To reorder them, drag a member and drop it on another's slot.
+3. On the **Hangar / Stable** tab, drop the party's mounts and vehicles.
+4. Open the **⋮** menu of the sheet's header → **Configure OPL** to decide what players see and who may use the stash (below).
+
+**The tabs**
+
+| Tab | What it shows |
+|---|---|
+| **Overview** | Each member's HP and lethal damage, defenses, attributes above 0, and active banes and boons with their level. |
+| **Stash** | Left: what each member carries against their limits (click a card to list the items), their wealth level, and the group's **average wealth level**. Right: the shared items, with a search box. |
+| **Hangar / Stable** | Each mount's or vehicle's HP, damage level and threshold, defenses, speed, wealth level, attributes, banes and boons, and pilots. |
+
+**Sharing items**
+
+- **Take** moves a stash item to your own character; **Give** moves it to any party member. A stack asks how many.
+- **Drag and drop** does the same: drop a character's item on the stash to share it, or a stash item on a member's card or on a character's sheet to hand it over.
+- The GM can also drop items from the Items directory or a compendium on the stash; those are copied in.
+
+**Tokens**
+
+- **One member:** drag their image from the sheet onto the map. Players can do this for the characters they own, even without Foundry's permission to create tokens.
+- **The whole group:** drag the party itself from the Actors sidebar onto the map and travel with that single token. When a fight starts, right-click it and click **Unload** (the group of people icon): the members appear around it, in the nearest free spaces on the same side of the walls. Anyone who already has a token on the scene stays where they are.
+- Tokens placed this way are linked to their actor, so the sheet shows the damage they take.
+- Banes, boons and effects go on the members, not on the party's token.
+
+**Configure OPL (GM)**
+
+- **What players see of the others:** name and image, hit points, defenses, attributes, banes and boons, carried items and wealth level, mounts and vehicles. You always see everything, and players always see their own characters in full.
+- **Shared stash:** for each player, whether they may **Take**, **Give** and **Put in**. Until you change it, a player who owns a member may do all three.
+
+> A GM has to be logged in for players to move stash items or place tokens: the GM's Foundry does it for them.
+
+### Planning an Encounter
+
+Only the GM sees a new encounter.
+
+1. Create an **Encounter** actor and open it.
+2. Under **Compared with**, drop your **party** on the sheet: its members' levels are added up, and follow them as they level up. No party actor? Switch to **Fixed level** and type the heroes' levels added up (20 for four heroes of level 5).
+3. Under **Enemies**, drop NPCs, bosses, characters or companions. Set how many there are with **− / +**, or drop the same NPC again.
+4. Read the **Difficulty**. The encounter is named after the budget its total is nearest to, and each budget shows how many levels are left or over:
+
+| Budget | Enemies' total level |
+|---|---|
+| **Easy** | Half the party's total level |
+| **Moderate** | Equal to the party's total level |
+| **Hard** | Twice the party's total level |
+
+**What each enemy is worth**
+
+| Enemy | Worth | Example at level 6 |
+|---|---|---|
+| NPC, character or companion | Its level | 6 |
+| Boss | 4 × its level | 24 |
+| Minion | A third of its level | 2 (three minions for one NPC) |
+
+*Example: four heroes of level 5 have a total level of 20. Two level 6 NPCs (12) and three level 6 minions (6) make 18: a Moderate fight, with 2 levels left.*
+
+**Minions:** tick **Minion** on a row instead of dropping a Minion actor, which has a power level and no level. Their current HP drops to a quarter, rounded up (an NPC with 22 HP gives minions with 6). This changes only the tokens, never the NPC in the sidebar, so the same NPC can be a minion in one row and a full enemy in another. Tokens already on the map change too.
+
+**Onto the map**
+
+- **One at a time:** drag an enemy's image from the sheet onto the map, up to the row's number.
+- **All at once:** drag the **encounter itself** from the Actors sidebar onto the map. It places every enemy that is not there yet, in the nearest free spaces on the same side of the walls.
+- Hold **Alt** while dropping to place them hidden, ready for an ambush.
+- Each row then lists the HP of its tokens on the scene, so you can follow the fight from the sheet.
+
+## 15. Handy habits
 
 - **Drag to hotbar:** attribute rolls, actions, Resist, Hospitaler, Battle Trance, and bane/boon chips all become macros.
 - **Target first:** select your targets *before* rolling (or fix it after with **Change targets**).

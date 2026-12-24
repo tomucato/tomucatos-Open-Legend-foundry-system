@@ -1,5 +1,7 @@
 import { buildFormula } from "../dice/roll-dialog.mjs";
 import { shapeshiftEffect } from "../shapeshift.mjs";
+import { PARTY_TYPE, ENCOUNTER_TYPE, isGroupActor, partyDefaults } from "../party.mjs";
+import { encounterDefaults } from "../encounter.mjs";
 
 /**
  * Round a speed DOWN to the nearest 5' increment, never below 0.
@@ -141,6 +143,9 @@ export class OpenLegendActor extends Actor {
   async _preCreate(data, options, user) {
     const allowed = await super._preCreate(data, options, user);
     if ( allowed === false ) return false;
+    // A party starts out open to every player, with a linked token of its own.
+    if ( this.type === PARTY_TYPE ) this.updateSource(partyDefaults(this, data));
+    if ( this.type === ENCOUNTER_TYPE ) this.updateSource(encounterDefaults(data));
     if ( this.type === "minion" ) {
       const b = CONFIG.OPENLEGEND?.minionBuildForPowerLevel?.(this.system?.powerLevel);
       if ( b ) this.updateSource({ "system.health.value": b.hp, "system.health.lethal": 0 });
@@ -339,6 +344,8 @@ export class OpenLegendActor extends Actor {
    */
   *allApplicableEffects() {
     for ( const effect of this.effects ) yield effect;
+    // A party only stores the items of its stash: nobody wields them.
+    if ( this.type === PARTY_TYPE ) return;
     for ( const item of this.items ) {
       // Equippable items only contribute their effects while equipped.
       const equippable = (item.type === "weapon") || (item.type === "armor");
@@ -361,6 +368,8 @@ export class OpenLegendActor extends Actor {
    */
   prepareDerivedData() {
     super.prepareDerivedData();
+    // A party or an encounter has no scores of its own to work out.
+    if ( isGroupActor(this) ) return;
     const sys = this.system;
     const attrs = sys.attributes ?? {};
     const cfg = CONFIG.OPENLEGEND ?? {};

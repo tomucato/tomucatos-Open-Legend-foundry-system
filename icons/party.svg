@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="field" cx="50%" cy="38%" r="65%">
+      <stop offset="0" stop-color="#6a50c4"/>
+      <stop offset="0.6" stop-color="#301e69"/>
+      <stop offset="1" stop-color="#1d1240"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3d684"/>
+      <stop offset="0.5" stop-color="#c2922b"/>
+      <stop offset="1" stop-color="#8a6212"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f6f3ec"/>
+      <stop offset="0.5" stop-color="#d5d2de"/>
+      <stop offset="0.5" stop-color="#aaa5bb"/>
+      <stop offset="1" stop-color="#8b86a0"/>
+    </linearGradient>
+    <clipPath id="inside"><circle cx="256" cy="256" r="222"/></clipPath>
+  </defs>
+
+  <circle cx="256" cy="256" r="250" fill="#120a2b"/>
+  <circle cx="256" cy="256" r="222" fill="url(#field)"/>
+
+  <g clip-path="url(#inside)" stroke="#120a2b" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Wizard -->
+    <path d="M20 490 C22 372 62 318 136 312 C206 318 240 372 244 490 Z" fill="#2f6fb0"/>
+    <path d="M94 246 H180 V292 C178 340 158 376 138 398 C116 376 96 340 94 292 Z" fill="#ece7f6"/>
+    <path d="M98 242 H176 V276 C176 298 158 308 137 308 C116 308 98 298 98 276 Z" fill="#e6b48c"/>
+    <path d="M94 238 C98 186 108 140 152 98 C150 118 158 130 172 136 C164 150 172 196 180 238 Z" fill="#3f8ad6"/>
+    <path d="M50 250 C76 222 198 222 224 250 C196 268 78 268 50 250 Z" fill="#3f8ad6"/>
+
+    <!-- Soldier -->
+    <path d="M262 490 C266 384 298 336 366 330 C442 336 486 384 490 490 Z" fill="#5b6b3a"/>
+    <g transform="translate(-8 0)">
+    <path d="M322 236 H414 V284 C414 318 394 338 368 338 C342 338 322 318 322 284 Z" fill="#c98f63"/>
+    <path d="M318 240 H418 V270 C418 280 408 284 396 284 H340 C328 284 318 280 318 270 Z" fill="#150d2e"/>
+    <path d="M356 262 H372 M384 262 H400" stroke="#7fd6e8" stroke-width="9" fill="none"/>
+    <path d="M306 246 C298 178 322 144 368 144 C414 144 438 178 430 246 Z" fill="#7d8f4e"/>
+    <path d="M296 248 C296 232 306 228 318 228 H418 C430 228 440 232 440 248 Z" fill="#66763f"/>
+    </g>
+
+    <!-- Rifle, muzzle up -->
+    <g transform="translate(420 316) rotate(-84) scale(1.2 -1.2)" stroke-width="6.5">
+      <path d="M92 -8 H142 V8 H92 Z" fill="#d5d2de"/>
+      <path d="M-22 12 L-14 52 L12 46 L8 12 Z" fill="#9a95ad"/>
+      <path d="M-112 -10 L-56 -14 V14 L-112 30 Z" fill="#b8763a"/>
+      <path d="M34 -13 H96 V13 H34 Z" fill="#b8763a"/>
+      <path d="M-58 -16 H38 V14 H-58 Z" fill="#9a95ad"/>
+      <path d="M-30 -18 H8" stroke-width="10"/>
+    </g>
+    <path transform="translate(-14 14)" d="M414 356 C424 346 452 348 458 358 C464 372 460 388 450 392 C436 396 418 392 412 382 C408 372 408 362 414 356 Z" fill="#c98f63"/>
+
+    <!-- Knight -->
+    <path d="M126 500 C128 398 172 352 256 346 C340 352 384 398 386 500 Z" fill="url(#steel)"/>
+    <path d="M208 352 L256 420 L304 352 L304 500 H208 Z" fill="#a8232f"/>
+    <path d="M256 172 C228 128 240 86 286 70 C280 88 290 96 304 100 C292 122 284 146 282 176 Z" fill="#c9303d"/>
+    <path d="M256 162 C312 162 338 198 338 250 V318 L288 372 H224 L174 318 V250 C174 198 200 162 256 162 Z" fill="url(#steel)"/>
+    <path d="M190 250 L256 268 L322 250 V278 L256 298 L190 278 Z" fill="#150d2e"/>
+    <path d="M256 162 V268 M256 298 V372" stroke="#c2922b" stroke-width="12"/>
+    <path d="M216 316 V338 M234 322 V346 M278 322 V346 M296 316 V338" stroke-width="7"/>
+  </g>
+
+  <circle cx="256" cy="256" r="233" fill="none" stroke="url(#gold)" stroke-width="22"/>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#120a2b" stroke-width="4"/>
+</svg>

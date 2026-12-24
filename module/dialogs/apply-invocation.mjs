@@ -33,6 +33,7 @@ import { selectableDocuments } from "../helpers/utils.mjs";
 import { effectDataRequests, optionsHtml } from "./effect-prompts.mjs";
 import { isShapeshiftBoon, isPolymorphBane } from "../shapeshift.mjs";
 import { summonableMinions, renderSummonHandles } from "../summons.mjs";
+import { isPartyActor } from "../party.mjs";
 import {
   applyBaneToActor, applyBoonToActor, baneActiveEffectData, boonActiveEffectData, boonBlocker,
   invocationLevelChoices, invocationRollFor, provokerCandidates, renderTemplateHandle, stackingMax
@@ -890,6 +891,7 @@ export async function applyInvocation(actor, uuid) {
     ui.notifications?.warn("Only a GM can put a bane or boon on that character.");
     return false;
   }
+  if ( isPartyActor(actor) ) return false;
   const item = await fromUuid(uuid).catch(() => null);
   if ( item?.type === "bane" ) return applyBane(actor, item);
   if ( item?.type === "boon" ) return applyBoon(actor, item);

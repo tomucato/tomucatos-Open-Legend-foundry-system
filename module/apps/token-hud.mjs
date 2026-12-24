@@ -14,7 +14,11 @@
  * again, as in Foundry's own palette, unless applying it again does something: a
  * stacking bane goes up a level, Invisible and Concealment change who sees,
  * Shapeshift changes shape. A right-click takes any of them off.
+ *
+ * The token of a party has a button in its place, which puts the tokens of the
+ * party's members on the map around it (module/party.mjs, unloadParty).
  */
+import { PARTY_TYPE, unloadParty } from "../party.mjs";
 import { invocationChoices, applyInvocation, removeInvocation, clearInvocations } from "../dialogs/apply-invocation.mjs";
 
 /** The palette core names "effects": the one behind the Assign Status Effects button. */
@@ -49,7 +53,30 @@ export function defineOpenLegendTokenHUD() {
     /** @override */
     async _onRender(context, options) {
       await super._onRender(context, options);
-      this.#drawInvocations();
+      if ( this.actor?.type === PARTY_TYPE ) this.#drawUnload();
+      else this.#drawInvocations();
+    }
+
+    /** On a party's token, the button that unloads its members takes the place of the banes and boons. */
+    #drawUnload() {
+      this.element.querySelector(`.palette[data-palette="${PALETTE}"]`)?.remove();
+      const replaced = this.element.querySelector(`.control-icon[data-palette="${PALETTE}"]`);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "control-icon ol-hud-unload";
+      button.dataset.tooltip = "";
+      button.setAttribute("aria-label", "Unload the party: place its members on the map");
+      button.innerHTML = '<i class="fa-solid fa-people-group" inert></i>';
+      button.addEventListener("click", event => {
+        event.preventDefault();
+        const token = this.object;
+        button.disabled = true;      // one unload at a time
+        unloadParty(token)
+          .catch(err => console.error("OpenLegend | Could not unload the party:", err))
+          .finally(() => { button.disabled = false; });
+      });
+      if ( replaced ) replaced.replaceWith(button);
+      else this.element.querySelector(".col.right")?.append(button);
     }
 
     /**

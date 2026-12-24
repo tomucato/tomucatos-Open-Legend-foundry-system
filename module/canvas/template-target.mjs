@@ -17,6 +17,7 @@
  */
 
 import { OpenLegendDialog } from "../helpers/dialog.mjs";
+import { isGroupActor } from "../party.mjs";
 const SETTING = "templateAutoTarget";
 
 /** The world setting key for the feature toggle. */
@@ -85,6 +86,7 @@ function classifyTouched(doc, user) {
   const all = [], friends = [], foes = [];
   for ( const token of (canvas?.tokens?.placeables ?? []) ) {
     if ( !token.actor ) continue;                 // skip tokens with no actor
+    if ( isGroupActor(token.actor) ) continue; // a party's token is no creature
     if ( token.document?.hidden && !user?.isGM ) continue;  // players don't target hidden tokens
     if ( !regionCoversToken(doc, token) ) continue;
     all.push(token);

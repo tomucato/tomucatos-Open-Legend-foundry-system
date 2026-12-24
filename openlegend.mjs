@@ -5,6 +5,8 @@ import { OpenLegendActiveEffect } from "./module/documents/active-effect.mjs";
 import { defineOpenLegendToken } from "./module/canvas/token.mjs";
 import { OpenLegendActorSheet } from "./module/sheets/actor-sheet.mjs";
 import { OpenLegendItemSheet } from "./module/sheets/item-sheet.mjs";
+import { OpenLegendPartySheet } from "./module/sheets/party-sheet.mjs";
+import { OpenLegendEncounterSheet } from "./module/sheets/encounter-sheet.mjs";
 import { OpenLegendActiveEffectConfig } from "./module/sheets/active-effect-config.mjs";
 import { OpenLegendEffectsPanel } from "./module/apps/effects-panel.mjs";
 import { defineOpenLegendTokenHUD } from "./module/apps/token-hud.mjs";
@@ -25,6 +27,8 @@ import { registerSummonSettings, ensureSummonFolders, fileNewMinion, wireSummonH
 import { registerShapeshiftSettings, ensureShapeshiftFolders, registerShapeshiftHooks, userShapeshiftFolder, shapeshiftForms, endShapeshift, shapeshiftSettled, OpenLegendShapeshiftFolderConfig } from "./module/shapeshift.mjs";
 import { registerMacroSyncSetting, syncSystemMacros } from "./module/macro-sync.mjs";
 import { OpenLegendDialog } from "./module/helpers/dialog.mjs";
+import { PARTY_TYPE, ENCOUNTER_TYPE, registerParty, dropMember } from "./module/party.mjs";
+import { registerEncounter, dropEnemy, dropEncounter } from "./module/encounter.mjs";
 import { registerRelinking, relinkWorld, relinkWorldIfNeeded } from "./module/relink.mjs";
 
 Hooks.once('init', async function() {
@@ -305,6 +309,12 @@ Hooks.once('init', async function() {
   // the first placement.
   registerAreaRegionQuery();
 
+  // The party: the players' requests its stash and tokens need a GM for, and its
+  // open sheets following the members (see module/party.mjs).
+  registerParty();
+  // Open encounter sheets following their enemies, party and tokens.
+  registerEncounter();
+
   // User-rebindable keybinding: flip a ghosting frontal cone's alternation side.
   // Must be registered during init (Foundry forbids registering later).
   registerConeKeybinding(OPENLEGEND.SYSTEM_ID);
@@ -363,8 +373,19 @@ Hooks.once('init', async function() {
   // unregister — declaring ours with makeDefault is sufficient.
   const { DocumentSheetConfig } = foundry.applications.apps;
   DocumentSheetConfig.registerSheet(Actor, "tomucatos-open-legend-rpg-system", OpenLegendActorSheet, {
+    types: Actor.TYPES.filter(type => ![PARTY_TYPE, ENCOUNTER_TYPE, CONST.BASE_DOCUMENT_TYPE].includes(type)),
     makeDefault: true,
     label: "Open Legend Actor Sheet"
+  });
+  DocumentSheetConfig.registerSheet(Actor, "tomucatos-open-legend-rpg-system", OpenLegendPartySheet, {
+    types: [PARTY_TYPE],
+    makeDefault: true,
+    label: "Open Legend Party Sheet"
+  });
+  DocumentSheetConfig.registerSheet(Actor, "tomucatos-open-legend-rpg-system", OpenLegendEncounterSheet, {
+    types: [ENCOUNTER_TYPE],
+    makeDefault: true,
+    label: "Open Legend Encounter Sheet"
   });
   DocumentSheetConfig.registerSheet(Item, "tomucatos-open-legend-rpg-system", OpenLegendItemSheet, {
     makeDefault: true,
@@ -433,6 +454,8 @@ Hooks.once('init', async function() {
     "systems/tomucatos-open-legend-rpg-system/templates/actor/boss-sheet.html",
     "systems/tomucatos-open-legend-rpg-system/templates/actor/minion-sheet.html",
     "systems/tomucatos-open-legend-rpg-system/templates/actor/mount-sheet.html",
+    "systems/tomucatos-open-legend-rpg-system/templates/actor/party-sheet.hbs",
+    "systems/tomucatos-open-legend-rpg-system/templates/actor/encounter-sheet.hbs",
     "systems/tomucatos-open-legend-rpg-system/templates/item/boon-sheet.html",
     "systems/tomucatos-open-legend-rpg-system/templates/item/bane-sheet.html",
     "systems/tomucatos-open-legend-rpg-system/templates/item/perk-sheet.html",
@@ -1194,7 +1217,24 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
  * Region placement at the drop point. Returning false suppresses core's default
  * drop handling for our custom data type.
  */
-Hooks.on("dropCanvasData", (canvas, data) => {
+Hooks.on("dropCanvasData", (canvas, data, event) => {
+  // A member's image dragged from the party sheet: place its token (module/party.mjs).
+  if ( data?.type === "Actor" && data.party ) {
+    dropMember(data, event).catch(err => console.error("OpenLegend | Could not place the member's token:", err));
+    return false;
+  }
+
+  // An enemy's image dragged from an encounter sheet: place one of its tokens. The
+  // encounter itself, dragged from the sidebar: place all those not on the map yet.
+  if ( data?.type === "Actor" ) {
+    const place = data.encounter ? dropEnemy
+      : (foundry.utils.fromUuidSync(data.uuid ?? "", { strict: false })?.type === ENCOUNTER_TYPE) ? dropEncounter : null;
+    if ( place ) {
+      place(data, event).catch(err => console.error("OpenLegend | Could not place the encounter's tokens:", err));
+      return false;
+    }
+  }
+
   // Our area handle (from a chat card): enter an interactive Region placement
   // starting at the drop point — a live ghost that snaps to the grid, rotates
   // with the wheel, and commits on click — instead of placing blindly.

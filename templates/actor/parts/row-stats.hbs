@@ -1,0 +1,43 @@
+{{!-- HP, defenses, attributes above 0, banes and boons of an actor in a row of a party
+      or an encounter. Expects `row` (helpers/actor-stats.mjs: actorStats); a part that
+      is null is left out. --}}
+{{#if (or row.hp row.defenses row.damage)}}
+<div class="ol-party-stats">
+  {{#if row.hp}}
+  <div class="ol-party-hp" style="--ol-hp: {{row.hp.percent}}%" {{#if row.hp.lethal}}data-tooltip="Lethal damage: {{row.hp.lethal}}"{{/if}}>
+    <i class="fas fa-heart"></i> {{row.hp.value}} / {{row.hp.max}}
+    {{#if row.hp.lethal}}<span class="ol-party-lethal"><i class="fas fa-skull"></i> {{row.hp.lethal}}</span>{{/if}}
+  </div>
+  {{/if}}
+  {{#if row.damage}}
+  <div class="ol-party-stat {{#if row.damage.disabled}}is-disabled{{/if}}" data-tooltip="Damage level / damage threshold{{#if row.damage.disabled}}: disabled until repaired{{/if}}">
+    <span class="ol-party-stat-label">Damage</span>
+    <span class="ol-party-stat-value">{{row.damage.level}} / {{row.damage.threshold}}</span>
+  </div>
+  {{/if}}
+  {{#each row.defenses as |defense|}}
+  <div class="ol-party-stat">
+    <span class="ol-party-stat-label">{{defense.label}}</span>
+    <span class="ol-party-stat-value">{{#if defense.immune}}<span class="ol-party-immune">Immune</span>{{else}}{{defense.value}}{{/if}}</span>
+  </div>
+  {{/each}}
+</div>
+{{/if}}
+
+{{#if row.attributes.length}}
+<ul class="ol-party-chips">
+  {{#each row.attributes as |attribute|}}
+  <li class="ol-party-chip is-{{attribute.category}}">{{attribute.label}} <strong>{{attribute.value}}</strong></li>
+  {{/each}}
+</ul>
+{{/if}}
+
+{{#if row.effects.length}}
+<ul class="ol-party-chips">
+  {{#each row.effects as |effect|}}
+  <li class="ol-party-effect is-{{effect.kind}}" data-tooltip="{{#if (eq effect.kind 'bane')}}Bane{{else}}Boon{{/if}}{{#if effect.level}}, level {{effect.level}}{{/if}}">
+    <img src="{{effect.img}}" alt=""/> {{effect.name}}{{#if effect.level}} <strong>{{effect.level}}</strong>{{/if}}
+  </li>
+  {{/each}}
+</ul>
+{{/if}}
