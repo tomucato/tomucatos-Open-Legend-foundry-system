@@ -7,6 +7,7 @@ import { missOptionsEnabled } from "../miss-options.mjs";
 import { resolveEffectDataPrompts } from "../dialogs/effect-prompts.mjs";
 import { OpenLegendDialog } from "../helpers/dialog.mjs";
 import { normalizeHidden } from "../helpers/effect-hidden.mjs";
+import { isPartyActor } from "../party.mjs";
 
 /**
  * The advantage an attack gains from a weapon's Deadly Extraordinary property:
@@ -4207,6 +4208,7 @@ function renderBarrierNote(barrier) {
  */
 export async function applyBaneToActor(actor, baneUuid, powerLevel = null, potent = false, { sourceTokenUuid = "", invokerUuid = "", provoker: givenProvoker = undefined, subjects = null, askPotent = false, formUuid = "" } = {}) {
   if ( !actor ) return;
+  if ( isPartyActor(actor) ) return;
   // A GM can afflict anyone; a player may apply only to a character they own
   // (e.g. dropping a bane onto their own sheet).
   if ( !game.user?.isGM && !actor.isOwner ) {
@@ -4940,6 +4942,7 @@ export function boonBlocker(actor, boonName) {
  */
 export async function applyBoonToActor(actor, boonUuid, powerLevel = null, { aura = null, fromAura = "", barrier = null, resistanceType = null, rollCtx = null, shapeshift = null, detectionType = null, visibilityAllow = null, subjects = null } = {}) {
   if ( !actor ) return;
+  if ( isPartyActor(actor) ) return;
   // A GM can grant to anyone; a player may grant only to a character they own
   // (e.g. dropping a boon onto their own sheet).
   if ( !game.user?.isGM && !actor.isOwner ) {
@@ -5264,6 +5267,7 @@ export async function applyBoonToTokenAt(boonUuid, x, y, powerLevel = null, opts
  * @returns {Promise<void>}
  */
 export async function applyEffectItemToActor(actor, itemUuid) {
+  if ( isPartyActor(actor) ) return;
   const item = await fromUuid(itemUuid).catch(() => null);
   if ( !actor || (item?.type !== "effect") ) return;
   const embedded = (item.effects?.contents ?? []).filter(e => !e.disabled);

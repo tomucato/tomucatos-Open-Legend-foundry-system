@@ -11,6 +11,7 @@ import { effectLevel } from "../helpers/effect-prompts.mjs";
 import { endShapeshift } from "../shapeshift.mjs";
 import { OpenLegendDialog } from "../helpers/dialog.mjs";
 import { openTakeAttackDialog } from "../dialogs/take-attack.mjs";
+import { PARTY_TYPE, takeFromStash } from "../party.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -2433,6 +2434,7 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
     // the flag writes routed into the snapshot copy.
     if ( this.isFormPreview ) {
       const previewId = this.#previewFormId;
+      let newCompanion = null;
       const newId = await Forms.addItemToForm(this.document, previewId, data);
       if ( !newId ) return null;
       if ( base === Forms.ALTERNATE_FORM_FEAT ) {
@@ -2444,8 +2446,10 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
         const cname = String(data.system.choice?.value ?? "").trim();
         const comp = await Companion.createCompanion(this.document, { name: cname, tier: 1, featId: newId });
         if ( comp ) await Forms.updateItemInForm(this.document, previewId, newId, { "flags.openlegend.companionUuid": comp.uuid });
+        newCompanion = comp;
       }
       this.render(false);
+      newCompanion?.sheet?.render({ force: true });
       return null;                        // no live Item document exists yet
     }
 
@@ -2480,6 +2484,8 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
       // The parent sheet may have rendered before the companion existed/was linked —
       // re-render now that it's committed so the "View Companion" button appears at once.
       this.render(false);
+      // Open the new companion's sheet, on top, ready to be filled in.
+      comp?.sheet?.render({ force: true });
     }
 
     return created ?? null;
@@ -3160,6 +3166,11 @@ export class OpenLegendActorSheet extends HandlebarsApplicationMixin(ActorSheetV
   async _onDropItem(event, item) {
     if ( !this.document.isOwner ) return null;
     const fromElsewhere = item?.parent?.uuid !== this.document.uuid;
+    // An item dragged out of a party's stash is TAKEN from it, not copied.
+    if ( item?.parent?.type === PARTY_TYPE ) {
+      await takeFromStash(item.parent, item, this.document);
+      return null;
+    }
     // A feat being re-sorted within this same actor is left to the default
     // sort logic; only feats coming from elsewhere go through #addFeat (which
     // routes into the previewed form's snapshot while previewing).

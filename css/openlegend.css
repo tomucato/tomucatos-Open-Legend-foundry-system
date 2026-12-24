@@ -7768,3 +7768,736 @@ select.ol-search-select-source {
 .application.ol-take-attack-dialog .ol-take-result .units {
   opacity: 0.75;
 }
+
+/* ---- Party sheet (module/sheets/party-sheet.mjs) ------------------------- */
+.openlegend.sheet.ol-party-sheet {
+  min-width: 640px;
+}
+.openlegend.sheet .ol-party-summary {
+  margin: 0;
+  color: var(--ol-gold-light);
+  font-size: 13px;
+}
+/* A member's (or a mount's) row: the token image, then who it is, its scores,
+   its attributes and what it is under. */
+.openlegend.sheet .ol-party-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.openlegend.sheet .ol-party-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(48, 30, 105, 0.18);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.openlegend.sheet .ol-party-portrait {
+  flex: 0 0 84px;
+  width: 84px;
+  height: 84px;
+}
+.openlegend.sheet .ol-party-portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border: 2px solid var(--ol-gold);
+  border-radius: 8px;
+  background: rgba(48, 30, 105, 0.55);       /* the default icons are white */
+}
+.openlegend.sheet .ol-party-portrait.draggable {
+  cursor: grab;
+}
+.openlegend.sheet .ol-party-portrait.draggable:hover img {
+  box-shadow: 0 0 8px rgba(194, 146, 43, 0.7);
+}
+.openlegend.sheet .ol-party-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.openlegend.sheet .ol-party-row-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.openlegend.sheet .ol-party-who {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.openlegend.sheet .ol-party-name {
+  color: var(--ol-heading);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.openlegend.sheet .ol-party-subtitle {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.openlegend.sheet .ol-party-remove {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  color: var(--ol-heading);
+  opacity: 0.6;
+}
+.openlegend.sheet .ol-party-remove:hover {
+  color: #b5482b;
+  opacity: 1;
+}
+.openlegend.sheet .ol-party-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* The HP box is its own bar: filled as far as the actor's HP goes. */
+.openlegend.sheet .ol-party-hp {
+  flex: 1 1 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 4px 12px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px #000;
+  background: linear-gradient(90deg, #8c2323 var(--ol-hp), #3a1a24 var(--ol-hp));
+}
+.openlegend.sheet .ol-party-lethal {
+  margin-left: 4px;
+  color: #ffc9b8;
+  font-size: 13px;
+}
+.openlegend.sheet .ol-party-stat {
+  flex: 0 0 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 40px;
+  padding: 4px 6px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 8px;
+  color: #fff;
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+}
+.openlegend.sheet .ol-party-stat.is-disabled {
+  background: linear-gradient(180deg, #8c2323, #5c1717);
+}
+.openlegend.sheet .ol-party-stat-label {
+  color: var(--ol-gold-light);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.openlegend.sheet .ol-party-stat-value {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.openlegend.sheet .ol-party-immune {
+  font-size: 12px;
+}
+.openlegend.sheet .ol-party-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* An attribute, tinted by its category. */
+.openlegend.sheet .ol-party-chip,
+.openlegend.sheet .ol-party-effect {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--ol-chip);
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ol-ink);
+  background: color-mix(in srgb, var(--ol-chip) 14%, transparent);
+}
+.openlegend.sheet .ol-party-chip.is-physical { --ol-chip: #b5482b; }
+.openlegend.sheet .ol-party-chip.is-mental { --ol-chip: #3f74b5; }
+.openlegend.sheet .ol-party-chip.is-social { --ol-chip: #c2922b; }
+.openlegend.sheet .ol-party-chip.is-extraordinary { --ol-chip: #7a4fc0; }
+/* A bane or a boon: a pill with its icon. */
+.openlegend.sheet .ol-party-effect {
+  padding: 2px 10px 2px 3px;
+  border-radius: 12px;
+}
+.openlegend.sheet .ol-party-effect.is-bane { --ol-chip: #b5482b; }
+.openlegend.sheet .ol-party-effect.is-boon { --ol-chip: #3c8c46; }
+.openlegend.sheet .ol-party-effect img {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.openlegend.sheet .ol-party-pilots {
+  margin: 0;
+  font-size: 12px;
+}
+.openlegend.sheet .ol-party-slot-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 2px dashed rgba(194, 146, 43, 0.7);
+  border-radius: 10px;
+  color: var(--ol-heading);
+  opacity: 0.8;
+}
+
+/* Stash tab: the members' loads on the left, the shared items on the right. */
+.openlegend.sheet .ol-party-stash-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.openlegend.sheet .ol-party-loads {
+  flex: 0 0 216px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.openlegend.sheet .ol-party-average {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 12px;
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+}
+.openlegend.sheet .ol-party-average strong {
+  color: var(--ol-gold-light);
+  font-size: 17px;
+}
+.openlegend.sheet .ol-party-load {
+  margin-bottom: 10px;
+  padding: 8px;
+  border: 1px solid rgba(48, 30, 105, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.openlegend.sheet .ol-party-load:has(+ .ol-party-load-stats) {
+  margin-bottom: 0;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+}
+.openlegend.sheet .ol-party-load > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.openlegend.sheet .ol-party-load > summary::-webkit-details-marker {
+  display: none;
+}
+.openlegend.sheet .ol-party-load > summary > img {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  border: 1px solid var(--ol-gold);
+  border-radius: 6px;
+  background: rgba(48, 30, 105, 0.55);
+}
+.openlegend.sheet .ol-party-load-who {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.openlegend.sheet .ol-party-load-name {
+  overflow: hidden;
+  color: var(--ol-heading);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.openlegend.sheet .ol-party-load-wealth {
+  font-size: 12px;
+}
+.openlegend.sheet .ol-party-load[open] .inv-caret {
+  transform: rotate(90deg);
+}
+.openlegend.sheet .ol-party-load-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin-bottom: 10px;
+  padding: 5px 8px;
+  border: 1px solid rgba(48, 30, 105, 0.18);
+  border-radius: 0 0 8px 8px;
+  font-size: 11px;
+  background: rgba(194, 146, 43, 0.14);
+}
+.openlegend.sheet .ol-party-load-stats .is-warn strong {
+  color: #a5761a;
+}
+.openlegend.sheet .ol-party-load-stats .is-over {
+  color: #b5482b;
+}
+.openlegend.sheet .ol-party-carried {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.openlegend.sheet .ol-party-carried li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+}
+.openlegend.sheet .ol-party-carried li.draggable {
+  cursor: grab;
+}
+.openlegend.sheet .ol-party-carried img {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 3px;
+  background: rgba(48, 30, 105, 0.55);
+}
+.openlegend.sheet .ol-party-carried .item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.openlegend.sheet .ol-party-tag {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 7px;
+  font-size: 10px;
+}
+.openlegend.sheet .ol-party-stash {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.openlegend.sheet .ol-party-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.openlegend.sheet .ol-party-search i {
+  color: var(--ol-gold);
+}
+.openlegend.sheet .sheet-body .ol-party-search input[type="text"] {
+  flex: 1 1 auto;
+  width: auto;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--ol-ink);
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--ol-gold);
+  border-radius: 6px;
+}
+.openlegend.sheet .sheet-body .ol-party-search input[type="text"]::placeholder {
+  color: var(--ol-ink);
+  opacity: 0.6;
+}
+.openlegend.sheet .ol-party-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.openlegend.sheet .inv-row.ol-party-item-row {
+  grid-template-columns: minmax(0, 1fr) 30px 24px 24px 36px 128px;
+}
+.openlegend.sheet .ol-party-item-row img {
+  background: rgba(48, 30, 105, 0.55);
+}
+.openlegend.sheet .ol-party-item-row .inv-col-controls {
+  align-items: center;
+}
+.openlegend.sheet .inv-section[hidden],
+.openlegend.sheet .ol-party-item-row[hidden] {
+  display: none;
+}
+.openlegend.sheet a.ol-party-btn {
+  padding: 1px 9px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 5px;
+  color: #fff;
+  font-size: 12px;
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+}
+.openlegend.sheet a.ol-party-btn:hover {
+  filter: brightness(1.2);
+  text-shadow: none;
+}
+body.ol-dark-theme .openlegend.sheet .sheet-body .ol-party-search input[type="text"] {
+  background: rgba(255, 255, 255, 0.07);
+}
+body.ol-dark-theme .openlegend.sheet .ol-party-row,
+body.ol-dark-theme .openlegend.sheet .ol-party-load {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(179, 164, 230, 0.22);
+}
+body.ol-dark-theme .openlegend.sheet .ol-party-load-stats {
+  border-color: rgba(179, 164, 230, 0.22);
+}
+body.ol-dark-theme .openlegend.sheet .ol-party-load-stats .is-warn strong {
+  color: var(--ol-gold-light);
+}
+body.ol-dark-theme .openlegend.sheet .ol-party-load-stats .is-over,
+body.ol-dark-theme .openlegend.sheet .ol-party-remove:hover {
+  color: #e8917f;
+}
+
+/* ---- Encounter sheet (module/sheets/encounter-sheet.mjs) ------------------
+   Its rows are the party sheet's. A difficulty has one colour wherever it shows. */
+.openlegend.sheet .ol-encounter .is-easy { --ol-difficulty: #3c8c46; }
+.openlegend.sheet .ol-encounter .is-moderate { --ol-difficulty: #c2922b; }
+.openlegend.sheet .ol-encounter .is-hard { --ol-difficulty: #b5482b; }
+.openlegend.sheet .ol-encounter .is-none { --ol-difficulty: #8d87a3; }
+.openlegend.sheet .ol-encounter-section + .ol-encounter-section {
+  margin-top: 20px;
+}
+.openlegend.sheet .ol-encounter-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-bottom: 10px;
+  padding-bottom: 5px;
+  border-bottom: 2px solid var(--ol-gold);
+}
+.openlegend.sheet .ol-encounter-section-head h2 {
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: var(--ol-heading);
+  font-size: 18px;
+  font-weight: 700;
+}
+/* Party level | Fixed level: two radio buttons drawn as one switch. */
+.openlegend.sheet .ol-encounter-switch {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--ol-gold);
+  border-radius: 6px;
+}
+.openlegend.sheet .ol-encounter-switch label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 12px;
+  color: var(--ol-heading);
+  font-size: 13px;
+  cursor: pointer;
+}
+.openlegend.sheet .ol-encounter-switch input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.openlegend.sheet .ol-encounter-switch label:has(:checked) {
+  color: #fff;
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+}
+.openlegend.sheet .ol-encounter-switch label:has(:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--ol-gold-light);
+}
+.openlegend.sheet .ol-encounter-fixed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.openlegend.sheet .ol-encounter-fixed label {
+  color: var(--ol-heading);
+  font-weight: 700;
+}
+.openlegend.sheet .ol-encounter-fixed .ol-party-hint {
+  margin: 0;
+}
+.openlegend.sheet .sheet-body .ol-encounter-fixed input[type="number"],
+.openlegend.sheet .sheet-body .ol-encounter-count input[type="number"],
+.openlegend.sheet.ol-encounter-sheet .ol-encounter-fixed input[type="number"],
+.openlegend.sheet.ol-encounter-sheet .ol-encounter-count input[type="number"] {
+  width: 72px;
+  height: 30px;
+  margin: 0;
+  border: 1px solid var(--ol-gold);
+  border-radius: 6px;
+  color: var(--ol-ink);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.7);
+}
+.openlegend.sheet .ol-encounter-party .ol-party-portrait {
+  flex-basis: 56px;
+  width: 56px;
+  height: 56px;
+}
+
+/* Difficulty: the verdict, a bar with the three budgets marked on it, and a tile each. */
+.openlegend.sheet .ol-encounter-total {
+  font-size: 13px;
+}
+.openlegend.sheet .ol-encounter-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+.openlegend.sheet .ol-encounter-verdict-label {
+  padding: 2px 14px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 18px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  background: var(--ol-difficulty);
+}
+.openlegend.sheet .ol-encounter-bar {
+  position: relative;
+  height: 14px;
+  overflow: hidden;
+  border: 1px solid var(--ol-gold);
+  border-radius: 7px;
+  background: rgba(48, 30, 105, 0.18);
+}
+.openlegend.sheet .ol-encounter-fill {
+  height: 100%;
+  background: var(--ol-difficulty);
+}
+.openlegend.sheet .ol-encounter-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ol-heading);
+}
+.openlegend.sheet .ol-encounter-budgets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+.openlegend.sheet .ol-encounter-budget {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 8px;
+  border: 1px solid var(--ol-difficulty);
+  border-radius: 8px;
+  color: var(--ol-ink);
+  background: color-mix(in srgb, var(--ol-difficulty) 12%, transparent);
+}
+.openlegend.sheet .ol-encounter-budget.is-current {
+  box-shadow: 0 0 0 2px var(--ol-difficulty);
+  background: color-mix(in srgb, var(--ol-difficulty) 28%, transparent);
+}
+.openlegend.sheet .ol-encounter-budget-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.openlegend.sheet .ol-encounter-budget-target {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.openlegend.sheet .ol-encounter-budget-state {
+  min-height: 1.3em;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+/* An enemy's row: how many, minions or not, and what they are worth. */
+.openlegend.sheet .ol-encounter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.openlegend.sheet .ol-encounter-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.openlegend.sheet.ol-encounter-sheet .ol-encounter-count input[type="number"] {
+  width: 48px;
+  height: 26px;
+}
+.openlegend.sheet .ol-encounter-count a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 5px;
+  color: #fff;
+  font-size: 11px;
+  background: linear-gradient(180deg, var(--ol-purple-light), var(--ol-purple));
+}
+.openlegend.sheet .ol-encounter-count a:hover {
+  filter: brightness(1.2);
+  text-shadow: none;
+}
+.openlegend.sheet .ol-encounter-minion {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ol-heading);
+  font-weight: 700;
+  cursor: pointer;
+}
+/* As in the dialogs: an outline while empty, filled once ticked. */
+.openlegend.sheet .ol-encounter-minion input[type="checkbox"] {
+  --checkbox-font-weight: 400;
+  --checkbox-background-color: var(--ol-gold);
+  --checkbox-checked-color: var(--ol-gold);
+  --checkbox-checkmark-color: transparent;
+  margin: 0;
+}
+.openlegend.sheet .ol-encounter-minion input[type="checkbox"]:checked::after {
+  font-weight: 900;
+}
+.openlegend.sheet .ol-encounter-worth {
+  margin-left: auto;
+  font-size: 13px;
+}
+.openlegend.sheet .ol-encounter-placed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+}
+.openlegend.sheet .ol-encounter-placed > span i {
+  margin-right: 4px;
+}
+.openlegend.sheet .ol-encounter-token {
+  --ol-chip: #3c8c46;
+}
+.openlegend.sheet .ol-encounter-token.is-down {
+  --ol-chip: #b5482b;
+  opacity: 0.75;
+}
+body.ol-dark-theme .openlegend.sheet.ol-encounter-sheet .ol-encounter-fixed input[type="number"],
+body.ol-dark-theme .openlegend.sheet.ol-encounter-sheet .ol-encounter-count input[type="number"] {
+  color: var(--ol-ink);
+  background: rgba(255, 255, 255, 0.07);
+}
+body.ol-dark-theme .openlegend.sheet .ol-encounter-bar {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Take / Give dialog, and Configure OPL of a party. */
+.application.ol-party-move .ol-party-move-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.application.ol-party-move .ol-party-move-item img {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--ol-gold);
+  border-radius: 5px;
+  background: rgba(48, 30, 105, 0.55);
+}
+.application.ol-party-config .ol-party-config-section + .ol-party-config-section {
+  margin-top: 18px;
+}
+.application.ol-party-config .ol-party-config-section h3 {
+  margin: 0 0 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--ol-gold);
+  color: var(--ol-heading);
+  font-size: 18px;
+}
+.application.ol-party-config .ol-party-config-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+.application.ol-party-config .ol-party-config-list label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.application.ol-party-config table.ol-party-permissions {
+  margin: 0 0 8px;
+  border: none;
+  background: none;
+}
+.application.ol-party-config .ol-party-permissions thead,
+.application.ol-party-config .ol-party-permissions tbody,
+.application.ol-party-config .ol-party-permissions tr {
+  background: none;
+}
+.application.ol-party-config .ol-party-permissions th,
+.application.ol-party-config .ol-party-permissions td {
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(194, 146, 43, 0.35);
+  color: var(--ol-ink);
+  text-align: center;
+  text-shadow: none;
+}
+.application.ol-party-config .ol-party-permissions thead th {
+  color: var(--ol-heading);
+  background: none;
+}
+.application.ol-party-config .ol-party-permissions th:first-child {
+  text-align: left;
+}
+.application.ol-party-config .ol-party-permissions input[type="checkbox"] {
+  margin: 0;
+}

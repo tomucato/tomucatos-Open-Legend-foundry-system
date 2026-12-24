@@ -15,6 +15,7 @@
  */
 
 import { applyBoonByTokenUuid, auraBaneAttack } from "../dice/action-roll.mjs";
+import { isGroupActor } from "../party.mjs";
 
 /** Re-entrancy guard: granting/removing effects fires hooks that call us again. */
 let processing = false;
@@ -137,7 +138,8 @@ function auraGrantedEffect(actor, auraId, boonName) {
 export async function processAuras({ endsTurnTokenId = "" } = {}) {
   if ( processing ) return;
   if ( !canvas?.ready || !isAuraRunner() ) return;
-  const tokens = canvas.tokens?.placeables ?? [];
+  // A party's token stands for its members; it is no creature an aura can reach.
+  const tokens = (canvas.tokens?.placeables ?? []).filter(t => !isGroupActor(t.actor));
   if ( !tokens.length ) return;
 
   processing = true;

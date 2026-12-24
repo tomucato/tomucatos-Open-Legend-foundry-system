@@ -23,6 +23,7 @@
 import { openRollDialog, actorRollModifiers } from "./roll-dialog.mjs";
 import { renderApplyAimButtons, renderInterruptButton } from "./action-roll.mjs";
 import { OpenLegendDialog } from "../helpers/dialog.mjs";
+import { isGroupActor } from "../party.mjs";
 
 
 /* -------------------------------------------- */
@@ -68,7 +69,7 @@ function candidateDefenders(results) {
   //    to defending the first target.
   const world = game.actors?.contents ?? [];
   for ( const actor of world ) {
-    if ( seen.has(actor.id) ) continue;
+    if ( seen.has(actor.id) || isGroupActor(actor) ) continue;
     if ( !isGM && !actor.isOwner ) continue;
     seen.add(actor.id);
     out.push({ actor, defaultTargetIdx: 0, isTarget: false });

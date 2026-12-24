@@ -1,0 +1,147 @@
+<header class="sheet-header">
+  <div class="portrait">
+    <img class="profile-img" src="{{actor.img}}" {{#if canEdit}}data-action="editImage" data-edit="img"{{/if}} alt="{{actor.name}}" height="100" width="100"/>
+  </div>
+  <div class="header-fields">
+    <div class="name-row">
+      <div class="field field-name">
+        <label for="{{actor.id}}-encounter-name">Encounter</label>
+        <input class="charname" id="{{actor.id}}-encounter-name" name="name" type="text" value="{{actor.name}}" placeholder="Encounter Name"/>
+      </div>
+    </div>
+    <p class="ol-party-summary">{{summary}}</p>
+  </div>
+</header>
+
+<section class="sheet-body ol-encounter">
+
+  <section class="ol-encounter-section">
+    <div class="ol-encounter-section-head">
+      <h2>Compared with</h2>
+      <div class="ol-encounter-switch" role="radiogroup" aria-label="Compared with">
+        <label><input type="radio" name="system.budget" value="party" {{#unless fixed}}checked{{/unless}}/> <i class="fas fa-people-group"></i> Party level</label>
+        <label><input type="radio" name="system.budget" value="fixed" {{#if fixed}}checked{{/if}}/> <i class="fas fa-hashtag"></i> Fixed level</label>
+      </div>
+    </div>
+    {{#if fixed}}
+    <div class="ol-encounter-fixed">
+      <label for="{{actor.id}}-fixed-level">Total party level</label>
+      <input type="number" id="{{actor.id}}-fixed-level" name="system.fixedLevel" value="{{fixedLevel}}" min="0" step="1"/>
+      <span class="ol-party-hint">The levels of all the heroes added up: 20 for four heroes of level 5.</span>
+    </div>
+    {{else if party}}
+    <div class="ol-party-row ol-encounter-party">
+      <div class="ol-party-portrait"><img src="{{party.img}}" alt="" draggable="false"/></div>
+      <div class="ol-party-main">
+        <header class="ol-party-row-head">
+          <div class="ol-party-who">
+            {{#if party.canOpen}}
+            <a class="ol-party-name" data-action="partyOpen" data-tooltip="Open the sheet">{{party.name}}</a>
+            {{else}}
+            <span class="ol-party-name">{{party.name}}</span>
+            {{/if}}
+            <span class="ol-party-subtitle">Total level <strong>{{party.total}}</strong></span>
+          </div>
+          {{#if canEdit}}
+          <a class="ol-party-remove" data-action="partyRemove" data-tooltip="Remove from the encounter" aria-label="Remove {{party.name}} from the encounter"><i class="fas fa-xmark"></i></a>
+          {{/if}}
+        </header>
+        <ul class="ol-party-chips">
+          {{#each party.members as |member|}}
+          <li class="ol-party-chip is-extraordinary" {{#if (eq member.level null)}}data-tooltip="A minion has a power level, which does not count."{{/if}}>{{member.name}} <strong>{{#if (eq member.level null)}}&mdash;{{else}}{{member.level}}{{/if}}</strong></li>
+          {{else}}
+          <li class="inv-empty">The party has no members yet.</li>
+          {{/each}}
+        </ul>
+      </div>
+    </div>
+    {{else}}
+    <div class="ol-party-slot-empty"><i class="fas fa-people-group"></i> Drop a party here</div>
+    {{/if}}
+  </section>
+
+  <section class="ol-encounter-section">
+    <div class="ol-encounter-section-head">
+      <h2>Difficulty</h2>
+      <span class="ol-encounter-total">Enemies <strong>{{difficulty.total}}</strong> · Party <strong>{{difficulty.level}}</strong></span>
+    </div>
+    <div class="ol-encounter-verdict is-{{difficulty.id}}">
+      {{#if difficulty.label}}<strong class="ol-encounter-verdict-label">{{difficulty.label}}</strong>{{/if}}
+      {{#if difficulty.note}}<span>{{difficulty.note}}</span>{{/if}}
+    </div>
+    <div class="ol-encounter-bar is-{{difficulty.id}}" aria-hidden="true">
+      <div class="ol-encounter-fill" style="width: {{difficulty.fill}}%"></div>
+      {{#each difficulty.budgets as |budget|}}{{#if budget.at}}<span class="ol-encounter-mark" style="left: {{budget.at}}%"></span>{{/if}}{{/each}}
+    </div>
+    <div class="ol-encounter-budgets">
+      {{#each difficulty.budgets as |budget|}}
+      <div class="ol-encounter-budget is-{{budget.id}} {{#if budget.current}}is-current{{/if}}" data-tooltip="Total party level {{budget.factor}}">
+        <span class="ol-encounter-budget-label">{{budget.label}}</span>
+        <span class="ol-encounter-budget-target">{{budget.target}}</span>
+        <span class="ol-encounter-budget-state">{{budget.state}}</span>
+      </div>
+      {{/each}}
+    </div>
+  </section>
+
+  <section class="ol-encounter-section">
+    <div class="ol-encounter-section-head"><h2>Enemies</h2></div>
+    <div class="ol-party-rows">
+      {{#each enemies as |row|}}
+      <article class="ol-party-row {{#if row.minion}}is-minion{{/if}}" data-enemy-id="{{row.id}}">
+        <div class="ol-party-portrait {{#if row.isOwner}}draggable{{/if}}"
+             {{#if row.isOwner}}data-tooltip="Drag onto the map to place a token"{{/if}}>
+          <img src="{{row.img}}" alt="" draggable="false"/>
+        </div>
+        <div class="ol-party-main">
+          <header class="ol-party-row-head">
+            <div class="ol-party-who">
+              {{#if row.canOpen}}
+              <a class="ol-party-name" data-action="enemyOpen" data-tooltip="Open the sheet">{{row.name}}</a>
+              {{else}}
+              <span class="ol-party-name">{{row.name}}</span>
+              {{/if}}
+              <span class="ol-party-subtitle">{{row.subtitle}}</span>
+            </div>
+            {{#if @root.canEdit}}
+            <a class="ol-party-remove" data-action="enemyRemove" data-tooltip="Remove from the encounter (the actor is kept)" aria-label="Remove {{row.name}} from the encounter"><i class="fas fa-xmark"></i></a>
+            {{/if}}
+          </header>
+
+          <div class="ol-encounter-controls">
+            <div class="ol-encounter-count">
+              {{#if @root.canEdit}}<a data-action="enemyFewer" role="button" aria-label="One fewer"><i class="fas fa-minus"></i></a>{{/if}}
+              <input type="number" id="{{@root.actor.id}}-{{row.id}}-count" data-enemy-count value="{{row.count}}" min="1" max="{{@root.maxCount}}" step="1" aria-label="How many of {{row.name}}"/>
+              {{#if @root.canEdit}}<a data-action="enemyMore" role="button" aria-label="One more"><i class="fas fa-plus"></i></a>{{/if}}
+            </div>
+            {{#if row.canBeMinion}}
+            <label class="ol-encounter-minion" data-tooltip="{{row.minionTip}}">
+              <input type="checkbox" id="{{@root.actor.id}}-{{row.id}}-minion" data-enemy-minion {{#if row.minion}}checked{{/if}}/> Minion{{#if (ne row.count 1)}}s{{/if}}
+            </label>
+            {{/if}}
+            <span class="ol-encounter-worth" data-tooltip="{{row.worthTip}}">Worth <strong>{{row.worth}}</strong></span>
+          </div>
+
+          {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/row-stats.hbs" row=row}}
+
+          {{#if row.placed}}
+          <div class="ol-encounter-placed">
+            <span><i class="fas fa-map-location-dot"></i> On this scene {{row.placed}}/{{row.count}}</span>
+            <ul class="ol-party-chips">
+              {{#each row.tokens as |token|}}
+              <li class="ol-party-chip ol-encounter-token {{#if token.down}}is-down{{/if}}" data-tooltip="{{token.name}}"><i class="fas {{#if token.down}}fa-skull{{else}}fa-heart{{/if}}"></i> {{token.value}}/{{token.max}}</li>
+              {{/each}}
+            </ul>
+          </div>
+          {{/if}}
+        </div>
+      </article>
+      {{else}}
+      {{#unless canEdit}}<p class="inv-empty">The encounter has no enemies yet.</p>{{/unless}}
+      {{/each}}
+      {{#if canEdit}}
+      <div class="ol-party-slot-empty"><i class="fas fa-dragon"></i> Drop an NPC, boss or character here</div>
+      {{/if}}
+    </div>
+  </section>
+</section>

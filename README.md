@@ -26,21 +26,90 @@ An **unofficial, automation-heavy implementation of the [Open Legend RPG](https:
 
 ## Features
 
-- **Open Legend dice engine** — attribute dice with advantage/disadvantage, exploding dice, and post-roll patches for feats like Vicious Strike and legendary Unfailing items.
-- **Actions, built once** — damaging, bane, boon, and utility actions with attribute, range, area, and damage type baked in; generate one straight from a weapon.
-- **Smart chat cards** — per-target success/failure, apply damage/bane/boon buttons, and a *Change targets* button that re-resolves the same roll against a new selection.
-- **Banes & boons as real effects** — leveled Active Effects with automatic mechanics, a PF2e-style Effects Panel on the canvas, resist rolls, and sustain/duration handling.
-- **Effects on every item type** — banes, boons, feats, perks, flaws, extraordinary items, or plain Effect items carry Active Effects that change many parts of the sheet: attributes, defenses, HP, speed, rolls and more. Rows can be set to *Ask the user…*, so whoever applies the effect picks the attribute or defense it affects. *Only while* conditions make a row apply only in certain situations, such as below half HP, while wielding a weapon, while a given bane is on the token, or against a given damage type. Values can also be *Chosen when applied*.
-- **Macros** — attach your own macro to any action (drag it onto the action sheet). It runs automatically each time the action is rolled, and gets the roll's data and the rolling character's token. Attribute rolls, actions, Resist, feat toggles and bane/boon chips can all be dragged to the hotbar, and the Macros compendium ships ready-made tools (Apply Bane / Boon, Deal Damage, Resist All, Rest All) that stay up to date with the system.
-- **Live auras** — boon auras draw a ring on the canvas and automatically grant boons to allies (or bane-attack enemies) that enter.
-- **Areas & templates** — interactive ghost-template previews with corner snapping, chained line placement, and optional auto-targeting (friends / foes / all).
-- **Automated feats** — Battle Trance, Boon Focus, Attack Specialization, Bane Focus, Battlefield Retribution, Energy Resistance, and many more work without manual bookkeeping. See the [feats reference](TUTORIAL.md#13-automated-feats-reference).
-- **Extraordinary & legendary items** — items that grant attributes, boons, banes, and properties while equipped; legendary properties like Intelligent, Unfailing, and Slaying.
-- **Every actor you need** — characters, NPCs, bosses, companions, minions (with the Power Level stat table), mounts/vehicles with damage thresholds, and in-place alternate forms.
-- **Generate NPCs** — a *Generate NPC* button in the Actors sidebar builds an NPC or Boss from a level and a type, with stats from the build tables and optional prefilled weapons, armor, feats and actions.
-- **Visibility controls** — Invisible and Concealment let you choose which players still see the token, and you can change it later from the Effects Panel. Detection Auras (Holy, Unholy, Life, Death, Magic) put a glow on tokens that only the GM and players with a matching Detection boon can see.
-- **Automatic token changes** — alternate forms, Shapeshift and Polymorph swap the token's image and settings (size, scale, anchor, mirroring, opacity) on every scene, and put the original back when the form or effect ends.
-- **Full compendiums** — banes, boons, feats, perks, flaws, weapons, armor, extraordinary items, effects, and utility macros.
+### 🎲 Open Legend dice engine
+
+Attribute dice with advantage/disadvantage, exploding dice, and post-roll patches for feats like Vicious Strike and legendary Unfailing items.
+
+### ⚔️ Actions, built once
+
+Damaging, bane, boon, and utility actions with attribute, range, area, and damage type baked in. Generate one straight from a weapon.
+
+### 💬 Smart chat cards
+
+Per-target success/failure, apply damage/bane/boon buttons, and a *Change targets* button that re-resolves the same roll against a new selection.
+
+### ✨ Banes & boons as real effects
+
+Leveled Active Effects with automatic mechanics, a PF2e-style Effects Panel on the canvas, resist rolls, and sustain/duration handling.
+
+### 🧩 Effects on every item type
+
+Banes, boons, feats, perks, flaws, extraordinary items, or plain Effect items carry Active Effects that change many parts of the sheet: attributes, defenses, HP, speed, rolls and more.
+
+- *Ask the user…* lets whoever applies the effect pick the attribute or defense it affects.
+- *Only while* conditions make a row apply only in certain situations, such as below half HP, while wielding a weapon, while a given bane is on the token, or against a given damage type.
+- *Chosen when applied* leaves a value open until the effect is applied.
+
+### 📜 Macros
+
+- Attach your own macro to any action (drag it onto the action sheet). It runs automatically each time the action is rolled, and gets the roll's data and the rolling character's token.
+- Drag attribute rolls, actions, Resist, feat toggles and bane/boon chips to the hotbar.
+- The Macros compendium ships ready-made tools (Apply Bane / Boon, Deal Damage, Resist All, Rest All) that stay up to date with the system.
+
+### 🔆 Live auras
+
+Boon auras draw a ring on the canvas and automatically grant boons to allies (or bane-attack enemies) that enter.
+
+### 🎯 Areas & templates
+
+Interactive ghost-template previews with corner snapping, chained line placement, and optional auto-targeting (friends / foes / all).
+
+### 🤖 Automated feats
+
+Battle Trance, Boon Focus, Attack Specialization, Bane Focus, Battlefield Retribution, Energy Resistance, and many more work without manual bookkeeping. See the [feats reference](TUTORIAL.md#13-automated-feats-reference).
+
+### 💎 Extraordinary & legendary items
+
+Items that grant attributes, boons, banes, and properties while equipped, plus legendary properties like Intelligent, Unfailing, and Slaying.
+
+### 👥 Every actor you need
+
+Characters, NPCs, bosses, companions, minions (with the Power Level stat table), mounts/vehicles with damage thresholds, and in-place alternate forms. Parties and encounters group them.
+
+### 🏕️ Party sheet
+
+A *Party* actor puts the whole group on one sheet that players and GM share.
+
+- **Overview:** every member's HP, defenses, attributes, banes and boons, always up to date.
+- **Shared stash:** take, give or drag items between the stash and the characters, next to what each member carries and the group's average wealth level.
+- **Hangar / Stable:** the party's mounts and vehicles with their stats and pilots.
+- **One token for the group:** travel with the party's token, then *Unload* it to put every member on the map around it.
+- The GM decides what players see of each other's characters, and who may use the stash.
+
+### 🐉 Encounter planner
+
+An *Encounter* actor tells the GM how hard a fight will be before it starts.
+
+- **Difficulty:** adds up the enemies' levels, compares them with a party actor or a fixed level, and shows whether the fight is Easy, Moderate or Hard, and how many levels are left for each.
+- **Bosses and minions** are counted by the rules. Tick *Minion* on any NPC to turn it into minions, which arrive with a quarter of their HP.
+- **Onto the map:** drag one enemy at a time, or the whole encounter from the sidebar, and follow the HP of each token on the sheet.
+
+### 🛠️ Generate NPCs
+
+A *Generate NPC* button in the Actors sidebar builds an NPC or Boss from a level and a type, with stats from the build tables and optional prefilled weapons, armor, feats and actions.
+
+### 👁️ Visibility controls
+
+- Invisible and Concealment let you choose which players still see the token, and you can change it later from the Effects Panel.
+- Detection Auras (Holy, Unholy, Life, Death, Magic) put a glow on tokens that only the GM and players with a matching Detection boon can see.
+
+### 🎭 Automatic token changes
+
+Alternate forms, Shapeshift and Polymorph swap the token's image and settings (size, scale, anchor, mirroring, opacity) on every scene, and put the original back when the form or effect ends.
+
+### 📚 Full compendiums
+
+Banes, boons, feats, perks, flaws, weapons, armor, extraordinary items, effects, and utility macros.
 
 <p align="center">
   <img src="docs/images/effects-panel.png" alt="Effects panel" width="45%">
@@ -62,7 +131,7 @@ An **unofficial, automation-heavy implementation of the [Open Legend RPG](https:
 
 ## Getting started
 
-New to the system? Read the **[User Tutorial](TUTORIAL.md)** — it walks through actors, the sheet, building actions, banes & boons, areas, combat, and GM tools, with screenshots.
+New to the system? Read the **[User Tutorial](TUTORIAL.md)** — it walks through actors, the sheet, building actions, banes & boons, areas, combat, GM tools, parties, and encounters, with screenshots.
 
 ## Contributing
 

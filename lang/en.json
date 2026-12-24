@@ -5,6 +5,8 @@
     "OPENLEGEND.ActorCompanion": "Companion",
     "OPENLEGEND.ActorMinion": "Minion",
     "OPENLEGEND.ActorMount": "Mount / Vehicle",
+    "OPENLEGEND.ActorParty": "Party",
+    "OPENLEGEND.ActorEncounter": "Encounter",
     "OPENLEGEND.ItemBoon": "Boon",
     "OPENLEGEND.ItemBane": "Bane",
     "TYPES.Actor.character": "Character",
@@ -12,5 +14,7 @@
     "TYPES.Actor.boss": "Boss",
     "TYPES.Actor.companion": "Companion",
     "TYPES.Actor.minion": "Minion",
-    "TYPES.Actor.mount": "Mount / Vehicle"
+    "TYPES.Actor.mount": "Mount / Vehicle",
+    "TYPES.Actor.party": "Party",
+    "TYPES.Actor.encounter": "Encounter"
 }

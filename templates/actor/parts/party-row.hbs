@@ -1,0 +1,28 @@
+{{!-- One actor of a party: a member (Overview) or a mount / vehicle (Hangar / Stable).
+      Expects `row` (sheets/party-sheet.mjs: #memberRow, #mountRow). A part that is
+      null is one the GM keeps from this player: it is left out. --}}
+<article class="ol-party-row" data-slot-uuid="{{row.uuid}}" data-member-uuid="{{row.uuid}}">
+  <div class="ol-party-portrait {{#if row.isOwner}}draggable{{/if}}" data-member-uuid="{{row.uuid}}"
+       {{#if row.isOwner}}data-tooltip="Drag onto the map to place the token"{{/if}}>
+    <img src="{{row.img}}" alt="" draggable="false"/>
+  </div>
+  <div class="ol-party-main">
+    <header class="ol-party-row-head">
+      <div class="ol-party-who">
+        {{#if row.canOpen}}
+        <a class="ol-party-name" data-action="memberOpen" data-tooltip="Open the sheet">{{row.name}}</a>
+        {{else}}
+        <span class="ol-party-name">{{row.name}}</span>
+        {{/if}}
+        {{#if row.subtitle}}<span class="ol-party-subtitle">{{row.subtitle}}</span>{{/if}}
+      </div>
+      {{#if row.canRemove}}
+      <a class="ol-party-remove" data-action="memberRemove" data-tooltip="Remove from the party (the actor is kept)" aria-label="Remove {{row.name}} from the party"><i class="fas fa-xmark"></i></a>
+      {{/if}}
+    </header>
+
+    {{> "systems/tomucatos-open-legend-rpg-system/templates/actor/parts/row-stats.hbs" row=row}}
+
+    {{#if row.pilots}}<p class="ol-party-pilots"><i class="fas fa-user"></i> {{row.pilots}}</p>{{/if}}
+  </div>
+</article>

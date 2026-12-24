@@ -2,6 +2,49 @@
 
 All notable changes to this system are documented in this file.
 
+## [1.5.0] - 2026-12-24
+
+### Overview
+
+- **Party sheet**: a new actor type that shows the whole group at a glance, holds a shared stash, and keeps the party's mounts and vehicles.
+- **Encounter sheet**: a new actor type for the GM that weighs a list of enemies against the party and shows whether the fight is easy, moderate or hard.
+- **Companions**: adding the Companion feat opens the new companion's sheet.
+
+---
+
+### Added
+
+#### Party
+
+A new actor type, **Party** (Create Actor → Party). Every player can open a new party's sheet; the GM fills it. It has three tabs.
+- **Overview**: drop characters, NPCs, bosses, companions or minions into the slots. Each one shows its token image, name, HP (and lethal damage), defenses, the attributes above 0, and its ongoing banes and boons with their level. The sheet follows the actors as they change. Drop a member on another's slot to reorder them.
+  - A member's owner **drags the image onto the map** to place the token, even without Foundry's permission to create tokens (a GM must be logged in then).
+- **Stash**: on the left, what each member carries (items, heavy, bulky against their limits; click a card to list the items), their wealth level, and the group's **average wealth level**. On the right, the shared items, with a search box.
+  - **Take** moves an item to your own character; **Give** moves it to any party member. A stack asks how many.
+  - **Drag and drop** works too: a character's item dropped on the stash is moved into it, a stash item dropped on a member's card or on a character's sheet is moved there. Items from the Items directory or a compendium are copied in by the party's owner.
+- **Hangar / Stable**: the party's mounts and vehicles, with HP, damage level and threshold, defenses, speed, wealth level, attributes, banes and boons, and pilots. A mount dropped from a compendium is imported into the world.
+- **Configure OPL** (the ⋮ menu of the party's sheet, GM only) decides:
+  - what players see of the members that are not theirs: name and image, hit points, defenses, attributes, banes and boons, carried items and wealth level, mounts and vehicles. The GM sees everything, and players always see their own characters in full.
+  - which players may take items from the stash, give them, and put them in. Until changed, that is every player who owns a member.
+- **Default image**: a new party and its token start with their own icon, a medallion with a wizard, a knight and a soldier with a rifle.
+- **Token**: the party has a token of its own. Its HUD has an **Unload** button (in place of the banes and boons, which a party cannot have) that puts the members' tokens on the map around it, in the nearest free spaces on the same side of the walls. Members who already have a token on the scene are left where they are.
+- Tokens placed from a party are **linked** to their actor, NPCs included, so that the sheet shows the damage they take.
+- Players move items and place tokens through the GM's client, so a GM has to be logged in for that.
+- A party's token stands for its members and is no creature of its own: auras, area targeting and the list of defenders skip it, and banes, boons and effects go on the members.
+
+#### Encounter
+
+A new actor type, **Encounter** (Create Actor → Encounter), plans a combat by the Encounter Difficulty table of the rules. Only the GM sees a new one.
+- **Compared with**: drop a **party** on the sheet to use the sum of its members' levels, which follows them as they level up, or switch to **Fixed level** and type a total. Minions in the party have no level and do not count.
+- **Difficulty**: the enemies' total level against the **Easy** (× 0.5), **Moderate** (× 1) and **Hard** (× 2) budgets, with how many levels are left or over for each. The encounter is named after the budget it is nearest to; beyond Hard, the sheet says by how much.
+- **Enemies**: drop NPCs, bosses, characters or companions. Each row shows the same stats as the party sheet (token image, HP, defenses, attributes above 0, banes and boons), how many there are, and what they are worth in levels. A **boss** counts for 4 times its level. Drop a row on another one to reorder them.
+- **Minions**: tick **Minion** on a row and each of its creatures counts for a third of its level (three minions for one NPC), and its current HP drops to a quarter, rounded up. This is done on the tokens, not on the actor in the sidebar, so the same NPC can be a minion in one row and a full enemy in another. Tokens already on a map change too, and get their full HP back when you untick the box, unless they were wounded below it.
+- **Tokens**: **drag the image onto the map** to place one token at a time, up to the row's number. Drag the **encounter itself** from the Actors sidebar onto the map to place all that are missing, in the nearest free spaces on the same side of the walls. Hold Alt to place them hidden. The row then lists the HP of each token on the scene.
+
+#### Companions
+
+- Adding the **Companion** feat to a character **opens the new companion's sheet** right away, ready to be filled in.
+
 ## [1.4.0] - 2026-12-24
 
 ### Overview

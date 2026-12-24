@@ -6,7 +6,9 @@
             "boss",
             "companion",
             "minion",
-            "mount"
+            "mount",
+            "party",
+            "encounter"
         ],
         "templates": {
             "base": {
@@ -187,6 +189,37 @@
                 "multiPilot": 1
             },
             "pilots": []
+        },
+        "party": {
+            "members": [],
+            "hangar": [],
+            "visibility": {
+                "identity": true,
+                "hp": true,
+                "defenses": true,
+                "attributes": true,
+                "effects": true,
+                "inventory": true,
+                "hangar": true
+            },
+            "stash": {
+                "allow": {
+                    "take": [],
+                    "give": [],
+                    "add": []
+                },
+                "deny": {
+                    "take": [],
+                    "give": [],
+                    "add": []
+                }
+            }
+        },
+        "encounter": {
+            "budget": "party",
+            "party": "",
+            "fixedLevel": 20,
+            "enemies": []
         }
     },
     "Item": {
